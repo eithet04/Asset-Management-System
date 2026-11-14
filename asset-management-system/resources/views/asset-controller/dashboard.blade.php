@@ -42,8 +42,12 @@
             <section class="page-heading"><div><p class="eyebrow">DAILY OPERATIONS</p><h1>Asset Controller Dashboard</h1><p class="page-subtitle">A live overview of the company asset register and recent work.</p></div><a class="button button-primary" href="{{ route('operations.assets') }}#register-asset">Register asset</a></section>
             @if (session('status'))<div class="management-alert" role="status">{{ session('status') }}</div>@endif
             <section class="stats-grid" aria-label="Asset summary">
-                @foreach ([['Total assets', $totalAssets, 'All registered assets'], ['Available', $availableAssets, 'Ready for assignment'], ['Assigned', $assignedAssets, 'Currently with employees'], ['Under maintenance', $maintenanceAssets, 'In active repair'], ['Damaged', $damagedAssets, 'Needs review'], ['Disposed', $disposedAssets, 'Retired from service']] as [$label, $value, $hint])
-                    <article class="stat-card"><span class="stat-label">{{ $label }}</span><strong class="stat-value">{{ number_format($value) }}</strong><span class="stat-hint">{{ $hint }}</span></article>
+                @foreach ([['Total assets', $totalAssets, 'All registered assets', 'total', '▦'], ['Available', $availableAssets, 'Ready for assignment', 'available', '✓'], ['Assigned', $assignedAssets, 'Currently with employees', 'assigned', '↗'], ['Under maintenance', $maintenanceAssets, 'In active repair', 'maintenance', '⚙'], ['Damaged', $damagedAssets, 'Needs review', 'damaged', '!'], ['Disposed', $disposedAssets, 'Retired from service', 'disposed', '−']] as [$label, $value, $hint, $tone, $icon])
+                    <article class="asset-metric asset-metric-{{ $tone }}">
+                        <div class="asset-metric-header"><span class="asset-metric-label">{{ $label }}</span><span class="asset-metric-icon" aria-hidden="true">{{ $icon }}</span></div>
+                        <strong class="asset-metric-value">{{ number_format($value) }}</strong>
+                        <span class="asset-metric-hint">{{ $hint }}</span>
+                    </article>
                 @endforeach
             </section>
             <section class="management-section activity-section">

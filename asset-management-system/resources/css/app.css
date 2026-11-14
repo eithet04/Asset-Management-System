@@ -2278,9 +2278,37 @@ html[data-theme="dark"] .theme-toggle:hover {
     background: #263449;
 }
 
-.asset-controller-dashboard .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.asset-controller-dashboard .stat-card { min-height: 145px; }
-.asset-controller-dashboard .stat-hint { display: block; color: #7a879b; font-size: 12px; }
+.asset-controller-dashboard .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 30px; }
+.asset-metric {
+    --metric-accent: #4778e8;
+    display: flex;
+    min-width: 0;
+    min-height: 158px;
+    flex-direction: column;
+    padding: 19px 21px 17px;
+    border: 1px solid #e3e9f2;
+    border-top: 3px solid var(--metric-accent);
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 3px 12px #1c31500a;
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.asset-metric:hover { transform: translateY(-2px); border-color: #d4deed; box-shadow: 0 9px 22px #1c315014; }
+.asset-metric-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.asset-metric-label { color: #52627b; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.asset-metric-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: var(--metric-accent); background: color-mix(in srgb, var(--metric-accent) 11%, white); font-size: 18px; font-weight: 700; }
+.asset-metric-value { display: block; margin: 13px 0 2px; color: #17243b; font-size: clamp(29px, 3vw, 36px); font-weight: 700; letter-spacing: -1.1px; line-height: 1.1; }
+.asset-metric-hint { display: block; margin-top: auto; padding-top: 5px; color: #8793a5; font-size: 12px; line-height: 1.4; }
+.asset-metric-available { --metric-accent: #19966a; }
+.asset-metric-assigned { --metric-accent: #6a61d8; }
+.asset-metric-maintenance { --metric-accent: #d18a1c; }
+.asset-metric-damaged { --metric-accent: #d65353; }
+.asset-metric-disposed { --metric-accent: #718096; }
+html[data-theme="dark"] .asset-metric { border-color: #26364c; background: #111c2b; }
+html[data-theme="dark"] .asset-metric-label { color: #c1ccdc; }
+html[data-theme="dark"] .asset-metric-value { color: #f1f5fa; }
+html[data-theme="dark"] .asset-metric-hint { color: #9aa9bc; }
+html[data-theme="dark"] .asset-metric-icon { background: color-mix(in srgb, var(--metric-accent) 20%, #111c2b); }
 .asset-controller-dashboard .activity-filters { grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(130px, 1fr)) auto auto; }
 @media (max-width: 1100px) {
     .asset-controller-dashboard .activity-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2291,5 +2319,5 @@ html[data-theme="dark"] .theme-toggle:hover {
 @media (max-width: 560px) {
     .asset-controller-dashboard .stats-grid,
     .asset-controller-dashboard .activity-filters { grid-template-columns: minmax(0, 1fr); }
-    .asset-controller-dashboard .stat-card { min-height: 125px; }
+    .asset-metric { min-height: 140px; padding: 16px; }
 }
