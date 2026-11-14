@@ -126,6 +126,25 @@
                     <a class="nav-link" href="{{ route('employee.dashboard') }}#return-request"><span>Return Request</span></a>
                     <a class="nav-link {{ $section === 'notifications' ? 'active' : '' }}" href="{{ route('employee.notifications') }}"><span>Notifications</span></a>
                     <a class="nav-link" href="{{ route('employee.dashboard') }}#my-profile"><span>My Profile</span></a>
+                @elseif (auth()->user()->role?->slug === 'asset_controller')
+                    <div class="sidebar-section-label">WORKSPACE</div>
+                    <a class="nav-link" href="{{ route('asset-controller.dashboard') }}"><span>Dashboard</span></a>
+                    <div class="sidebar-section-label sidebar-section-spaced">ASSET MANAGEMENT</div>
+                    <a class="nav-link {{ $section === 'assets' ? 'active' : '' }}" href="{{ route('operations.assets') }}"><span>All assets</span></a>
+                    <a class="nav-link" href="{{ route('operations.assets') }}#register-asset"><span>Register new asset</span></a>
+                    <a class="nav-link {{ $section === 'categories' ? 'active' : '' }}" href="{{ route('operations.categories') }}"><span>Asset categories</span></a>
+                    <div class="sidebar-section-label sidebar-section-spaced">DAILY OPERATIONS</div>
+                    <a class="nav-link {{ $section === 'assignments' ? 'active' : '' }}" href="{{ route('operations.assignments') }}"><span>Assign asset</span></a>
+                    <a class="nav-link {{ $section === 'assignments' ? 'active' : '' }}" href="{{ route('operations.assignments') }}#assignment-history"><span>Assignment history</span></a>
+                    <a class="nav-link {{ $section === 'returns' ? 'active' : '' }}" href="{{ route('operations.returns') }}"><span>Process return</span></a>
+                    <a class="nav-link {{ $section === 'returns' ? 'active' : '' }}" href="{{ route('operations.returns') }}#return-history"><span>Return history</span></a>
+                    <a class="nav-link {{ $section === 'transfers' ? 'active' : '' }}" href="{{ route('operations.transfers') }}"><span>Transfer asset</span></a>
+                    <a class="nav-link {{ $section === 'transfers' ? 'active' : '' }}" href="{{ route('operations.transfers') }}#transfer-history"><span>Transfer history</span></a>
+                    <a class="nav-link {{ $section === 'status' ? 'active' : '' }}" href="{{ route('operations.status') }}"><span>Status &amp; condition</span></a>
+                    <a class="nav-link {{ $section === 'history' ? 'active' : '' }}" href="{{ route('operations.history') }}"><span>Asset history</span></a>
+                    <a class="nav-link {{ $section === 'reports' ? 'active' : '' }}" href="{{ route('operations.reports') }}"><span>Reports</span></a>
+                    <a class="nav-link {{ $section === 'notifications' ? 'active' : '' }}" href="{{ route('operations.notifications') }}"><span>Notifications</span></a>
+                    <a class="nav-link" href="{{ route('asset-controller.dashboard') }}#my-profile"><span>My profile</span></a>
                 @elseif (auth()->user()->role?->slug === 'hr_admin_staff')
                     <div class="sidebar-section-label">WORKSPACE</div>
                     <a class="nav-link {{ $section === 'people' ? 'active' : '' }}" href="{{ route('operations.people') }}">
@@ -154,39 +173,17 @@
                     </a>
                 @elseif (auth()->user()->role?->slug === 'department_manager')
                     <div class="sidebar-section-label">WORKSPACE</div>
-                    <a class="nav-link" href="{{ route('manager.dashboard') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
-                        <span>Dashboard</span>
-                    </a>
-                    <div class="sidebar-section-label sidebar-section-spaced">ASSET OPERATIONS</div>
-                    <a class="nav-link {{ $section === 'assignments' ? 'active' : '' }}" href="{{ route('operations.assignments') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m-8 6H4m0 0l4 4m-4-4l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Assignments</span>
-                    </a>
-                    <a class="nav-link {{ $section === 'returns' ? 'active' : '' }}" href="{{ route('operations.returns') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg>
-                        <span>Returns</span>
-                    </a>
+                    <a class="nav-link {{ $section === 'dashboard' ? 'active' : '' }}" href="{{ route('department.dashboard') }}"><span>Dashboard</span></a>
+                    <a class="nav-link {{ $section === 'status' ? 'active' : '' }}" href="{{ route('operations.status') }}"><span>Department Assets</span></a>
+                    <a class="nav-link {{ $section === 'people' ? 'active' : '' }}" href="{{ route('operations.people') }}"><span>Employee Assets</span></a>
+                    <a class="nav-link {{ $section === 'requests' ? 'active' : '' }}" href="{{ route('operations.requests') }}"><span>Asset Requests</span></a>
                     <a class="nav-link {{ $section === 'transfers' ? 'active' : '' }}" href="{{ route('operations.transfers') }}">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m-8 6H4m0 0l4 4m-4-4l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Transfers</span>
+                        <span>Asset Transfers</span>
                     </a>
-                    <a class="nav-link {{ $section === 'status' ? 'active' : '' }}" href="{{ route('operations.status') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 8v4l2 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                        <span>Status</span>
-                    </a>
-                    <a class="nav-link {{ $section === 'requests' ? 'active' : '' }}" href="{{ route('operations.requests') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Requests</span>
-                    </a>
-                    <a class="nav-link {{ $section === 'reports' ? 'active' : '' }}" href="{{ route('operations.reports') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Reports</span>
-                    </a>
-                    <a class="nav-link {{ $section === 'history' ? 'active' : '' }}" href="{{ route('operations.history') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg>
-                        <span>History</span>
-                    </a>
+                    <a class="nav-link {{ $section === 'reports' ? 'active' : '' }}" href="{{ route('operations.reports') }}"><span>Reports</span></a>
+                    <a class="nav-link {{ $section === 'notifications' ? 'active' : '' }}" href="{{ route('operations.notifications') }}"><span>Notifications</span></a>
+                    <a class="nav-link" href="{{ route('department.dashboard') }}#profile"><span>My Profile</span></a>
                 @else
                     <div class="sidebar-section-label">WORKSPACE</div>
                     <a class="nav-link" href="{{ route('manager.dashboard') }}">
@@ -321,8 +318,50 @@
                     </div>
                 @endif
 
-                @if ($section === 'assignments')
+                @if ($section === 'assets')
+                    <section class="management-section" id="register-asset">
+                        <div class="management-section-heading"><div><h2>Register a new asset</h2><p>Categories are maintained by the System Admin. Asset codes and serial numbers must be unique.</p></div></div>
+                        <form class="management-create-form" method="POST" action="{{ route('operations.assets.store') }}">@csrf
+                            <label class="form-field">Asset code<input name="asset_code" value="{{ old('asset_code') }}" required maxlength="255"></label>
+                            <label class="form-field">Asset name<input name="name" value="{{ old('name') }}" required maxlength="255"></label>
+                            <label class="form-field">Category<select name="category_id" required><option value="">Select category</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
+                            <label class="form-field">Serial number<input name="serial_number" value="{{ old('serial_number') }}" maxlength="255"></label>
+                            <label class="form-field">Purchase date<input type="date" name="purchase_date" value="{{ old('purchase_date') }}" max="{{ now()->toDateString() }}"></label>
+                            <label class="form-field">Purchase cost<input type="number" min="0" step="0.01" name="purchase_cost" value="{{ old('purchase_cost') }}"></label>
+                            <label class="form-field">Warranty expiry<input type="date" name="warranty_expiry_date" value="{{ old('warranty_expiry_date') }}"></label>
+                            <label class="form-field">Condition<select name="condition" required>@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected(old('condition', 'good') === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label>
+                            <label class="form-field">Status<select name="status" required>@foreach (['available', 'under_maintenance', 'damaged', 'disposed'] as $status)<option value="{{ $status }}" @selected(old('status', 'available') === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></label>
+                            <label class="form-field">Location<select name="location_id"><option value="">No location</option>@foreach ($locations as $location)<option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->name }}</option>@endforeach</select></label>
+                            <label class="form-field">Description<textarea name="description" rows="2" maxlength="10000">{{ old('description') }}</textarea></label>
+                            <label class="form-field">Remarks<input name="remarks" value="{{ old('remarks') }}" maxlength="5000"></label>
+                            <button class="button button-primary" type="submit">Register asset</button>
+                        </form>
+                    </section>
                     <section class="management-section">
+                        <div class="management-section-heading"><div><h2>All assets</h2><p>Search and filter the live asset register.</p></div></div>
+                        <form method="GET" action="{{ route('operations.assets') }}" class="management-create-form">
+                            <label class="form-field">Search<input name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Code, name, serial or category"></label>
+                            <label class="form-field">Category<select name="category_id"><option value="">All categories</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(($filters['category_id'] ?? '') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
+                            <label class="form-field">Department<select name="department_id"><option value="">All departments</option>@foreach ($departments as $department)<option value="{{ $department->id }}" @selected(($filters['department_id'] ?? '') == $department->id)>{{ $department->name }}</option>@endforeach</select></label>
+                            <label class="form-field">Location<select name="location_id"><option value="">All locations</option>@foreach ($locations as $location)<option value="{{ $location->id }}" @selected(($filters['location_id'] ?? '') == $location->id)>{{ $location->name }}</option>@endforeach</select></label>
+                            <label class="form-field">Condition<select name="condition"><option value="">All conditions</option>@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected(($filters['condition'] ?? '') === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label>
+                            <label class="form-field">Status<select name="status"><option value="">All statuses</option>@foreach (['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'] as $status)<option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></label>
+                            <button class="button button-primary" type="submit">Apply filters</button><a class="button button-secondary" href="{{ route('operations.assets') }}">Clear</a>
+                        </form>
+                        <div class="management-table-wrap"><table class="management-table"><thead><tr><th>Code</th><th>Asset</th><th>Category</th><th>Serial</th><th>Department</th><th>Location</th><th>Current holder</th><th>Condition</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+                            @forelse ($assets as $asset)
+                                <tr><td>{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ $asset->serial_number ?? '—' }}</td><td>{{ $asset->currentEmployee?->department?->name ?? $asset->assignments->sortByDesc('assigned_at')->first()?->department?->name ?? '—' }}</td><td>{{ $asset->location?->name ?? '—' }}</td><td>{{ $asset->currentEmployee ? $asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name : '—' }}</td><td>{{ ucfirst($asset->condition) }}</td><td>{{ ucfirst(str_replace('_', ' ', $asset->status)) }}</td><td><a class="button button-secondary" href="{{ route('operations.history', ['asset_id' => $asset->id]) }}">History</a> <details><summary>Edit</summary><form class="management-create-form" method="POST" action="{{ route('operations.assets.update', $asset) }}">@csrf @method('PUT')
+                                    <label class="form-field">Code<input name="asset_code" value="{{ $asset->asset_code }}" required></label><label class="form-field">Name<input name="name" value="{{ $asset->name }}" required></label>
+                                    <label class="form-field">Category<select name="category_id" required>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected($asset->category_id === $category->id)>{{ $category->name }}</option>@endforeach</select></label>
+                                    <label class="form-field">Serial number<input name="serial_number" value="{{ $asset->serial_number }}"></label><label class="form-field">Purchase date<input type="date" name="purchase_date" value="{{ $asset->purchase_date?->format('Y-m-d') }}"></label><label class="form-field">Purchase cost<input type="number" min="0" step="0.01" name="purchase_cost" value="{{ $asset->purchase_cost }}"></label><label class="form-field">Warranty expiry<input type="date" name="warranty_expiry_date" value="{{ $asset->warranty_expiry_date?->format('Y-m-d') }}"></label>
+                                    <label class="form-field">Condition<select name="condition">@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected($asset->condition === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label><label class="form-field">Location<select name="location_id"><option value="">No location</option>@foreach ($locations as $location)<option value="{{ $location->id }}" @selected($asset->location_id === $location->id)>{{ $location->name }}</option>@endforeach</select></label><label class="form-field">Description<textarea name="description" rows="2">{{ $asset->description }}</textarea></label><label class="form-field">Remarks<input name="remarks" maxlength="5000"></label><button class="button button-primary" type="submit">Save asset</button></form></details></td></tr>
+                            @empty<tr><td colspan="10">No assets match these filters.</td></tr>@endforelse
+                        </tbody></table></div>{{ $assets->links() }}
+                    </section>
+                @elseif ($section === 'categories')
+                    <section class="management-section"><div class="management-section-heading"><div><h2>Asset categories</h2><p>Read-only list. The System Admin manages category setup.</p></div></div><div class="management-table-wrap"><table class="management-table"><thead><tr><th>Code</th><th>Category</th><th>Parent category</th><th>Assets</th><th>Status</th></tr></thead><tbody>@forelse ($categories as $category)<tr><td>{{ $category->code ?? '—' }}</td><td>{{ $category->name }}</td><td>{{ $category->parent?->name ?? '—' }}</td><td>{{ $category->assets_count }}</td><td>{{ $category->is_active ? 'Active' : 'Inactive' }}</td></tr>@empty<tr><td colspan="5">No categories are configured.</td></tr>@endforelse</tbody></table></div>{{ $categories->links() }}</section>
+                @elseif ($section === 'assignments')
+                    <section class="management-section" id="assignment-history">
                         <div class="management-section-heading"><div><h2>Assign an available asset</h2><p>Only assets marked Available can be assigned.</p></div></div>
                         <form class="management-create-form" method="POST" action="{{ route('operations.assignments.store') }}">
                             @csrf
@@ -385,7 +424,7 @@
                                 </tr>
                             @empty<tr><td colspan="7">There are no active assignments to return.</td></tr>@endforelse</tbody>
                         </table></div>
-                        <h2>Recent returns</h2>
+                        <h2 id="return-history">Recent returns</h2>
                         <div class="management-table-wrap"><table class="management-table">
                             <thead><tr><th>Asset</th><th>Previous holder</th><th>Received by</th><th>Returned</th><th>Condition</th><th>Next status</th><th>Actions</th></tr></thead>
                             <tbody>@forelse ($returns as $return)
@@ -404,8 +443,8 @@
                 @endif
 
                 @if ($section === 'transfers')
-                    <section class="management-section">
-                        <div class="management-section-heading"><div><h2>Transfer an asset</h2><p>Choose a new employee, location, or both. Previous holder and location are saved automatically.</p></div></div>
+                    <section class="management-section" id="transfer-history">
+                        <div class="management-section-heading"><div><h2>Transfer an asset</h2><p>Record an authorized transfer. The existing workflow applies transfers immediately and retains movement history.</p></div></div>
                         <form class="management-create-form" method="POST" action="{{ route('operations.transfers.store') }}">
                             @csrf
                             <label class="form-field">Asset<select name="asset_id" required><option value="">Select asset</option>@foreach ($assets as $asset)<option value="{{ $asset->id }}">{{ $asset->asset_code }} — {{ $asset->name }}</option>@endforeach</select></label>
@@ -416,15 +455,15 @@
                             <button class="button button-primary" type="submit">Record transfer</button>
                         </form>
                         <div class="management-table-wrap"><table class="management-table">
-                            <thead><tr><th>Asset</th><th>Previous holder / location</th><th>New holder / location</th><th>Authorized by</th><th>Date</th><th>Reason</th><th>Actions</th></tr></thead>
+                            <thead><tr><th>Asset</th><th>Previous holder / location</th><th>New holder / location</th><th>Authorized by</th><th>Date</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
                             <tbody>@forelse ($transfers as $transfer)
                                 <tr><td>{{ $transfer->asset?->asset_code }} · {{ $transfer->asset?->name }}</td><td>{{ $transfer->fromEmployee?->first_name }} {{ $transfer->fromEmployee?->last_name }}<br>{{ $transfer->fromLocation?->name ?? '—' }}</td><td>{{ $transfer->toEmployee?->first_name }} {{ $transfer->toEmployee?->last_name }}<br>{{ $transfer->toLocation?->name ?? '—' }}</td><td>{{ $transfer->authorizedBy?->name ?? '—' }}</td><td>{{ $transfer->transferred_at?->format('M j, Y') }}</td><td>{{ $transfer->reason }}</td>
-                                    <td><details><summary>Update</summary><form method="POST" action="{{ route('operations.records.update', ['type' => 'transfer', 'record' => $transfer->id]) }}" class="management-create-form">@csrf @method('PUT')
+                                    <td>Completed</td><td><details><summary>Update</summary><form method="POST" action="{{ route('operations.records.update', ['type' => 'transfer', 'record' => $transfer->id]) }}" class="management-create-form">@csrf @method('PUT')
                                         <label class="form-field">Transfer date<input type="datetime-local" name="transferred_at" value="{{ $transfer->transferred_at?->format('Y-m-d\TH:i') }}" required></label>
                                         <label class="form-field">Reason<input name="reason" value="{{ $transfer->reason }}" maxlength="5000" required></label>
                                         <button class="button button-secondary" type="submit">Save update</button></form></details>
                                         <form method="POST" action="{{ route('operations.records.destroy', ['type' => 'transfer', 'record' => $transfer->id]) }}" onsubmit="return confirm('Permanently delete this transfer record?')">@csrf @method('DELETE')<button class="button button-secondary" type="submit">Delete</button></form></td></tr>
-                            @empty<tr><td colspan="7">No asset transfers have been recorded.</td></tr>@endforelse</tbody>
+                            @empty<tr><td colspan="8">No asset transfers have been recorded.</td></tr>@endforelse</tbody>
                         </table></div>
                         {{ $transfers->links() }}
                     </section>
@@ -432,7 +471,7 @@
 
                 @if ($section === 'status')
                     <section class="management-section">
-                        <div class="management-section-heading"><div><h2>Current asset register</h2><p>Statuses: Available, Assigned, Under Maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.</p></div></div>
+                        <div class="management-section-heading"><div><h2>{{ auth()->user()->role?->slug === 'department_manager' ? 'Department assets' : 'Current asset register' }}</h2><p>Statuses: Available, Assigned, Under Maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.</p></div></div>
                         <div class="management-table-wrap"><table class="management-table">
                             <thead><tr><th>Asset</th><th>Category / location</th><th>Holder</th><th>Status</th><th>Condition</th><th>Save</th></tr></thead>
                             <tbody>@foreach ($assets as $asset)
@@ -463,16 +502,16 @@
                         <div class="management-table-wrap"><table class="management-table">
                             <thead><tr><th>Requester</th><th>Request</th><th>Department</th><th>Status</th><th>Review</th><th>Actions</th></tr></thead>
                             <tbody>@forelse ($requests as $assetRequest)
-                                <tr><td>{{ $assetRequest->requester?->name }}<br>{{ $assetRequest->requester?->email }}</td>
+                                <tr><td>{{ $assetRequest->requester?->name }}<br>{{ $assetRequest->requester?->email }}<br>{{ $assetRequest->requester?->employee?->job_title ?? 'Employee' }} @if ($assetRequest->requester?->phone)<br>{{ $assetRequest->requester->phone }}@endif</td>
                                     <td>{{ $assetRequest->category?->name ?? 'Any category' }}<br>{{ $assetRequest->business_reason }}</td>
                                     <td>{{ $assetRequest->department?->name ?? '—' }}</td>
-                                    <td>{{ ucfirst($assetRequest->status) }}<br>{{ $assetRequest->fulfilledAsset?->asset_code }}</td>
+                                    <td>{{ ucfirst($assetRequest->status) }}<br>{{ $assetRequest->fulfilledAsset?->asset_code }}@if ($assetRequest->reviewed_at)<br>{{ $assetRequest->reviewedBy?->name }} · {{ $assetRequest->reviewed_at->format('M j, Y') }}@endif</td>
                                     <td>
                                         @if ($assetRequest->status === 'pending')
                                             <form method="POST" action="{{ route('operations.requests.review', $assetRequest) }}" class="management-create-form">@csrf @method('PUT')
                                                 <label class="form-field">Decision<select name="decision" required><option value="approve">Approve</option><option value="reject">Reject</option></select></label>
                                                 <label class="form-field">Assign available asset (optional)<select name="asset_id"><option value="">Approve without assignment</option>@foreach ($availableAssets as $asset)<option value="{{ $asset->id }}" @disabled($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id)>{{ $asset->asset_code }} — {{ $asset->name }}</option>@endforeach</select></label>
-                                                <label class="form-field">Reviewer remarks<input name="reviewer_remarks" maxlength="5000"></label>
+                                                <label class="form-field">Approval comment / rejection reason<input name="reviewer_remarks" maxlength="5000" placeholder="Required when rejecting"></label>
                                                 <button class="button button-primary" type="submit">Save decision</button>
                                             </form>
                                         @elseif ($assetRequest->status === 'approved')
@@ -532,7 +571,7 @@
                         <div class="management-table-wrap"><table class="management-table">
                             <thead><tr><th>Date</th><th>Asset</th><th>Event</th><th>Responsible user</th><th>Details</th></tr></thead>
                             <tbody>@forelse ($activities as $activity)
-                                <tr><td>{{ $activity->occurred_at?->format('M j, Y H:i') }}</td><td>{{ $activity->asset?->asset_code }} · {{ $activity->asset?->name }}</td><td>{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</td><td>{{ $activity->user?->name ?? 'System' }}</td><td>{{ $activity->description }}@if ($activity->details)<br><small>{{ json_encode($activity->details, JSON_UNESCAPED_SLASHES) }}</small>@endif</td></tr>
+                                <tr><td>{{ $activity->occurred_at?->format('M j, Y H:i') }}</td><td>{{ $activity->asset?->asset_code }} · {{ $activity->asset?->name }}</td><td>{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</td><td>{{ $activity->user?->name ?? 'System' }}</td><td>{{ $activity->description }}@if ($activity->details)<br><small>@foreach ($activity->details as $key => $value)@if (! $loop->first) · @endif<strong>{{ str($key)->replace('_', ' ')->title() }}:</strong> {{ is_scalar($value) ? ($key === 'status' ? ucfirst(str_replace('_', ' ', (string) $value)) : $value) : ($value === null ? '—' : json_encode($value, JSON_UNESCAPED_SLASHES)) }}@endforeach</small>@endif</td></tr>
                             @empty<tr><td colspan="5">No history events match this filter.</td></tr>@endforelse</tbody>
                         </table></div>
                         {{ $activities->links() }}
@@ -552,7 +591,7 @@
                         <nav class="management-tabs" aria-label="Report types">
                             @php
                                 $reportTypes = auth()->user()->role?->slug === 'department_manager'
-                                    ? ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'movements' => 'Movement history']
+                                    ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee asset allocation', 'available' => 'Available assets', 'movements' => 'Asset movement history', 'department_summary' => 'Department asset summary']
                                     : ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'department' => 'By department', 'location' => 'By location', 'category' => 'By category', 'movements' => 'Movement history'];
                             @endphp
                             @foreach ($reportTypes as $type => $label)
@@ -560,8 +599,16 @@
                             @endforeach
                         </nav>
                         <p><a class="button button-secondary" href="{{ route('operations.reports', ['type' => $reportType, 'download' => 1]) }}">Download CSV</a></p>
+                        @if ($reportType === 'department_summary')
+                            <div class="stats-grid manager-stats" aria-label="Department asset summary">
+                                @foreach ($departmentSummary as $metric => $value)
+                                    @if ($metric !== 'department')<article class="manager-stat"><p class="stat-label">{{ ucfirst(str_replace('_', ' ', $metric)) }}</p><strong class="stat-value">{{ $value }}</strong></article>@endif
+                                @endforeach
+                            </div>
+                        @endif
+                        @if ($reportType !== 'department_summary')
                         <div class="management-table-wrap"><table class="management-table">
-                            @if ($reportType === 'assignments')
+                            @if (in_array($reportType, ['assignments', 'employee_allocation'], true))
                                 <thead><tr><th>Asset</th><th>Employee</th><th>Department</th><th>Assigned by</th><th>Assigned</th><th>Returned</th></tr></thead>
                                 <tbody>@forelse ($reportRows as $row)<tr><td>{{ $row->asset?->asset_code }} · {{ $row->asset?->name }}</td><td>{{ $row->employee?->first_name }} {{ $row->employee?->last_name }}</td><td>{{ $row->department?->name ?? '—' }}</td><td>{{ $row->assignedBy?->name ?? '—' }}</td><td>{{ $row->assigned_at?->format('M j, Y') }}</td><td>{{ $row->closed_at?->format('M j, Y') ?? 'Active' }}</td></tr>@empty<tr><td colspan="6">No assignment records.</td></tr>@endforelse</tbody>
                             @elseif ($reportType === 'movements')
@@ -575,7 +622,8 @@
                                 <tbody>@forelse ($reportRows as $row)<tr><td>{{ $row->asset_code }}</td><td>{{ $row->name }}</td><td>{{ $row->category?->name }}</td><td>{{ $row->location?->name ?? '—' }}</td><td>{{ $row->currentEmployee?->first_name }} {{ $row->currentEmployee?->last_name }}</td><td>{{ ucfirst(str_replace('_', ' ', $row->status)) }}</td><td>{{ ucfirst($row->condition) }}</td></tr>@empty<tr><td colspan="7">No assets found.</td></tr>@endforelse</tbody>
                             @endif
                         </table></div>
-                        {{ $reportRows->links() }}
+                        @if ($reportRows){{ $reportRows->links() }}@endif
+                        @endif
                     </section>
                 @endif
 
@@ -748,15 +796,16 @@
                     <section class="management-section">
                         <div class="management-section-heading"><div><h2>Employee asset register</h2><p>Read-only view of active employees and the assets currently assigned to them.</p></div></div>
                         <div class="management-table-wrap"><table class="management-table">
-                            <thead><tr><th>Employee</th><th>Department</th><th>Job title</th><th>Assigned assets</th></tr></thead>
+                            <thead><tr><th>Employee</th><th>Department</th><th>Job title</th><th>Asset count</th><th>Assigned assets</th></tr></thead>
                             <tbody>@forelse ($employees as $employee)
                                 <tr>
                                     <td>{{ $employee->first_name }} {{ $employee->last_name }}<br>{{ $employee->email }}</td>
                                     <td>{{ $employee->department?->name ?? '—' }}</td>
                                     <td>{{ $employee->job_title ?? '—' }}</td>
+                                    <td>{{ $employee->assets->count() }}</td>
                                     <td>@forelse ($employee->assets as $asset)<span>{{ $asset->asset_code }} · {{ $asset->name }} ({{ ucfirst(str_replace('_', ' ', $asset->status)) }})</span>@if (! $loop->last)<br>@endif @empty — @endforelse</td>
                                 </tr>
-                            @empty<tr><td colspan="4">No active employee profiles found.</td></tr>@endforelse</tbody>
+                            @empty<tr><td colspan="5">No active employee profiles found.</td></tr>@endforelse</tbody>
                         </table></div>
                         {{ $employees->links() }}
                     </section>

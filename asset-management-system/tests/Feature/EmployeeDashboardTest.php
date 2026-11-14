@@ -37,6 +37,7 @@ class EmployeeDashboardTest extends TestCase
         return [
             'admin dashboard' => ['admin.dashboard'],
             'manager dashboard' => ['manager.dashboard'],
+            'asset controller dashboard' => ['asset-controller.dashboard'],
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -39,6 +40,28 @@ class Asset extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function scopeForDepartment(Builder $query, int $departmentId): Builder
+    {
+        $latestAssignmentId = AssetAssignment::query()
+            ->select('asset_assignments.id')
+            ->whereColumn('asset_assignments.asset_id', 'assets.id')
+            ->orderByDesc('asset_assignments.assigned_at')
+            ->orderByDesc('asset_assignments.id')
+            ->limit(1);
+
+        return $query->where(function (Builder $scope) use ($departmentId, $latestAssignmentId): void {
+            $scope->where(function (Builder $assigned) use ($departmentId): void {
+                $assigned->whereNotNull('assets.current_employee_id')
+                    ->whereHas('currentEmployee', fn (Builder $employee) => $employee->where('department_id', $departmentId));
+            })->orWhere(function (Builder $unassigned) use ($departmentId, $latestAssignmentId): void {
+                $unassigned->whereNull('assets.current_employee_id')
+                    ->whereHas('assignments', fn (Builder $assignment) => $assignment
+                        ->where('department_id', $departmentId)
+                        ->whereIn('asset_assignments.id', $latestAssignmentId));
+            });
+        });
     }
 
     public function location(): BelongsTo
