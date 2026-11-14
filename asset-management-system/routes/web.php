@@ -4,19 +4,10 @@ use App\Http\Controllers\Admin\AssetController;
 use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
-use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
-
-Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
-Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-    ->middleware('signed')
-    ->name('verification.verify');
-Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])
-    ->middleware('throttle:verification-email')
-    ->name('verification.send');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticationController::class, 'createLogin'])->name('login');
@@ -100,6 +91,8 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->defaults('section', 'my-requests')->name('employee.requests');
     Route::post('/employee/asset-requests', [AssetOperationsController::class, 'storeRequest'])
         ->name('employee.requests.store');
+    Route::post('/employee/return-requests', [AssetOperationsController::class, 'storeEmployeeReturnRequest'])
+        ->name('employee.returns.store');
     Route::put('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])
         ->name('employee.requests.update');
     Route::delete('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'destroyOwnRequest'])

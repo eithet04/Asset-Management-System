@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Models\WarrantyClaim;
 use App\Notifications\AssetOperationNotification;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -46,7 +47,7 @@ class AssetOperationsController extends Controller
         $this->authorizeSection($request->user(), $section);
 
         $titles = [
-            'assignments' => 'Assignments & returns',
+            'assignments' => 'Asset assignments & returns',
             'returns' => 'Asset returns',
             'transfers' => 'Asset transfers',
             'status' => 'Asset status & condition',
@@ -189,8 +190,8 @@ class AssetOperationsController extends Controller
     {
         $employeeId = Employee::createForUser($request->user())->id;
         $assets = Asset::query()
-            ->with('category')
-            ->with(['assignments' => fn (Builder $query) => $query
+            ->with(['category', 'location'])
+            ->with(['assignments' => fn (HasMany $query) => $query
                 ->where('employee_id', $employeeId ?? 0)
                 ->whereNull('closed_at')
                 ->latest('assigned_at')])
@@ -200,10 +201,59 @@ class AssetOperationsController extends Controller
 
         return view('employee.dashboard', [
             'assignedAssets' => $assets,
+            'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'pendingRequestCount' => AssetRequest::query()
                 ->where('requester_user_id', $request->user()->id)
                 ->where('status', 'pending')->count(),
+            'approvedRequestCount' => AssetRequest::query()
+                ->where('requester_user_id', $request->user()->id)
+                ->whereIn('status', ['approved', 'fulfilled'])->count(),
+            'recentActivities' => AssetActivity::query()->with('asset')
+                ->whereIn('asset_id', $assets->modelKeys())->latest('occurred_at')->limit(8)->get(),
+            'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
         ]);
+    }
+
+    public function storeEmployeeReturnRequest(Request $request): RedirectResponse
+    {
+        $employee = Employee::query()->where('user_id', $request->user()->id)->firstOrFail();
+        $validated = $request->validate([
+            'assignment_id' => ['required', 'integer', 'exists:asset_assignments,id'],
+            'return_reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $assignment = AssetAssignment::query()->with('asset')
+            ->whereKey($validated['assignment_id'])
+            ->where('employee_id', $employee->id)
+            ->whereNull('closed_at')
+            ->whereHas('asset', fn (Builder $asset) => $asset->where('current_employee_id', $employee->id))
+            ->firstOrFail();
+
+        $this->notifyRoleUsers(
+            'asset_return_request',
+            'Asset return requested',
+            "{$request->user()->name} requested to return {$assignment->asset->asset_code}.",
+            route('operations.returns'),
+            [
+                'assignment_id' => $assignment->id,
+                'asset_id' => $assignment->asset_id,
+                'asset_code' => $assignment->asset->asset_code,
+                'asset_name' => $assignment->asset->name,
+                'employee_id' => $employee->id,
+                'return_reason' => $validated['return_reason'],
+            ],
+            [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_DEPARTMENT_MANAGER],
+            $employee->department_id,
+        );
+
+        $request->user()->notify(new AssetOperationNotification(
+            'asset_return_request',
+            'Return request submitted',
+            "Your return request for {$assignment->asset->asset_code} is awaiting review.",
+            route('employee.dashboard').'#my-assets',
+            ['assignment_id' => $assignment->id, 'return_reason' => $validated['return_reason']],
+        ));
+
+        return to_route('employee.dashboard')->with('status', 'Your return request has been sent for review.');
     }
 
     public function storeAssignment(Request $request): RedirectResponse
@@ -1122,11 +1172,18 @@ class AssetOperationsController extends Controller
         $validated = $request->validate([
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('is_active', true)],
             'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
-            'business_reason' => ['required', 'string', 'min:10', 'max:5000'],
+            'business_reason' => ['required', 'string', 'min:10', 'max:3500'],
+            'requested_asset' => ['required', 'string', 'max:255'],
+            'additional_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
+        $businessReason = "Requested asset: {$validated['requested_asset']}\n\n{$validated['business_reason']}";
+        if (! empty($validated['additional_remarks'])) {
+            $businessReason .= "\n\nAdditional remarks: {$validated['additional_remarks']}";
+        }
         $departmentId = $request->user()->employee?->department_id ?? ($validated['department_id'] ?? null);
         AssetRequest::query()->create([
-            ...$validated,
+            'category_id' => $validated['category_id'] ?? null,
+            'business_reason' => $businessReason,
             'requester_user_id' => $request->user()->id,
             'department_id' => $departmentId,
         ]);

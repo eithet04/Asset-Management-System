@@ -195,6 +195,7 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($employeeUser)->post(route('employee.requests.store'), [
             'category_id' => $category->id,
+            'requested_asset' => 'Second external monitor',
             'business_reason' => 'A second monitor is needed for review work.',
         ])->assertRedirect(route('employee.requests'));
         $secondRequest = AssetRequest::query()->latest('id')->firstOrFail();
@@ -266,6 +267,7 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($employeeUser)->post(route('employee.requests.store'), [
             'category_id' => $category->id,
+            'requested_asset' => 'External monitor',
             'business_reason' => 'I need a monitor for my daily work.',
         ])->assertRedirect(route('employee.requests'));
 
@@ -393,10 +395,10 @@ class AssetOperationsTest extends TestCase
             'phone' => '09 761234567',
             'password' => 'A-strong-password1!',
             'password_confirmation' => 'A-strong-password1!',
-        ])->assertRedirect(route('verification.notice', ['email' => 'new.employee@gmail.com']));
+        ])->assertRedirect(route('employee.dashboard'));
 
         $user = User::query()->where('email', 'new.employee@gmail.com')->firstOrFail();
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
         $this->assertSame('+959761234567', $user->phone);
         $this->assertDatabaseHas('employees', [
             'user_id' => $user->id,
