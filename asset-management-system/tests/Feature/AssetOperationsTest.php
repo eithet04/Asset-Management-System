@@ -467,28 +467,6 @@ class AssetOperationsTest extends TestCase
             ->assertSee(route('employee.dashboard'), false);
     }
 
-    public function test_employee_registration_creates_a_linked_employee_profile(): void
-    {
-        $this->post(route('register.store'), [
-            'name' => 'New Employee',
-            'email' => 'new.employee@gmail.com',
-            'phone' => '09 761234567',
-            'password' => 'A-strong-password1!',
-            'password_confirmation' => 'A-strong-password1!',
-        ])->assertRedirect(route('employee.dashboard'));
-
-        $user = User::query()->where('email', 'new.employee@gmail.com')->firstOrFail();
-        $this->assertAuthenticatedAs($user);
-        $this->assertSame('+959761234567', $user->phone);
-        $this->assertDatabaseHas('employees', [
-            'user_id' => $user->id,
-            'employee_code' => 'EMP-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT),
-            'first_name' => 'New',
-            'last_name' => 'Employee',
-            'phone' => '+959761234567',
-        ]);
-    }
-
     public function test_management_viewer_can_read_reports_but_cannot_change_assets(): void
     {
         $viewer = $this->userWithRole(User::ROLE_MANAGEMENT_VIEWER);

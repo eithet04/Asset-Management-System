@@ -44,7 +44,6 @@
                     <button class="button button-primary auth-submit" type="submit">Log in</button>
                 </form>
                 @if (session('status'))<p class="auth-status" role="status">{{ session('status') }}</p>@endif
-                <p class="auth-switch">Don’t have an account? <a href="{{ route('register') }}">Create an employee account</a></p>
             </section>
         </div>
         <footer class="auth-footer">

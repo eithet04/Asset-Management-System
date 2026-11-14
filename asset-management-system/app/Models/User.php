@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'phone', 'password', 'role_id', 'is_active'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'role_id', 'is_active', 'profile_photo_path'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -54,9 +54,9 @@ class User extends Authenticatable
             self::ROLE_EMPLOYEE => 'employee.dashboard',
             self::ROLE_ASSET_CONTROLLER => 'asset-controller.dashboard',
             self::ROLE_DEPARTMENT_MANAGER => 'department.dashboard',
-            self::ROLE_IT_TECHNICIAN => 'operations.maintenance',
+            self::ROLE_IT_TECHNICIAN => 'it.dashboard',
             self::ROLE_HR_ADMIN_STAFF => 'operations.people',
-            self::ROLE_MANAGEMENT_VIEWER => 'operations.reports',
+            self::ROLE_MANAGEMENT_VIEWER => 'viewer.dashboard',
             default => null,
         };
     }

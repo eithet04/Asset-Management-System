@@ -6,6 +6,9 @@ use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\DepartmentManagerController;
+use App\Http\Controllers\ItTechnicianDashboardController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ViewerDashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
@@ -15,10 +18,6 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login', [AuthenticationController::class, 'storeLogin'])
         ->middleware('throttle:login')
         ->name('login.store');
-    Route::get('/register', [AuthenticationController::class, 'createRegistration'])->name('register');
-    Route::post('/register', [AuthenticationController::class, 'storeRegistration'])
-        ->middleware('throttle:register')
-        ->name('register.store');
     Route::get('/forgot-password', [PasswordResetController::class, 'requestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
         ->middleware('throttle:password-reset')
@@ -94,6 +93,24 @@ Route::middleware(['auth', 'role:department_manager'])->group(function (): void 
 Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
     Route::get('/asset-controller', [AssetOperationsController::class, 'assetControllerDashboard'])
         ->name('asset-controller.dashboard');
+});
+
+Route::middleware(['auth', 'role:management_viewer'])->prefix('viewer')->name('viewer.')->group(function (): void {
+    Route::get('/', [ViewerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/assets/{asset}', [ViewerDashboardController::class, 'show'])->name('assets.show');
+    Route::put('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
+    Route::put('/password', [ProfileController::class, 'updatePassword'])->name('password.update');
+});
+
+Route::middleware(['auth', 'role:it_technician'])->prefix('it-technician')->name('it.')->group(function (): void {
+    Route::get('/', [ItTechnicianDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/assets/{asset}', [ItTechnicianDashboardController::class, 'showAsset'])->name('assets.show');
+    Route::post('/assets/{asset}/inspections', [ItTechnicianDashboardController::class, 'storeInspection'])
+        ->name('inspections.store');
+    Route::get('/reports', [ItTechnicianDashboardController::class, 'reports'])->name('reports');
+    Route::get('/reports/export', [ItTechnicianDashboardController::class, 'exportReport'])->name('reports.export');
+    Route::put('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
+    Route::put('/password', [ProfileController::class, 'updatePassword'])->name('password.update');
 });
 
 Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations')->name('operations.')->group(function (): void {

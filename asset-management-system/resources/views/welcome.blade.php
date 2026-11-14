@@ -26,7 +26,6 @@
 
                 <div class="welcome-actions">
                     <a href="{{ route('login') }}" class="welcome-btn">Sign in</a>
-                    <a href="{{ route('register') }}" class="welcome-btn primary">Create account</a>
                 </div>
             </header>
 
@@ -120,7 +119,7 @@
                     <h3>Ready to work smarter with your assets?</h3>
                     <p>Keep your operations visible, responsive, and consistent from day one.</p>
                 </div>
-                <a href="{{ route('register') }}" class="welcome-btn primary">Get started</a>
+                <a href="{{ route('login') }}" class="welcome-btn primary">Sign in</a>
             </div>
         </div>
     </body>

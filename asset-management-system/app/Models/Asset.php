@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'category_id',
@@ -28,6 +29,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Asset extends Model
 {
+    public const IT_CATEGORY_CODES = [
+        'LAPTOP',
+        'DESKTOP',
+        'PRINTER',
+        'MOBILE',
+        'MOBILE-PHONE',
+        'TABLET',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -64,6 +74,17 @@ class Asset extends Model
         });
     }
 
+    public function scopeItAssets(Builder $query): Builder
+    {
+        return $query->whereHas('category', fn (Builder $category) => $category
+            ->whereIn('code', self::IT_CATEGORY_CODES));
+    }
+
+    public function isItAsset(): bool
+    {
+        return in_array($this->category?->code, self::IT_CATEGORY_CODES, true);
+    }
+
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
@@ -87,6 +108,11 @@ class Asset extends Model
     public function assignments(): HasMany
     {
         return $this->hasMany(AssetAssignment::class);
+    }
+
+    public function currentAssignment(): HasOne
+    {
+        return $this->hasOne(AssetAssignment::class)->latestOfMany();
     }
 
     public function returns(): HasMany

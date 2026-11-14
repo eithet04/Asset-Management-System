@@ -26,7 +26,7 @@ class AdminManagementTest extends TestCase
             'admin.locations' => ['Manage Locations', 'Add location', 'Add category'],
             'admin.branches' => ['Manage Branches', 'Add branch', 'Add department'],
             'admin.departments' => ['Manage Departments', 'Add department', 'Add branch'],
-            'admin.users' => ['Manage User roles', 'Assign a role', 'Add category'],
+            'admin.users' => ['Manage User roles', 'User roles & access', 'Add category'],
             'admin.maintenance' => ['Manage Maintenance', 'Create request', 'Add category'],
             'admin.settings' => ['Manage Company settings', 'Update settings', 'Add category'],
         ] as $route => [$heading, $expectedContent, $absentContent]) {

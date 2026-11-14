@@ -8,6 +8,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -19,33 +20,15 @@ class AuthenticationTest extends TestCase
         $this->get(route('home'))->assertOk()->assertViewIs('auth.login');
     }
 
-    public function test_registration_creates_and_signs_in_an_employee_without_email_verification(): void
+    public function test_public_registration_is_disabled(): void
     {
-        Notification::fake();
-        $adminRole = $this->createRole(User::ROLE_ADMIN);
-
-        $response = $this->post(route('register.store'), [
-            'name' => 'Taylor Employee',
-            'email' => 'Taylor@gmail.com',
-            'phone' => '09 761234567',
-            'password' => 'Secure-password1!',
-            'password_confirmation' => 'Secure-password1!',
-            'role_id' => $adminRole->id,
-        ]);
-
-        $employeeRole = Role::query()->where('slug', User::ROLE_EMPLOYEE)->firstOrFail();
-        $response->assertRedirect(route('employee.dashboard'));
-        $this->assertAuthenticated();
-        $this->assertDatabaseHas('users', [
-            'email' => 'taylor@gmail.com',
-            'phone' => '+959761234567',
-            'role_id' => $employeeRole->id,
-            'is_active' => true,
-        ]);
-        $user = User::query()->where('email', 'taylor@gmail.com')->firstOrFail();
-        $this->assertNull($user->email_verified_at);
-        Notification::assertNothingSent();
-        $this->get(route('employee.dashboard'))->assertOk();
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', [])->assertNotFound();
+        $this->get('/general')->assertNotFound();
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseMissing('roles', ['slug' => 'user']);
+        $this->assertFalse(Schema::hasColumn('users', 'account_status'));
+        $this->assertFalse(Schema::hasColumn('users', 'rejection_message'));
     }
 
     public function test_phone_login_works_without_email_verification(): void
@@ -64,9 +47,9 @@ class AuthenticationTest extends TestCase
     {
         foreach ([
             User::ROLE_HR_ADMIN_STAFF => 'operations.people',
-            User::ROLE_IT_TECHNICIAN => 'operations.maintenance',
+            User::ROLE_IT_TECHNICIAN => 'it.dashboard',
             User::ROLE_DEPARTMENT_MANAGER => 'department.dashboard',
-            User::ROLE_MANAGEMENT_VIEWER => 'operations.reports',
+            User::ROLE_MANAGEMENT_VIEWER => 'viewer.dashboard',
         ] as $role => $destination) {
             $user = $this->createUserWithRole($role, [
                 'email' => $role.'@gmail.com',
@@ -193,19 +176,6 @@ class AuthenticationTest extends TestCase
             'password' => 'Another-secure-password3!',
             'password_confirmation' => 'Another-secure-password3!',
         ])->assertSessionHasErrors('email');
-    }
-
-    public function test_registration_rejects_non_gmail_invalid_phone_and_weak_password(): void
-    {
-        $this->post(route('register.store'), [
-            'name' => 'Invalid Account',
-            'email' => 'invalid@example.com',
-            'phone' => '123456789',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ])->assertSessionHasErrors(['email', 'phone', 'password']);
-
-        $this->assertDatabaseCount('users', 0);
     }
 
     public function test_inactive_accounts_cannot_sign_in(): void
