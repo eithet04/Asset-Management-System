@@ -5,11 +5,9 @@ namespace Tests\Feature;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -21,7 +19,7 @@ class AuthenticationTest extends TestCase
         $this->get(route('home'))->assertOk()->assertViewIs('auth.login');
     }
 
-    public function test_registration_creates_an_employee_and_requires_gmail_verification(): void
+    public function test_registration_creates_and_signs_in_an_employee_without_email_verification(): void
     {
         Notification::fake();
         $adminRole = $this->createRole(User::ROLE_ADMIN);
@@ -36,8 +34,8 @@ class AuthenticationTest extends TestCase
         ]);
 
         $employeeRole = Role::query()->where('slug', User::ROLE_EMPLOYEE)->firstOrFail();
-        $response->assertRedirect(route('verification.notice', ['email' => 'taylor@gmail.com']));
-        $this->assertGuest();
+        $response->assertRedirect(route('employee.dashboard'));
+        $this->assertAuthenticated();
         $this->assertDatabaseHas('users', [
             'email' => 'taylor@gmail.com',
             'phone' => '+959761234567',
@@ -45,11 +43,12 @@ class AuthenticationTest extends TestCase
             'is_active' => true,
         ]);
         $user = User::query()->where('email', 'taylor@gmail.com')->firstOrFail();
-        Notification::assertSentTo($user, VerifyEmail::class);
-        $this->get(route('employee.dashboard'))->assertRedirect(route('login'));
+        $this->assertNull($user->email_verified_at);
+        Notification::assertNothingSent();
+        $this->get(route('employee.dashboard'))->assertOk();
     }
 
-    public function test_gmail_address_is_verified_before_login_and_phone_login_works_without_otp(): void
+    public function test_phone_login_works_without_email_verification(): void
     {
         $manager = $this->createUserWithRole(User::ROLE_MANAGER, [
             'email' => 'manager@gmail.com',
@@ -130,7 +129,7 @@ class AuthenticationTest extends TestCase
         $this->assertDatabaseHas('employees', ['user_id' => $user->id]);
     }
 
-    public function test_unverified_email_cannot_start_login_and_receives_a_verification_link(): void
+    public function test_unverified_email_can_sign_in_without_receiving_a_verification_link(): void
     {
         Notification::fake();
         $user = $this->createUserWithRole(User::ROLE_EMPLOYEE, [
@@ -142,25 +141,9 @@ class AuthenticationTest extends TestCase
         $this->post(route('login.store'), [
             'identifier' => $user->email,
             'password' => 'Secure-password1!',
-        ])->assertRedirect(route('verification.notice', ['email' => $user->email]));
-        $this->assertGuest();
-        Notification::assertSentTo($user, VerifyEmail::class);
-    }
-
-    public function test_signed_verification_link_marks_email_verified_without_authenticating(): void
-    {
-        $user = $this->createUserWithRole(User::ROLE_EMPLOYEE, [
-            'email' => 'verify.me@gmail.com',
-            'email_verified_at' => null,
-        ]);
-        $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(30), [
-            'id' => $user->id,
-            'hash' => sha1($user->email),
-        ]);
-
-        $this->get($url)->assertRedirect(route('login'));
-        $this->assertNotNull($user->fresh()->email_verified_at);
-        $this->assertGuest();
+        ])->assertRedirect(route('employee.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        Notification::assertNothingSent();
     }
 
     public function test_employee_signs_in_without_email_otp(): void

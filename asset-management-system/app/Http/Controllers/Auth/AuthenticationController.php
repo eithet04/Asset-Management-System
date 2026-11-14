@@ -41,17 +41,10 @@ class AuthenticationController extends Controller
                 ->onlyInput('identifier');
         }
 
-        if ($user->requiresEmailVerification() && ! $user->hasVerifiedEmail()) {
-            $user->sendEmailVerificationNotification();
-
-            return to_route('verification.notice', ['email' => $user->email])
-                ->with('status', 'Verify your Gmail address before signing in. We sent you a verification link.');
-        }
-
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        return redirect()->intended(route($user->dashboardRoute()));
+        return redirect()->route($user->dashboardRoute());
     }
 
     public function createRegistration(Request $request): View|RedirectResponse
@@ -82,10 +75,10 @@ class AuthenticationController extends Controller
             return $user;
         });
 
-        $user->sendEmailVerificationNotification();
+        Auth::login($user);
+        $request->session()->regenerate();
 
-        return to_route('verification.notice', ['email' => $user->email])
-            ->with('status', 'Account created. Verify your Gmail address using the link we sent you.');
+        return redirect()->route($user->dashboardRoute());
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -105,9 +98,7 @@ class AuthenticationController extends Controller
             return null;
         }
 
-        if ($user->is_active
-            && (! $user->requiresEmailVerification() || $user->hasVerifiedEmail())
-            && $user->dashboardRoute() !== null) {
+        if ($user->is_active && $user->dashboardRoute() !== null) {
             return redirect()->route($user->dashboardRoute());
         }
 

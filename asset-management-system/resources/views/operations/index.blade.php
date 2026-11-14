@@ -112,15 +112,20 @@
                         <span>Settings</span>
                     </a>
                 @elseif (auth()->user()->role?->slug === 'employee')
-                    <div class="sidebar-section-label">WORKSPACE</div>
+                    <div class="sidebar-section-label">MY WORKSPACE</div>
                     <a class="nav-link {{ $section === 'my-requests' ? '' : 'active' }}" href="{{ route('employee.dashboard') }}">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
                         <span>Dashboard</span>
                     </a>
+                    <a class="nav-link" href="{{ route('employee.dashboard') }}#my-assets"><span>My Assets</span></a>
+                    <a class="nav-link" href="{{ route('employee.dashboard') }}#asset-request"><span>Asset Request</span></a>
                     <a class="nav-link {{ $section === 'my-requests' ? 'active' : '' }}" href="{{ route('employee.requests') }}">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Asset requests</span>
+                        <span>My Requests</span>
                     </a>
+                    <a class="nav-link" href="{{ route('employee.dashboard') }}#return-request"><span>Return Request</span></a>
+                    <a class="nav-link {{ $section === 'notifications' ? 'active' : '' }}" href="{{ route('employee.notifications') }}"><span>Notifications</span></a>
+                    <a class="nav-link" href="{{ route('employee.dashboard') }}#my-profile"><span>My Profile</span></a>
                 @elseif (auth()->user()->role?->slug === 'hr_admin_staff')
                     <div class="sidebar-section-label">WORKSPACE</div>
                     <a class="nav-link {{ $section === 'people' ? 'active' : '' }}" href="{{ route('operations.people') }}">
@@ -494,7 +499,9 @@
                         <form class="management-create-form" method="POST" action="{{ route('employee.requests.store') }}">@csrf
                             <label class="form-field">Category<select name="category_id"><option value="">No preference</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
                             <label class="form-field">Department<select name="department_id"><option value="">Not specified</option>@foreach ($departments as $department)<option value="{{ $department->id }}" @selected(old('department_id') == $department->id)>{{ $department->name }}</option>@endforeach</select></label>
-                            <label class="form-field">Business reason<input name="business_reason" value="{{ old('business_reason') }}" minlength="10" maxlength="5000" required placeholder="Explain what equipment is needed and why"></label>
+                            <label class="form-field">Requested asset<input name="requested_asset" value="{{ old('requested_asset') }}" maxlength="255" required placeholder="Asset or equipment name"></label>
+                            <label class="form-field">Business reason<input name="business_reason" value="{{ old('business_reason') }}" minlength="10" maxlength="3500" required placeholder="Explain what equipment is needed and why"></label>
+                            <label class="form-field">Additional remarks<textarea name="additional_remarks" maxlength="1000">{{ old('additional_remarks') }}</textarea></label>
                             <button class="button button-primary" type="submit">Submit request</button>
                         </form>
                         <h2>My request history</h2>

@@ -32,8 +32,8 @@ The `.env.example` uses PostgreSQL. Create the database and set its connection
 values in the ignored `.env` file before migrating. The seeder creates
 application roles, starter categories, and synthetic demo registry records only
 in local and testing environments; it does not create a shared demo user.
-Register with a Gmail address and Myanmar mobile number, verify the address,
-then promote the account to an administrator:
+Register with a Gmail address and Myanmar mobile number, then promote the
+account to an administrator:
 
 ```powershell
 php artisan users:assign-role your-email@gmail.com admin
@@ -52,21 +52,17 @@ echoing the password. Do not commit database dumps, account passwords, or
 connected to a shared, access-controlled database instead of copying account
 credentials into the repository.
 
-## Login, Gmail verification, and two-step sign-in
+## Login
 
-Email login accepts Gmail addresses only. New employee accounts and all
-non-admin roles must verify their Gmail address. Admins do not need email
-verification or a sign-in code; asset controllers skip the sign-in code but
-still need a verified Gmail address. Other logins (including phone-number
-logins) require a six-digit email code. Myanmar phone numbers are stored in
-normalized `+959...` form.
+Email login accepts Gmail addresses only. Accounts do not require Gmail
+verification; users sign in with their password. Myanmar phone numbers are
+stored in normalized `+959...` form and can be used as the login identifier.
 Passwords require at least eight characters with uppercase, lowercase, a
 number, and a symbol. Password reset links use Laravel's `password_reset_tokens`
 table and expire after the configured 60 minutes.
 
-To send verification links, sign-in codes, and password reset messages through
-Gmail, use a Google App Password (not your regular Gmail password) and set these
-values in `.env`:
+To send password reset messages through Gmail, use a Google App Password (not
+your regular Gmail password) and set these values in `.env`:
 
 ```dotenv
 MAIL_MAILER=smtp
@@ -84,10 +80,10 @@ database settings when configuration is cached, run `php artisan config:clear`.
 For a development-only mail preview, Laravel's `MAIL_MAILER=log` writes
 messages to the application log instead of delivering them.
 
-The authentication schema migration adds a nullable unique phone field and
-the OTP challenge table without changing existing user data. Existing users
-can continue using a verified Gmail address; administrators can add their
-normalized phone number on Admin → User roles to enable phone login.
+The authentication schema migration adds a nullable unique phone field without
+changing existing user data. Administrators can add normalized phone numbers
+on Admin → User roles to enable phone login. A later migration removes the
+unused legacy OTP challenge table.
 
 Available roles are `admin`, `asset_controller`, `manager`, `department_manager`,
 `hr_admin_staff`, `it_technician`, `management_viewer`, and `employee`.

@@ -2,9 +2,7 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'phone', 'password', 'role_id', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail
+class User extends Authenticatable
 {
     public const ROLE_ADMIN = 'admin';
 
@@ -61,11 +59,6 @@ class User extends Authenticatable implements MustVerifyEmail
             self::ROLE_MANAGEMENT_VIEWER => 'operations.reports',
             default => null,
         };
-    }
-
-    public function requiresEmailVerification(): bool
-    {
-        return $this->role?->slug !== self::ROLE_ADMIN;
     }
 
     public function role(): BelongsTo
