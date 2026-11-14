@@ -65,7 +65,7 @@ class AuthenticationTest extends TestCase
         foreach ([
             User::ROLE_HR_ADMIN_STAFF => 'operations.people',
             User::ROLE_IT_TECHNICIAN => 'operations.maintenance',
-            User::ROLE_DEPARTMENT_MANAGER => 'manager.dashboard',
+            User::ROLE_DEPARTMENT_MANAGER => 'department.dashboard',
             User::ROLE_MANAGEMENT_VIEWER => 'operations.reports',
         ] as $role => $destination) {
             $user = $this->createUserWithRole($role, [
@@ -81,7 +81,7 @@ class AuthenticationTest extends TestCase
     {
         foreach ([
             User::ROLE_ADMIN => 'admin.dashboard',
-            User::ROLE_ASSET_CONTROLLER => 'manager.dashboard',
+            User::ROLE_ASSET_CONTROLLER => 'asset-controller.dashboard',
         ] as $role => $destination) {
             $user = $this->createUserWithRole($role, [
                 'email' => $role.'@gmail.com',

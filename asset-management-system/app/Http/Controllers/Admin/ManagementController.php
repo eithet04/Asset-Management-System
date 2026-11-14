@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 class ManagementController extends Controller
@@ -316,6 +317,48 @@ class ManagementController extends Controller
         });
 
         return $this->backTo('users', 'User access updated.');
+    }
+
+    public function storeUser(Request $request): RedirectResponse
+    {
+        $request->merge([
+            'name' => trim((string) $request->input('name', '')),
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+        ]);
+        $phone = trim((string) $request->input('phone', ''));
+        $request->merge([
+            'phone' => $phone === '' ? null : (MyanmarPhoneNumber::normalize($phone) ?? $phone),
+        ]);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'ends_with:@gmail.com', 'unique:users,email'],
+            'phone' => ['nullable', 'regex:/^\\+959[2-9]\\d{6,8}$/', 'unique:users,phone'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
+            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+        ]);
+
+        DB::transaction(function () use ($validated): void {
+            $user = User::query()->create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'] ?? null,
+                'password' => $validated['password'],
+                'role_id' => $validated['role_id'],
+                'is_active' => true,
+            ]);
+
+            if (Role::query()->whereKey($validated['role_id'])->value('slug') !== User::ROLE_ADMIN) {
+                $profile = Employee::createForUser($user);
+                $profile->update([
+                    'department_id' => $validated['department_id'] ?? null,
+                    'phone' => $validated['phone'] ?? null,
+                ]);
+            }
+        });
+
+        return $this->backTo('users', 'User account created.');
     }
 
     public function destroyUser(Request $request, User $user): RedirectResponse

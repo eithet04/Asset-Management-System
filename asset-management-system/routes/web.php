@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\DepartmentManagerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
@@ -75,14 +76,31 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::put('/admin/users/{user}', [ManagementController::class, 'updateUser'])->name('admin.users.update');
     Route::delete('/admin/users/{user}', [ManagementController::class, 'destroyUser'])->name('admin.users.destroy');
     Route::post('/admin/maintenance', [ManagementController::class, 'storeMaintenance'])->name('admin.maintenance.store');
+    Route::post('/admin/users', [ManagementController::class, 'storeUser'])->name('admin.users.store');
     Route::put('/admin/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('admin.maintenance.update');
     Route::delete('/admin/maintenance/{maintenanceRecord}', [ManagementController::class, 'destroyMaintenance'])->name('admin.maintenance.destroy');
     Route::put('/admin/settings', [ManagementController::class, 'updateSettings'])->name('admin.settings.update');
 });
 
-Route::middleware(['auth', 'role:manager,asset_controller,department_manager'])->group(function (): void {
+Route::middleware(['auth', 'role:manager,department_manager'])->group(function (): void {
     Route::get('/manager', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'assignments')->name('manager.dashboard');
+});
+
+Route::middleware(['auth', 'role:department_manager'])->group(function (): void {
+    Route::get('/department', [DepartmentManagerController::class, 'dashboard'])->name('department.dashboard');
+});
+
+Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
+    Route::get('/asset-controller', [AssetOperationsController::class, 'assetControllerDashboard'])
+        ->name('asset-controller.dashboard');
+});
+
+Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations')->name('operations.')->group(function (): void {
+    Route::get('/assets', [AssetOperationsController::class, 'assetRegistry'])->name('assets');
+    Route::post('/assets', [AssetOperationsController::class, 'storeAsset'])->name('assets.store');
+    Route::put('/assets/{asset}', [AssetOperationsController::class, 'updateAsset'])->name('assets.update');
+    Route::get('/categories', [AssetOperationsController::class, 'categories'])->name('categories');
 });
 
 Route::middleware(['auth', 'role:employee'])->group(function (): void {

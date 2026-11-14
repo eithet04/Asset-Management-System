@@ -2277,3 +2277,19 @@ html[data-theme="dark"] .theme-toggle:hover {
     color: #fff;
     background: #263449;
 }
+
+.asset-controller-dashboard .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.asset-controller-dashboard .stat-card { min-height: 145px; }
+.asset-controller-dashboard .stat-hint { display: block; color: #7a879b; font-size: 12px; }
+.asset-controller-dashboard .activity-filters { grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(130px, 1fr)) auto auto; }
+@media (max-width: 1100px) {
+    .asset-controller-dashboard .activity-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+    .asset-controller-dashboard .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    .asset-controller-dashboard .stats-grid,
+    .asset-controller-dashboard .activity-filters { grid-template-columns: minmax(0, 1fr); }
+    .asset-controller-dashboard .stat-card { min-height: 125px; }
+}

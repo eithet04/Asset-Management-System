@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Assets\RegisterAsset;
 use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetAssignment;
@@ -42,6 +43,8 @@ class AssetOperationsController extends Controller
 
     private const REPORT_TYPES = ['assets', 'assignments', 'available', 'department', 'location', 'category', 'movements'];
 
+    private const DEPARTMENT_REPORT_TYPES = ['employee_allocation', 'department_summary'];
+
     public function index(Request $request, string $section): View|StreamedResponse
     {
         $this->authorizeSection($request->user(), $section);
@@ -72,7 +75,7 @@ class AssetOperationsController extends Controller
 
         $data = match ($section) {
             'assignments' => [
-                'availableAssets' => $this->availableAssets()->get(),
+                'availableAssets' => $this->availableAssets($request->user())->get(),
                 'employees' => $this->activeEmployees($request->user())->get(),
                 'departments' => Department::query()->where('is_active', true)
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
@@ -103,10 +106,8 @@ class AssetOperationsController extends Controller
                 'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
                 'transfers' => AssetTransfer::query()->with([
                     'asset', 'fromEmployee', 'toEmployee', 'fromLocation', 'toLocation', 'authorizedBy',
-                ])->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where(function (Builder $scope) use ($request): void {
-                    $scope->whereHas('fromEmployee', fn (Builder $employee) => $employee->where('department_id', $this->departmentId($request->user())))
-                        ->orWhereHas('toEmployee', fn (Builder $employee) => $employee->where('department_id', $this->departmentId($request->user())));
-                }))->latest('transferred_at')->paginate(15),
+                ])->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
+                    ->latest('transferred_at')->paginate(15),
             ],
             'status' => [
                 'assets' => Asset::query()->with(['category', 'location', 'currentEmployee.user'])
@@ -126,10 +127,10 @@ class AssetOperationsController extends Controller
             ],
             'reports' => $this->reportData($reportType, $request->user()),
             'requests' => [
-                'requests' => AssetRequest::query()->with(['requester', 'category', 'department', 'reviewedBy', 'fulfilledAsset'])
+                'requests' => AssetRequest::query()->with(['requester.employee.department', 'category', 'department', 'reviewedBy', 'fulfilledAsset'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('requester.employee', fn (Builder $employee) => $employee->where('department_id', $this->departmentId($request->user()))))
                     ->latest()->paginate(20),
-                'availableAssets' => $this->availableAssets()->get(),
+                'availableAssets' => $this->availableAssets($request->user())->get(),
             ],
             'my-requests' => [
                 'requests' => AssetRequest::query()->with(['category', 'department', 'reviewedBy', 'fulfilledAsset'])
@@ -171,6 +172,7 @@ class AssetOperationsController extends Controller
             ],
             'people' => [
                 'employees' => Employee::query()->with(['user', 'department', 'assets.category', 'assets.location'])
+                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->where('employment_status', 'active')
                     ->where(fn (Builder $query) => $query->whereNull('user_id')
                         ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->where('is_active', true)))
@@ -184,6 +186,169 @@ class AssetOperationsController extends Controller
             'pageTitle' => $titles[$section],
             'reportType' => $reportType,
         ]);
+    }
+
+    public function assetControllerDashboard(Request $request): View
+    {
+        abort_unless($request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER, 403);
+
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'type' => ['nullable', Rule::in(['registered', 'assigned', 'returned', 'transferred', 'status_changed', 'updated'])],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $activities = AssetActivity::query()->with(['asset', 'user'])
+            ->whereHas('asset')
+            ->when($filters['q'] ?? null, fn (Builder $query, string $term) => $query->whereHas('asset', fn (Builder $asset) => $asset
+                ->whereRaw('LOWER(asset_code) LIKE ?', ['%'.mb_strtolower($term).'%'])
+                ->orWhereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])))
+            ->when($filters['type'] ?? null, fn (Builder $query, string $type) => $query->where('action_type', $type))
+            ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '>=', $date))
+            ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '<=', $date))
+            ->latest('occurred_at')->paginate(12)->withQueryString();
+
+        return view('asset-controller.dashboard', [
+            'totalAssets' => Asset::query()->count(),
+            'availableAssets' => Asset::query()->where('status', 'available')->count(),
+            'assignedAssets' => Asset::query()->where('status', 'assigned')->count(),
+            'maintenanceAssets' => Asset::query()->where('status', 'under_maintenance')->count(),
+            'damagedAssets' => Asset::query()->where('status', 'damaged')->count(),
+            'disposedAssets' => Asset::query()->where('status', 'disposed')->count(),
+            'activities' => $activities,
+            'filters' => $filters,
+        ]);
+    }
+
+    public function assetRegistry(Request $request): View
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'condition' => ['nullable', Rule::in(self::CONDITIONS)],
+            'status' => ['nullable', Rule::in(self::STATUSES)],
+        ]);
+        $assets = Asset::query()->with(['category', 'location', 'currentEmployee.department', 'assignments.department'])
+            ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
+                $query->where(function (Builder $search) use ($term): void {
+                    $like = '%'.mb_strtolower($term).'%';
+                    $search->whereRaw('LOWER(asset_code) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(name) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(serial_number) LIKE ?', [$like])
+                        ->orWhereHas('category', fn (Builder $category) => $category->whereRaw('LOWER(name) LIKE ?', [$like]));
+                });
+            })
+            ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query->where('category_id', $id))
+            ->when($filters['location_id'] ?? null, fn (Builder $query, int $id) => $query->where('location_id', $id))
+            ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['department_id'] ?? null, fn (Builder $query, int $id) => $query->forDepartment($id))
+            ->orderBy('asset_code')->paginate(15)->withQueryString();
+
+        return view('operations.index', [
+            'section' => 'assets', 'pageTitle' => 'Asset management', 'assets' => $assets,
+            'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
+            'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
+            'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
+            'filters' => $filters,
+        ]);
+    }
+
+    public function categories(): View
+    {
+        return view('operations.index', [
+            'section' => 'categories', 'pageTitle' => 'Asset categories',
+            'categories' => Category::query()->withCount('assets')->orderBy('name')->paginate(20),
+        ]);
+    }
+
+    public function storeAsset(Request $request, RegisterAsset $registerAsset): RedirectResponse
+    {
+        $this->authorizeAssetRegistry($request->user());
+        $validated = $request->validate([
+            'asset_code' => ['required', 'string', 'max:255', 'unique:assets,asset_code'],
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
+            'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
+            'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'purchase_cost' => ['nullable', 'numeric', 'min:0'],
+            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
+            'condition' => ['required', Rule::in(self::CONDITIONS)],
+            'status' => ['required', Rule::in(['available', 'under_maintenance', 'damaged', 'disposed'])],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'remarks' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        DB::transaction(function () use ($validated, $request, $registerAsset): void {
+            $remarks = $validated['remarks'] ?? null;
+            unset($validated['remarks']);
+            $asset = $registerAsset->handle($validated, $request->user()->id);
+            if ($remarks) {
+                $activity = $asset->activities()->latest('occurred_at')->first();
+                $activity?->update(['details' => [...($activity->details ?? []), 'remarks' => $remarks]]);
+                $asset->statusHistories()->latest('changed_at')->first()?->update(['remarks' => $remarks]);
+            }
+        });
+
+        return to_route('operations.assets')->with('status', 'Asset registered successfully.');
+    }
+
+    public function updateAsset(Request $request, Asset $asset): RedirectResponse
+    {
+        $this->authorizeAssetRegistry($request->user());
+        $validated = $request->validate([
+            'asset_code' => ['required', 'string', 'max:255', Rule::unique('assets', 'asset_code')->ignore($asset->id)],
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['required', Rule::exists('categories', 'id')],
+            'location_id' => ['nullable', Rule::exists('locations', 'id')],
+            'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],
+            'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'purchase_cost' => ['nullable', 'numeric', 'min:0'],
+            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
+            'condition' => ['required', Rule::in(self::CONDITIONS)],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'remarks' => [Rule::requiredIf($request->input('condition') !== $asset->condition), 'nullable', 'string', 'min:3', 'max:5000'],
+        ]);
+
+        DB::transaction(function () use ($asset, $validated, $request): void {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            $remarks = $validated['remarks'] ?? null;
+            unset($validated['remarks']);
+            $oldStatus = $asset->status;
+            $oldCondition = $asset->condition;
+            $asset->fill([...$validated, 'updated_by' => $request->user()->id]);
+            $changed = array_values(array_diff(array_keys($asset->getDirty()), ['updated_by']));
+            if ($changed === []) {
+                return;
+            }
+            $asset->save();
+            if ($oldStatus !== $asset->status || $oldCondition !== $asset->condition) {
+                $this->recordStatusChange($asset, $request, $oldStatus, $asset->status, $oldCondition, $asset->condition, $remarks);
+            }
+            AssetActivity::query()->create([
+                'asset_id' => $asset->id, 'user_id' => $request->user()->id,
+                'action_type' => 'updated', 'description' => "Updated {$asset->asset_code}.",
+                'details' => [
+                    'changed_fields' => $changed,
+                    'previous_status' => $oldStatus,
+                    'status' => $asset->status,
+                    'previous_condition' => $oldCondition,
+                    'condition' => $asset->condition,
+                    'remarks' => $remarks,
+                ],
+                'occurred_at' => now(),
+            ]);
+        });
+
+        return to_route('operations.assets')->with('status', 'Asset details updated.');
+    }
+
+    private function authorizeAssetRegistry(User $user): void
+    {
+        abort_unless(in_array($user->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
     }
 
     public function employeeDashboard(Request $request): View
@@ -272,6 +437,7 @@ class AssetOperationsController extends Controller
             $employee = Employee::query()->with('user')->lockForUpdate()->findOrFail($validated['employee_id']);
             if ($this->isDepartmentManager($request->user())) {
                 abort_unless($employee->department_id === $this->departmentId($request->user()), 403);
+                abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
             }
             abort_if($employee->employment_status !== 'active' || ($employee->user && ! $employee->user->is_active), 422,
                 'Only active employees can receive assets.');
@@ -296,6 +462,8 @@ class AssetOperationsController extends Controller
             $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $validated['remarks'] ?? null);
             $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to {$employee->first_name} {$employee->last_name}.", [
                 'employee_id' => $employee->id,
+                'previous_status' => $oldStatus,
+                'status' => $asset->status,
             ]);
             $employee->user?->notify(new AssetOperationNotification(
                 kind: 'asset_assignment',
@@ -355,6 +523,9 @@ class AssetOperationsController extends Controller
             $this->recordStatusChange($asset, $request, $oldStatus, $asset->status, $oldCondition, $asset->condition, $validated['remarks'] ?? null, $validated['returned_at']);
             $this->recordActivity($asset, $request, 'returned', "Returned {$asset->asset_code}; next status: {$asset->status}.", [
                 'assignment_id' => $lockedAssignment->id,
+                'previous_status' => $oldStatus,
+                'status' => $asset->status,
+                'previous_condition' => $oldCondition,
                 'condition' => $asset->condition,
             ], $validated['returned_at']);
             $lockedAssignment->employee?->user?->notify(new AssetOperationNotification(
@@ -456,6 +627,8 @@ class AssetOperationsController extends Controller
                 'to_employee_id' => $newEmployeeId,
                 'from_location_id' => $fromLocationId,
                 'to_location_id' => $newLocationId,
+                'previous_status' => $oldStatus,
+                'status' => $asset->status,
                 'reason' => $validated['reason'],
             ], $validated['transferred_at']);
             $newEmployee?->user?->notify(new AssetOperationNotification(
@@ -476,7 +649,7 @@ class AssetOperationsController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(self::STATUSES)],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
-            'remarks' => ['nullable', 'string', 'max:5000'],
+            'remarks' => [$request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
         ]);
 
         DB::transaction(function () use ($validated, $request, $asset): void {
@@ -509,7 +682,13 @@ class AssetOperationsController extends Controller
                 'updated_by' => $request->user()->id,
             ]);
             $this->recordStatusChange($asset, $request, $oldStatus, $asset->status, $oldCondition, $asset->condition, $validated['remarks'] ?? null);
-            $this->recordActivity($asset, $request, 'status_changed', "Updated {$asset->asset_code} to {$asset->status} ({$asset->condition}).");
+            $this->recordActivity($asset, $request, 'status_changed', "Updated {$asset->asset_code} to {$asset->status} ({$asset->condition}).", [
+                'previous_status' => $oldStatus,
+                'status' => $asset->status,
+                'previous_condition' => $oldCondition,
+                'condition' => $asset->condition,
+                'reason' => $validated['remarks'] ?? null,
+            ]);
         });
 
         return to_route('operations.status')->with('status', 'Asset status and condition updated.');
@@ -836,11 +1015,7 @@ class AssetOperationsController extends Controller
             case 'transfer':
                 $transfer = AssetTransfer::query()->with(['fromEmployee', 'toEmployee'])->findOrFail($record);
                 if ($this->isDepartmentManager($request->user())) {
-                    abort_unless(
-                        $transfer->fromEmployee?->department_id === $this->departmentId($request->user())
-                            || $transfer->toEmployee?->department_id === $this->departmentId($request->user()),
-                        403,
-                    );
+                    abort_unless($this->departmentAssetQuery($request->user())->whereKey($transfer->asset_id)->exists(), 403);
                 }
                 $transfer->delete();
                 break;
@@ -935,11 +1110,7 @@ class AssetOperationsController extends Controller
     {
         $transfer = AssetTransfer::query()->findOrFail($record);
         if ($this->isDepartmentManager($request->user())) {
-            abort_unless(
-                $transfer->fromEmployee?->department_id === $this->departmentId($request->user())
-                    || $transfer->toEmployee?->department_id === $this->departmentId($request->user()),
-                403,
-            );
+            abort_unless($this->departmentAssetQuery($request->user())->whereKey($transfer->asset_id)->exists(), 403);
         }
         $transfer->update($request->validate([
             'transferred_at' => ['required', 'date'],
@@ -1242,7 +1413,11 @@ class AssetOperationsController extends Controller
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'asset_id' => ['nullable', 'exists:assets,id'],
-            'reviewer_remarks' => ['nullable', 'string', 'max:5000'],
+            'reviewer_remarks' => [
+                $this->isDepartmentManager($request->user()) && $request->input('decision') === 'reject' ? 'required' : 'nullable',
+                'string',
+                'max:5000',
+            ],
         ]);
 
         DB::transaction(function () use ($validated, $request, $assetRequest): void {
@@ -1262,6 +1437,9 @@ class AssetOperationsController extends Controller
                 $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
                 abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
                     'The selected asset is no longer available.');
+                if ($this->isDepartmentManager($request->user())) {
+                    abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
+                }
                 abort_if($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id, 422,
                     'The selected asset does not match the requested category.');
                 $employee = Employee::query()->where('user_id', $assetRequest->requester_user_id)
@@ -1307,6 +1485,9 @@ class AssetOperationsController extends Controller
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
             abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
                 'The selected asset is no longer available.');
+            if ($this->isDepartmentManager($request->user())) {
+                abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
+            }
             abort_if($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id, 422,
                 'The selected asset does not match the requested category.');
             $employee = Employee::query()->where('user_id', $assetRequest->requester_user_id)
@@ -1353,6 +1534,8 @@ class AssetOperationsController extends Controller
         $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $remarks);
         $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to fulfill an asset request.", [
             'employee_id' => $employee->id,
+            'previous_status' => $oldStatus,
+            'status' => $asset->status,
         ]);
         $employee->user?->notify(new AssetOperationNotification(
             kind: 'asset_assignment',
@@ -1427,11 +1610,16 @@ class AssetOperationsController extends Controller
         Notification::send($recipients, new AssetOperationNotification($kind, $title, $message, $url, $details));
     }
 
-    private function availableAssets(): Builder
+    private function availableAssets(?User $user = null): Builder
     {
         return Asset::query()->with('category')
             ->where('status', 'available')
             ->whereNull('current_employee_id')
+            ->when($user && $this->isDepartmentManager($user), function (Builder $query) use ($user): void {
+                $query->where(function (Builder $scope) use ($user): void {
+                    $scope->forDepartment($this->departmentId($user))->orWhereDoesntHave('assignments');
+                });
+            })
             ->orderBy('asset_code');
     }
 
@@ -1449,14 +1637,15 @@ class AssetOperationsController extends Controller
     private function authorizeSection(User $user, string $section): void
     {
         $role = $user->role?->slug;
-        $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER];
+        $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER];
         if (in_array($role, $fullAccessRoles, true)) {
             return;
         }
 
         $allowedSections = match ($role) {
+            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories'],
             User::ROLE_EMPLOYEE => ['my-requests', 'notifications'],
-            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'notifications'],
+            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'people', 'notifications'],
             User::ROLE_IT_TECHNICIAN => ['maintenance', 'status', 'history', 'notifications'],
             User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],
@@ -1471,12 +1660,13 @@ class AssetOperationsController extends Controller
     private function authorizeMutation(User $user, string $section): void
     {
         $role = $user->role?->slug;
-        $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER];
+        $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER];
         if (in_array($role, $fullAccessRoles, true)) {
             return;
         }
 
         $allowedSections = match ($role) {
+            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'notifications'],
             User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'requests'],
             User::ROLE_IT_TECHNICIAN => ['status'],
             default => [],
@@ -1499,21 +1689,20 @@ class AssetOperationsController extends Controller
 
     private function departmentAssetQuery(User $user): Builder
     {
-        $query = Asset::query();
-        if ($this->isDepartmentManager($user)) {
-            $departmentId = $this->departmentId($user);
-            $query->where(function (Builder $scope) use ($departmentId): void {
-                $scope->whereHas('currentEmployee', fn (Builder $employee) => $employee->where('department_id', $departmentId))
-                    ->orWhereHas('assignments', fn (Builder $assignment) => $assignment->where('department_id', $departmentId));
-            });
-        }
-
-        return $query;
+        return $this->isDepartmentManager($user)
+            ? Asset::query()->forDepartment($this->departmentId($user))
+            : Asset::query();
     }
 
     private function departmentAssetIds(User $user): array
     {
         return $this->departmentAssetQuery($user)->pluck('id')->all();
+    }
+
+    private function departmentCanUseAsset(User $user, Asset $asset): bool
+    {
+        return $this->departmentAssetQuery($user)->whereKey($asset->id)->exists()
+            || ! AssetAssignment::query()->where('asset_id', $asset->id)->exists();
     }
 
     private function maintenanceAttachmentPath(Request $request, int $id): ?string
@@ -1534,13 +1723,28 @@ class AssetOperationsController extends Controller
 
     private function reportData(string $type, User $user): array
     {
-        abort_unless(in_array($type, self::REPORT_TYPES, true), 404);
+        abort_unless(in_array($type, [...self::REPORT_TYPES, ...self::DEPARTMENT_REPORT_TYPES], true), 404);
         if ($this->isDepartmentManager($user)) {
-            abort_unless(in_array($type, ['assets', 'assignments', 'available', 'movements'], true), 403);
+            abort_unless(in_array($type, ['assets', 'assignments', 'available', 'movements', ...self::DEPARTMENT_REPORT_TYPES], true), 403);
+        } else {
+            abort_unless(in_array($type, self::REPORT_TYPES, true), 403);
+        }
+        if ($type === 'department_summary') {
+            abort_unless($this->isDepartmentManager($user), 403);
+
+            return [
+                'reportRows' => null,
+                'reportTypes' => [...self::REPORT_TYPES, ...self::DEPARTMENT_REPORT_TYPES],
+                'departmentSummary' => $this->departmentSummary($user),
+            ];
         }
 
         $rows = match ($type) {
             'assignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+                ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
+                ->latest('assigned_at')->paginate(30)->withQueryString(),
+            'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+                ->whereNull('closed_at')
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at')->paginate(30)->withQueryString(),
             'movements' => AssetActivity::query()->with(['asset', 'user'])->latest('occurred_at')
@@ -1550,13 +1754,41 @@ class AssetOperationsController extends Controller
                 ->orderBy('name')->paginate(30)->withQueryString(),
             'location' => Location::query()->withCount('assets')->orderBy('name')->paginate(30)->withQueryString(),
             'category' => Category::query()->withCount('assets')->orderBy('name')->paginate(30)->withQueryString(),
-            'available' => $this->availableAssets()
-                ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($user)))
+            'available' => $this->availableAssets($user)
                 ->paginate(30)->withQueryString(),
             default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code')->paginate(30)->withQueryString(),
         };
 
-        return ['reportRows' => $rows, 'reportTypes' => self::REPORT_TYPES];
+        return [
+            'reportRows' => $rows,
+            'reportTypes' => $this->isDepartmentManager($user)
+                ? [...self::REPORT_TYPES, ...self::DEPARTMENT_REPORT_TYPES]
+                : self::REPORT_TYPES,
+            'departmentSummary' => null,
+        ];
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    private function departmentSummary(User $user): array
+    {
+        $departmentId = $this->departmentId($user);
+        $assets = $this->departmentAssetQuery($user)->get(['status']);
+
+        return [
+            'department' => Department::query()->whereKey($departmentId)->value('name') ?? 'Department',
+            'employees' => Employee::query()->where('department_id', $departmentId)->where('employment_status', 'active')->count(),
+            'total_assets' => $assets->count(),
+            'available' => $assets->where('status', 'available')->count(),
+            'assigned' => $assets->where('status', 'assigned')->count(),
+            'under_maintenance' => $assets->where('status', 'under_maintenance')->count(),
+            'damaged' => $assets->where('status', 'damaged')->count(),
+            'pending_requests' => AssetRequest::query()
+                ->where('status', 'pending')
+                ->whereHas('requester.employee', fn (Builder $query) => $query->where('department_id', $departmentId))
+                ->count(),
+        ];
     }
 
     private function downloadReport(Request $request): StreamedResponse
@@ -1564,10 +1796,32 @@ class AssetOperationsController extends Controller
         $type = $this->resolveReportType($request);
         $user = $request->user();
         if ($this->isDepartmentManager($user)) {
-            abort_unless(in_array($type, ['assets', 'assignments', 'available', 'movements'], true), 403);
+            abort_unless(in_array($type, ['assets', 'assignments', 'available', 'movements', ...self::DEPARTMENT_REPORT_TYPES], true), 403);
+        } else {
+            abort_unless(in_array($type, self::REPORT_TYPES, true), 403);
+        }
+        if ($type === 'department_summary') {
+            abort_unless($this->isDepartmentManager($user), 403);
+            $summary = $this->departmentSummary($user);
+
+            return response()->streamDownload(function () use ($summary): void {
+                $stream = fopen('php://output', 'w');
+                if ($stream === false) {
+                    throw new \RuntimeException('Unable to open the report output stream.');
+                }
+                fputcsv($stream, ['Department asset summary', 'Count'], ',', '"', '');
+                foreach ($summary as $metric => $value) {
+                    fputcsv($stream, [$metric, $value], ',', '"', '');
+                }
+                fclose($stream);
+            }, 'department-asset-summary-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
         $query = match ($type) {
             'assignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+                ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
+                ->latest('assigned_at'),
+            'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+                ->whereNull('closed_at')
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at'),
             'movements' => AssetActivity::query()->with(['asset', 'user'])
@@ -1576,8 +1830,7 @@ class AssetOperationsController extends Controller
             'department' => Department::query()->withCount(['assetAssignments as assigned_assets_count' => fn (Builder $builder) => $builder->whereNull('closed_at')])->orderBy('name'),
             'location' => Location::query()->withCount('assets')->orderBy('name'),
             'category' => Category::query()->withCount('assets')->orderBy('name'),
-            'available' => $this->availableAssets()
-                ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($user))),
+            'available' => $this->availableAssets($user),
             default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code'),
         };
         $filename = "assetflow-{$type}-".now()->format('Ymd-His').'.csv';
@@ -1589,6 +1842,7 @@ class AssetOperationsController extends Controller
             }
             $headers = match ($type) {
                 'assignments' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
+                'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
                 'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
                 'department' => ['Department', 'Current assignments'],
                 'location' => ['Location', 'Assets'],
@@ -1602,6 +1856,10 @@ class AssetOperationsController extends Controller
                         'assignments' => [
                             $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
                             $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
+                        ],
+                        'employee_allocation' => [
+                            $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
+                            $row->department?->name, $row->assigned_at?->toDateTimeString(),
                         ],
                         'movements' => [
                             $row->asset?->asset_code, $row->asset?->name, $row->action_type, $row->description, $row->user?->name, $row->occurred_at?->toDateTimeString(),
@@ -1624,7 +1882,7 @@ class AssetOperationsController extends Controller
     private function resolveReportType(Request $request): string
     {
         $type = $request->query('type', 'assets');
-        abort_unless(is_string($type) && in_array($type, self::REPORT_TYPES, true), 404);
+        abort_unless(is_string($type) && in_array($type, [...self::REPORT_TYPES, ...self::DEPARTMENT_REPORT_TYPES], true), 404);
 
         return $type;
     }

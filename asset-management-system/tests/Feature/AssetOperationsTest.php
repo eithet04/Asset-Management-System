@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Asset;
+use App\Models\AssetActivity;
 use App\Models\AssetAssignment;
 use App\Models\AssetRequest;
 use App\Models\AssetReturn;
@@ -21,6 +22,85 @@ use Tests\TestCase;
 class AssetOperationsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_asset_controller_has_a_separate_live_dashboard_and_cannot_open_manager_approvals(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->create(['code' => 'CTRL-DASH', 'name' => 'Controller dashboard']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'CTRL-DASH-01',
+            'name' => 'Operations laptop',
+            'status' => 'available',
+        ]);
+        AssetActivity::query()->create([
+            'asset_id' => $asset->id,
+            'user_id' => $controller->id,
+            'action_type' => 'registered',
+            'description' => 'Registered asset CTRL-DASH-01.',
+            'details' => ['status' => 'available'],
+            'occurred_at' => now(),
+        ]);
+
+        $this->actingAs($controller)->get(route('asset-controller.dashboard'))
+            ->assertOk()->assertSeeText('Asset Controller Dashboard')->assertSeeText('CTRL-DASH-01')->assertSeeText('Available');
+        $this->actingAs($controller)->get(route('operations.assets', ['q' => 'CTRL-DASH-01']))
+            ->assertOk()->assertSeeText('CTRL-DASH-01')->assertDontSeeText('No assets match these filters.');
+        $this->actingAs($controller)->get(route('operations.categories'))
+            ->assertOk()->assertSeeText('Controller dashboard')->assertSeeText('Read-only list');
+        $this->actingAs($controller)->get(route('operations.requests'))->assertForbidden();
+        $this->actingAs($controller)->get(route('manager.dashboard'))->assertForbidden();
+        $this->actingAs($controller)->get(route('admin.users'))->assertForbidden();
+    }
+
+    public function test_asset_controller_can_register_and_edit_assets_with_audit_history(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->create(['code' => 'CTRL-REG', 'name' => 'Controller registry']);
+
+        $this->actingAs($controller)->post(route('operations.assets.store'), [
+            'asset_code' => 'CTRL-REG-01',
+            'name' => 'Controller laptop',
+            'category_id' => $category->id,
+            'condition' => 'good',
+            'status' => 'available',
+            'description' => 'Operations laptop',
+            'remarks' => 'Received from supplier',
+        ])->assertRedirect(route('operations.assets'));
+
+        $asset = Asset::query()->where('asset_code', 'CTRL-REG-01')->firstOrFail();
+        $this->assertSame($controller->id, $asset->created_by);
+        $this->assertDatabaseHas('asset_activities', [
+            'asset_id' => $asset->id,
+            'action_type' => 'registered',
+        ]);
+        $this->assertDatabaseHas('asset_status_histories', [
+            'asset_id' => $asset->id,
+            'new_status' => 'available',
+            'new_condition' => 'good',
+        ]);
+
+        $this->actingAs($controller)->put(route('operations.assets.update', $asset), [
+            'asset_code' => 'CTRL-REG-01',
+            'name' => 'Controller laptop updated',
+            'category_id' => $category->id,
+            'condition' => 'fair',
+            'description' => 'Updated device details',
+            'remarks' => 'Inspected by asset control',
+        ])->assertRedirect(route('operations.assets'));
+
+        $this->assertDatabaseHas('assets', [
+            'id' => $asset->id,
+            'name' => 'Controller laptop updated',
+            'condition' => 'fair',
+            'updated_by' => $controller->id,
+        ]);
+        $this->assertDatabaseHas('asset_status_histories', [
+            'asset_id' => $asset->id,
+            'old_condition' => 'good',
+            'new_condition' => 'fair',
+        ]);
+    }
 
     public function test_deleting_an_open_assignment_releases_the_asset(): void
     {

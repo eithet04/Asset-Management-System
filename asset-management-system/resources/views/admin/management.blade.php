@@ -330,6 +330,17 @@
                 @if ($section === 'users')
                 <section class="management-section" id="users">
                     <div class="management-section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>User roles</h2><p>Assign a role and department, then activate or deactivate each account. At least one active administrator must remain.</p></div></div>
+                    <form class="management-create-form user-create-form" method="POST" action="{{ route('admin.users.store') }}">
+                        @csrf
+                        <label class="form-field">Full name<input name="name" value="{{ old('name') }}" required maxlength="255" autocomplete="name" placeholder="Enter full name"></label>
+                        <label class="form-field">Gmail address<input type="email" name="email" value="{{ old('email') }}" required maxlength="255" autocomplete="email" placeholder="name@gmail.com"></label>
+                        <label class="form-field">Phone number<input type="tel" name="phone" value="{{ old('phone') }}" placeholder="09..." autocomplete="tel"></label>
+                        <label class="form-field">Role<select name="role_id" required><option value="">Select role</option>@foreach ($roles as $role)<option value="{{ $role->id }}" @selected(old('role_id') == $role->id)>{{ $role->name }}</option>@endforeach</select></label>
+                        <label class="form-field">Department<select name="department_id"><option value="">Not assigned</option>@foreach ($departments as $department)<option value="{{ $department->id }}" @selected(old('department_id') == $department->id)>{{ $department->name }}</option>@endforeach</select></label>
+                        <label class="form-field">Temporary password<input type="password" name="password" required autocomplete="new-password" placeholder="Create a secure password"></label>
+                        <label class="form-field">Confirm password<input type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Re-enter password"></label>
+                        <button class="button button-primary" type="submit">Add user</button>
+                    </form>
                     <div class="management-table-wrap">
                         <table class="management-table">
                             <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Department</th><th>Account</th><th>Actions</th></tr></thead>
