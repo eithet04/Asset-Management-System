@@ -4,14 +4,10 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Http\Requests\Auth\RegisterRequest;
-use App\Models\Employee;
-use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
@@ -35,47 +31,14 @@ class AuthenticationController extends Controller
             ->first();
 
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)
-            || ! $user->is_active || $user->dashboardRoute() === null) {
+            || $user->dashboardRoute() === null
+            || ! $user->is_active) {
             return back()
                 ->withErrors(['identifier' => 'These credentials do not match an active account.'])
                 ->onlyInput('identifier');
         }
 
         Auth::login($user, $request->boolean('remember'));
-        $request->session()->regenerate();
-
-        return redirect()->route($user->dashboardRoute());
-    }
-
-    public function createRegistration(Request $request): View|RedirectResponse
-    {
-        return $this->redirectAuthenticatedUser($request) ?? view('auth.register');
-    }
-
-    public function storeRegistration(RegisterRequest $request): RedirectResponse
-    {
-        $validated = $request->validated();
-        $employeeRole = Role::query()->firstOrCreate(
-            ['slug' => User::ROLE_EMPLOYEE],
-            ['name' => 'Employee'],
-        );
-
-        $user = DB::transaction(function () use ($validated, $employeeRole): User {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'phone' => $validated['phone'],
-                'password' => $validated['password'],
-                'role_id' => $employeeRole->id,
-                'is_active' => true,
-            ]);
-            $employee = Employee::createForUser($user);
-            $employee->update(['phone' => $user->phone]);
-
-            return $user;
-        });
-
-        Auth::login($user);
         $request->session()->regenerate();
 
         return redirect()->route($user->dashboardRoute());

@@ -273,16 +273,20 @@ class ManagementController extends Controller
             ],
         ]);
 
-        if ($user->is($request->user()) && (! (bool) $validated['is_active'] || $user->role_id != $validated['role_id'])) {
+        $isActive = (bool) $validated['is_active'];
+        $newRoleSlug = Role::query()->whereKey($validated['role_id'])->value('slug');
+
+        if ($user->is($request->user()) && (! $isActive || $user->role_id != $validated['role_id'])) {
             return $this->backTo('users', 'You cannot deactivate your own account or change your own role.');
         }
 
-        DB::transaction(function () use ($validated, $user, $phoneProvided): void {
+        DB::transaction(function () use ($validated, $user, $phoneProvided, $isActive, $newRoleSlug): void {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            $previousIsActive = $user->is_active;
+            $previousRoleId = $user->role_id;
             $wasActiveAdmin = $user->is_active && $user->role?->slug === User::ROLE_ADMIN;
-            $willBeActiveAdmin = (bool) $validated['is_active']
-                && Role::query()->whereKey($validated['role_id'])->value('slug') === User::ROLE_ADMIN;
-            $willHaveEmployeeProfile = Role::query()->whereKey($validated['role_id'])->value('slug') !== User::ROLE_ADMIN;
+            $willBeActiveAdmin = $isActive && $newRoleSlug === User::ROLE_ADMIN;
+            $willHaveEmployeeProfile = $newRoleSlug !== User::ROLE_ADMIN;
 
             if ($wasActiveAdmin && ! $willBeActiveAdmin) {
                 $activeAdmins = User::query()
@@ -295,7 +299,7 @@ class ManagementController extends Controller
 
             $userFields = [
                 'role_id' => $validated['role_id'],
-                'is_active' => $validated['is_active'],
+                'is_active' => $isActive,
             ];
             if ($phoneProvided) {
                 $userFields['phone'] = $validated['phone'] ?? null;
@@ -313,6 +317,19 @@ class ManagementController extends Controller
                 if ($profileFields !== []) {
                     $profile->update($profileFields);
                 }
+            }
+            if ($previousIsActive !== $isActive || (int) $previousRoleId !== (int) $validated['role_id']) {
+                $message = $isActive
+                    ? "Your account is active. Your assigned role is {$newRoleSlug}."
+                    : 'Your account has been disabled by an administrator.';
+                $user->unsetRelation('role');
+                $user->notify(new AssetOperationNotification(
+                    'account_access',
+                    'Account access updated',
+                    $message,
+                    $isActive && $user->dashboardRoute() ? route($user->dashboardRoute()) : route('login'),
+                    ['is_active' => $isActive, 'role' => $newRoleSlug],
+                ));
             }
         });
 
@@ -403,6 +420,10 @@ class ManagementController extends Controller
 
         DB::transaction(function () use ($validated, $request): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
+            abort_unless(
+                $request->user()->role?->slug !== User::ROLE_IT_TECHNICIAN || $asset->isItAsset(),
+                403,
+            );
 
             abort_if(
                 in_array($asset->status, ['disposed', 'under_maintenance'], true)
@@ -470,12 +491,17 @@ class ManagementController extends Controller
                 $maintenanceRecord->assigned_to_user_id === $request->user()->id || $maintenanceRecord->assigned_to_user_id === null,
                 403,
             );
+            abort_unless(
+                Asset::query()->itAssets()->whereKey($maintenanceRecord->asset_id)->exists(),
+                403,
+            );
         }
         $validated = $request->validate([
             'status' => ['required', Rule::in(['requested', 'in_progress', 'completed'])],
             'assigned_to_user_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
             'cost' => ['nullable', 'numeric', 'min:0'],
             'completed_at' => ['nullable', 'date'],
+            'technical_notes' => [$role === User::ROLE_IT_TECHNICIAN ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
         ]);
         if ($role === User::ROLE_IT_TECHNICIAN) {
             abort_unless(empty($validated['assigned_to_user_id']) || (int) $validated['assigned_to_user_id'] === $request->user()->id, 403);
@@ -491,6 +517,10 @@ class ManagementController extends Controller
                 );
             }
             $asset = Asset::query()->lockForUpdate()->findOrFail($record->asset_id);
+            abort_unless(
+                $request->user()->role?->slug !== User::ROLE_IT_TECHNICIAN || $asset->isItAsset(),
+                403,
+            );
             abort_if(
                 $validated['status'] !== 'completed'
                     && $asset->status === 'disposed',
@@ -549,7 +579,10 @@ class ManagementController extends Controller
                 'user_id' => $request->user()->id,
                 'action_type' => 'maintenance_'.$validated['status'],
                 'description' => "Maintenance record #{$record->id} marked {$validated['status']}.",
-                'details' => ['maintenance_record_id' => $record->id],
+                'details' => [
+                    'maintenance_record_id' => $record->id,
+                    'technical_notes' => $validated['technical_notes'] ?? null,
+                ],
                 'occurred_at' => now(),
             ]);
             $this->notifyMaintenanceParticipants(

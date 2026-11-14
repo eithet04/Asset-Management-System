@@ -1,0 +1,99 @@
+.viewer-dashboard .viewer-nav-secondary { margin-top: 21px; }
+.viewer-dashboard .viewer-readonly-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #dce6f7; border-radius: 999px; color: #4265a7; background: #f0f5ff; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.viewer-dashboard .viewer-heading-badge { padding: 8px 12px; }
+.viewer-dashboard .viewer-heading-badge span { color: #5280df; font-size: 9px; }
+.viewer-dashboard .viewer-summary-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.viewer-dashboard .viewer-value-available { color: #16835d; }
+.viewer-dashboard .viewer-value-assigned { color: #416dd1; }
+.viewer-dashboard .viewer-value-maintenance { color: #b77813; }
+.viewer-dashboard .viewer-value-damaged { color: #c04e55; }
+.viewer-dashboard .viewer-chart-panel { padding-bottom: 24px; }
+.viewer-dashboard .viewer-status-chart { display: grid; gap: 17px; padding: 3px 1px 0; }
+.viewer-dashboard .viewer-chart-row { display: grid; grid-template-columns: minmax(145px,.8fr) minmax(120px,2fr) minmax(70px,.35fr); align-items: center; gap: 17px; }
+.viewer-dashboard .viewer-chart-label { display: flex; align-items: center; gap: 9px; color: #4f5e75; font-size: 12px; font-weight: 600; }
+.viewer-dashboard .viewer-chart-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; }
+.viewer-dashboard .viewer-chart-dot-available, .viewer-dashboard .viewer-chart-bar-available { background: #27a67a; }
+.viewer-dashboard .viewer-chart-dot-assigned, .viewer-dashboard .viewer-chart-bar-assigned { background: #5278df; }
+.viewer-dashboard .viewer-chart-dot-under_maintenance, .viewer-dashboard .viewer-chart-bar-under_maintenance { background: #df9d2b; }
+.viewer-dashboard .viewer-chart-dot-damaged, .viewer-dashboard .viewer-chart-bar-damaged { background: #d65b63; }
+.viewer-dashboard .viewer-chart-dot-disposed, .viewer-dashboard .viewer-chart-bar-disposed { background: #929bac; }
+.viewer-dashboard .viewer-chart-track { height: 12px; overflow: hidden; border-radius: 99px; background: #edf1f6; }
+.viewer-dashboard .viewer-chart-bar { display: block; height: 100%; min-width: 0; border-radius: inherit; transition: width .3s ease; }
+.viewer-dashboard .viewer-chart-value { display: flex; align-items: baseline; justify-content: flex-end; gap: 7px; color: #34435d; font-size: 12px; }
+.viewer-dashboard .viewer-chart-value strong { min-width: 23px; text-align: right; }
+.viewer-dashboard .viewer-chart-value small { min-width: 43px; color: #8490a2; font-size: 10px; text-align: right; }
+.viewer-dashboard .viewer-panel { scroll-margin-top: 82px; }
+.viewer-dashboard .viewer-panel-heading { align-items: center; }
+.viewer-dashboard .viewer-result-count { padding: 6px 9px; border-radius: 7px; color: #66758b; background: #f3f6fa; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.viewer-dashboard .viewer-filter-form { display: grid; grid-template-columns: minmax(190px,1.5fr) repeat(3,minmax(130px,1fr)) repeat(2,minmax(120px,.85fr)) auto; align-items: end; gap: 10px; margin: 0 0 17px; }
+.viewer-dashboard .viewer-filter-form label { display: grid; min-width: 0; gap: 6px; color: #65738a; font-size: 11px; font-weight: 600; }
+.viewer-dashboard .viewer-filter-form input, .viewer-dashboard .viewer-filter-form select { width: 100%; min-width: 0; height: 39px; padding: 0 10px; border: 1px solid #dfe5ee; border-radius: 8px; outline: none; color: #34425a; background: #fff; font-size: 12px; }
+.viewer-dashboard .viewer-filter-form input:focus, .viewer-dashboard .viewer-filter-form select:focus { border-color: #6c91ec; box-shadow: 0 0 0 3px #3d72e91a; }
+.viewer-dashboard .viewer-filter-actions { display: flex; gap: 7px; }
+.viewer-dashboard .viewer-filter-actions .button { min-height: 39px; padding: 0 11px; font-size: 11px; }
+.viewer-dashboard .viewer-filter-actions [disabled] { cursor: wait; opacity: .7; }
+.viewer-dashboard .viewer-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #edf0f5; border-radius: 9px; }
+.viewer-dashboard .viewer-table { width: 100%; border-collapse: collapse; text-align: left; }
+.viewer-dashboard .viewer-table th { padding: 11px 12px; border-bottom: 1px solid #e8edf4; color: #78859a; background: #f8f9fc; font-size: 10px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; white-space: nowrap; }
+.viewer-dashboard .viewer-table td { padding: 12px; border-bottom: 1px solid #eff2f6; color: #59677d; font-size: 12px; vertical-align: middle; }
+.viewer-dashboard .viewer-table tbody tr:last-child td { border-bottom: 0; }
+.viewer-dashboard .viewer-table tbody tr:hover { background: #fbfcfe; }
+.viewer-dashboard .viewer-table td strong { color: #2c3b54; font-weight: 600; }
+.viewer-dashboard .viewer-table .general-empty-state { padding: 24px 12px; }
+.viewer-dashboard .viewer-asset-code { color: #3a5fae; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.viewer-dashboard .viewer-status, .viewer-dashboard .viewer-condition { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.viewer-dashboard .viewer-status-available { color: #187653; background: #eaf8f1; }
+.viewer-dashboard .viewer-status-assigned { color: #3e61b1; background: #edf2ff; }
+.viewer-dashboard .viewer-status-under_maintenance { color: #95620f; background: #fff6e2; }
+.viewer-dashboard .viewer-status-damaged { color: #a63e47; background: #fff0f0; }
+.viewer-dashboard .viewer-status-disposed { color: #667184; background: #eef1f5; }
+.viewer-dashboard .viewer-condition-good { color: #187653; background: #eaf8f1; }
+.viewer-dashboard .viewer-condition-fair { color: #95620f; background: #fff6e2; }
+.viewer-dashboard .viewer-condition-poor { color: #a63e47; background: #fff0f0; }
+.viewer-dashboard .viewer-details-link { color: #3264d1; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.viewer-dashboard .viewer-details-link:hover { color: #1948b4; }
+.viewer-dashboard .viewer-pagination { overflow-x: auto; margin-top: 15px; }
+.viewer-dashboard .viewer-pagination nav { display: flex; justify-content: center; }
+.viewer-dashboard .viewer-pagination nav > div:first-child { display: none; }
+.viewer-dashboard .viewer-pagination nav > div:last-child { display: flex; align-items: center; gap: 3px; }
+.viewer-dashboard .viewer-pagination nav a, .viewer-dashboard .viewer-pagination nav span[aria-current] span, .viewer-dashboard .viewer-pagination nav span[aria-disabled] span { display: inline-grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border: 1px solid #e2e7ef; border-radius: 7px; color: #5e6b80; background: white; font-size: 11px; }
+.viewer-dashboard .viewer-pagination nav span[aria-current] span { border-color: #3568dc; color: white; background: #3568dc; }
+.viewer-dashboard .viewer-pagination nav span[aria-disabled] span { color: #a7b0be; }
+.viewer-dashboard .viewer-secondary-line { display: block; margin-top: 3px; color: #8a96a8; font-size: 10px; }
+.viewer-dashboard .viewer-detail-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 18px; margin: 0; }
+.viewer-dashboard .viewer-detail-grid > div { min-width: 0; padding: 14px 2px; border-bottom: 1px solid #eff2f6; }
+.viewer-dashboard .viewer-detail-grid dt { margin-bottom: 6px; color: #7b889c; font-size: 11px; }
+.viewer-dashboard .viewer-detail-grid dd { margin: 0; color: #283851; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.viewer-dashboard .viewer-history-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.viewer-dashboard .viewer-history-list li { position: relative; display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid #eff2f6; }
+.viewer-dashboard .viewer-history-list li:last-child { border-bottom: 0; }
+.viewer-dashboard .viewer-history-marker { width: 9px; height: 9px; flex: 0 0 auto; margin-top: 5px; border: 2px solid #4778e8; border-radius: 50%; background: white; }
+.viewer-dashboard .viewer-history-list strong { color: #34435d; font-size: 12px; }
+.viewer-dashboard .viewer-history-list p { margin: 4px 0; color: #6e7c91; font-size: 11px; }
+.viewer-dashboard .viewer-history-list time { color: #929daf; font-size: 10px; }
+@media (max-width: 1200px) {
+    .viewer-dashboard .viewer-summary-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .viewer-dashboard .viewer-filter-form { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .viewer-dashboard .viewer-search-field { grid-column: span 2; }
+}
+@media (max-width: 900px) {
+    .viewer-dashboard .viewer-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 640px) {
+    .viewer-dashboard .viewer-filter-form { grid-template-columns: minmax(0,1fr); }
+    .viewer-dashboard .viewer-search-field { grid-column: auto; }
+    .viewer-dashboard .viewer-filter-actions { justify-content: flex-start; }
+    .viewer-dashboard .viewer-result-count { align-self: flex-start; }
+    .viewer-dashboard .viewer-chart-row { grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; }
+    .viewer-dashboard .viewer-chart-track { grid-column: 1/-1; }
+    .viewer-dashboard .viewer-detail-grid { grid-template-columns: minmax(0,1fr); }
+    .viewer-dashboard .viewer-table-wrap { overflow: visible; border: 0; }
+    .viewer-dashboard .viewer-table, .viewer-dashboard .viewer-table tbody, .viewer-dashboard .viewer-table tr, .viewer-dashboard .viewer-table td { display: block; width: 100%; }
+    .viewer-dashboard .viewer-table thead { display: none; }
+    .viewer-dashboard .viewer-table tbody tr { margin: 0 0 10px; padding: 7px 12px; border: 1px solid #e8edf4; border-radius: 9px; background: #fff; }
+    .viewer-dashboard .viewer-table td { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid #f0f2f6; text-align: right; }
+    .viewer-dashboard .viewer-table td::before { content: attr(data-label); color: #8793a6; font-size: 10px; font-weight: 600; text-align: left; }
+    .viewer-dashboard .viewer-table td:last-child { border-bottom: 0; }
+    .viewer-dashboard .viewer-table td[colspan] { display: block; border: 0; text-align: center; }
+    .viewer-dashboard .viewer-table td[colspan]::before { display: none; }
+}

@@ -329,7 +329,7 @@
 
                 @if ($section === 'users')
                 <section class="management-section" id="users">
-                    <div class="management-section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>User roles</h2><p>Assign a role and department, then activate or deactivate each account. At least one active administrator must remain.</p></div></div>
+                    <div class="management-section-heading"><div><p class="eyebrow">ACCESS CONTROL</p><h2>User roles &amp; access</h2><p>Create accounts, assign roles and departments, and enable or disable system access.</p></div></div>
                     <form class="management-create-form user-create-form" method="POST" action="{{ route('admin.users.store') }}">
                         @csrf
                         <label class="form-field">Full name<input name="name" value="{{ old('name') }}" required maxlength="255" autocomplete="name" placeholder="Enter full name"></label>
@@ -343,16 +343,16 @@
                     </form>
                     <div class="management-table-wrap">
                         <table class="management-table">
-                            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Department</th><th>Account</th><th>Actions</th></tr></thead>
+                            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Department</th><th>Access</th><th>Actions</th></tr></thead>
                             <tbody>
                                 @forelse ($users as $user)
                                     <tr>
                                         <td><form id="user-{{ $user->id }}" method="POST" action="{{ route('admin.users.update', $user) }}">@csrf @method('PUT')</form>{{ $user->name }} @if ($user->is(auth()->user()))<span class="management-note">(you)</span>@endif</td>
                                         <td>{{ $user->email }}</td>
                                         <td><input form="user-{{ $user->id }}" name="phone" type="tel" value="{{ $user->phone }}" placeholder="+959..." aria-label="Myanmar phone number for {{ $user->name }}"></td>
-                                        <td><select form="user-{{ $user->id }}" name="role_id" aria-label="Role for {{ $user->name }}">@foreach ($roles as $role)<option value="{{ $role->id }}" @selected($user->role_id === $role->id)>{{ $role->name }}</option>@endforeach</select></td>
+                                        <td><select form="user-{{ $user->id }}" name="role_id" aria-label="Role for {{ $user->name }}"><option value="" @selected(!$user->role_id)>Select role</option>@foreach ($roles as $role)<option value="{{ $role->id }}" @selected($user->role_id === $role->id)>{{ $role->name }}</option>@endforeach</select></td>
                                         <td><select form="user-{{ $user->id }}" name="department_id" aria-label="Department for {{ $user->name }}"><option value="">Not assigned</option>@foreach ($departments as $department)<option value="{{ $department->id }}" @selected($user->employee?->department_id === $department->id)>{{ $department->name }}</option>@endforeach</select></td>
-                                        <td><select form="user-{{ $user->id }}" name="is_active" aria-label="Account status for {{ $user->name }}"><option value="1" @selected($user->is_active)>Active</option><option value="0" @selected(! $user->is_active)>Inactive</option></select></td>
+                                        <td><select form="user-{{ $user->id }}" name="is_active" aria-label="Access for {{ $user->name }}"><option value="1" @selected($user->is_active)>Active</option><option value="0" @selected(!$user->is_active)>Inactive</option></select></td>
                                         <td>
                                             <button class="button button-secondary" form="user-{{ $user->id }}" type="submit">Update</button>
                                             <form method="POST" action="{{ route('admin.users.destroy', $user) }}" onsubmit="return confirm('Deactivate this user account? Their records will be retained.');">

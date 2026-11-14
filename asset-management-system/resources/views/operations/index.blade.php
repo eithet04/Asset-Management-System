@@ -159,18 +159,16 @@
                     </a>
                 @elseif (auth()->user()->role?->slug === 'it_technician')
                     <div class="sidebar-section-label">WORKSPACE</div>
-                    <a class="nav-link {{ $section === 'maintenance' ? 'active' : '' }}" href="{{ route('operations.maintenance') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Maintenance</span>
-                    </a>
-                    <a class="nav-link {{ $section === 'status' ? 'active' : '' }}" href="{{ route('operations.status') }}">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 8v4l2 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                        <span>Status &amp; condition</span>
-                    </a>
+                    <a class="nav-link" href="{{ route('it.dashboard') }}"><span>Dashboard</span></a>
+                    <a class="nav-link" href="{{ route('it.dashboard') }}#asset-overview"><span>IT Asset Overview</span></a>
+                    <a class="nav-link" href="{{ route('it.dashboard') }}#asset-overview"><span>Technical Inspection</span></a>
+                    <a class="nav-link {{ $section === 'maintenance' ? 'active' : '' }}" href="{{ route('operations.maintenance') }}"><span>Maintenance Management</span></a>
                     <a class="nav-link {{ $section === 'history' ? 'active' : '' }}" href="{{ route('operations.history') }}">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v4l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/></svg>
                         <span>Asset history</span>
                     </a>
+                    <a class="nav-link" href="{{ route('it.reports') }}"><span>IT Reports</span></a>
+                    <a class="nav-link" href="{{ route('it.dashboard') }}#my-profile"><span>My profile</span></a>
                 @elseif (auth()->user()->role?->slug === 'department_manager')
                     <div class="sidebar-section-label">WORKSPACE</div>
                     <a class="nav-link {{ $section === 'dashboard' ? 'active' : '' }}" href="{{ route('department.dashboard') }}"><span>Dashboard</span></a>
@@ -769,10 +767,14 @@
                             <label class="form-field">Photo attachment<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
                             <button class="button button-primary" type="submit">Create maintenance request</button>
                         </form>
+                        <form class="management-create-form" method="GET" action="{{ route('operations.maintenance') }}">
+                            <label class="form-field">Filter maintenance status<select name="status"><option value="">All statuses</option>@foreach (['requested', 'in_progress', 'completed'] as $status)<option value="{{ $status }}" @selected(($maintenanceStatus ?? '') === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></label>
+                            <button class="button button-secondary" type="submit">Apply filter</button><a class="button button-secondary" href="{{ route('operations.maintenance') }}">Clear</a>
+                        </form>
                         <div class="management-table-wrap"><table class="management-table">
-                            <thead><tr><th>Reported</th><th>Asset / problem</th><th>Photo</th><th>Technician</th><th>Status</th><th>Cost</th><th>Completed</th><th>Save</th></tr></thead>
+                            <thead><tr><th>Maintenance ID</th><th>Reported</th><th>Asset / problem</th><th>Reported by</th><th>Photo</th><th>Technician</th><th>Status</th><th>Cost</th><th>Completed</th><th>Save</th></tr></thead>
                             <tbody>@forelse ($maintenanceRecords as $record)
-                                <tr><td>{{ $record->reported_at?->format('M j, Y') }}</td><td>{{ $record->asset?->asset_code }} · {{ $record->asset?->name }}<br>{{ $record->description }}</td>
+                                <tr><td>#{{ $record->id }}</td><td>{{ $record->reported_at?->format('M j, Y') }}</td><td>{{ $record->asset?->asset_code }} · {{ $record->asset?->name }}<br>{{ $record->description }}</td><td>{{ $record->createdBy?->name ?? '—' }}</td>
                                     <td>@if ($record->attachment_path && (auth()->user()->role?->slug !== 'it_technician' || $record->assigned_to_user_id === auth()->id()))<a href="{{ route('operations.attachments.download', ['type' => 'maintenance', 'id' => $record->id]) }}">View photo</a>@else — @endif</td>
                                     <td colspan="5"><form id="ops-maintenance-{{ $record->id }}" method="POST" action="{{ route('operations.maintenance.update', $record) }}" class="management-create-form">@csrf @method('PUT')
                                         @if (auth()->user()->role?->slug === 'it_technician')
@@ -784,10 +786,11 @@
                                         <label class="form-field">Repair status<select name="status">@foreach (['requested', 'in_progress', 'completed'] as $status)<option value="{{ $status }}" @selected($record->status === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></label>
                                         <label class="form-field">Cost<input type="number" min="0" step="0.01" name="cost" value="{{ $record->cost }}"></label>
                                         <label class="form-field">Completion date<input type="datetime-local" name="completed_at" value="{{ $record->completed_at?->format('Y-m-d\TH:i') ?? now()->format('Y-m-d\TH:i') }}"></label>
+                                        @if (auth()->user()->role?->slug === 'it_technician')<label class="form-field">Technical notes<textarea name="technical_notes" rows="2" required minlength="3" maxlength="5000">{{ old('technical_notes') }}</textarea></label>@endif
                                         <button class="button button-secondary" type="submit">Save update</button>
                                     </form>@if ($record->status === 'completed' && in_array(auth()->user()->role?->slug, ['admin', 'manager', 'asset_controller'], true))<form method="POST" action="{{ route('operations.records.destroy', ['type' => 'maintenance', 'record' => $record->id]) }}" onsubmit="return confirm('Permanently delete this completed maintenance record and attachment?')">@csrf @method('DELETE')<button class="button button-secondary" type="submit">Delete</button></form>@endif</td>
                                 </tr>
-                            @empty<tr><td colspan="8">No maintenance requests yet.</td></tr>@endforelse</tbody>
+                            @empty<tr><td colspan="10">No maintenance requests yet.</td></tr>@endforelse</tbody>
                         </table></div>{{ $maintenanceRecords->links() }}
                     </section>
                 @endif

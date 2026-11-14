@@ -15,12 +15,10 @@ class EnsureUserHasRole
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        $user = $request->user();
-
         abort_unless(
-            $user !== null
-                && $user->is_active
-                && in_array($user->role?->slug, $roles, true),
+            $request->user() !== null
+                && $request->user()->is_active
+                && in_array($request->user()->role?->slug, $roles, true),
             Response::HTTP_FORBIDDEN,
         );
 

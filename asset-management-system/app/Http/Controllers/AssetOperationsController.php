@@ -72,6 +72,9 @@ class AssetOperationsController extends Controller
             return $this->downloadReport($request);
         }
         $reportType = $section === 'reports' ? $this->resolveReportType($request) : 'assets';
+        $maintenanceStatus = $section === 'maintenance'
+            ? $request->validate(['status' => ['nullable', Rule::in(['requested', 'in_progress', 'completed'])]])['status'] ?? null
+            : null;
 
         $data = match ($section) {
             'assignments' => [
@@ -115,13 +118,17 @@ class AssetOperationsController extends Controller
                     ->orderBy('asset_code')->paginate(20),
             ],
             'history' => [
-                'assets' => $this->departmentAssetQuery($request->user())->orderBy('asset_code')->get(['id', 'asset_code', 'name']),
+                'assets' => $this->departmentAssetQuery($request->user())
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
+                    ->orderBy('asset_code')->get(['id', 'asset_code', 'name']),
                 'activities' => AssetActivity::query()->with(['asset', 'user'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->whereHas('asset', fn (Builder $asset) => $asset->itAssets()))
                     ->when($request->integer('asset_id'), fn (Builder $query, int $assetId) => $query->where('asset_id', $assetId))
                     ->latest('occurred_at')->paginate(30)->withQueryString(),
                 'statusHistories' => AssetStatusHistory::query()->with(['asset', 'changedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->whereHas('asset', fn (Builder $asset) => $asset->itAssets()))
                     ->when($request->integer('asset_id'), fn (Builder $query, int $assetId) => $query->where('asset_id', $assetId))
                     ->latest('changed_at')->paginate(30)->withQueryString(),
             ],
@@ -163,10 +170,14 @@ class AssetOperationsController extends Controller
                 'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
             ],
             'maintenance' => [
-                'assets' => Asset::query()->whereNotIn('status', ['disposed', 'under_maintenance'])->orderBy('asset_code')->get(),
+                'assets' => Asset::query()->whereNotIn('status', ['disposed', 'under_maintenance'])
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
+                    ->orderBy('asset_code')->get(),
                 'maintenanceRecords' => MaintenanceRecord::query()->with(['asset', 'assignedTo', 'createdBy'])
                     ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->where(fn (Builder $scope) => $scope
                         ->where('assigned_to_user_id', $request->user()->id)->orWhereNull('assigned_to_user_id')))
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->whereHas('asset', fn (Builder $asset) => $asset->itAssets()))
+                    ->when($maintenanceStatus, fn (Builder $query, string $status) => $query->where('status', $status))
                     ->latest('reported_at')->paginate(20),
                 'technicians' => User::query()->where('is_active', true)->orderBy('name')->get(),
             ],
@@ -185,6 +196,7 @@ class AssetOperationsController extends Controller
             'section' => $section,
             'pageTitle' => $titles[$section],
             'reportType' => $reportType,
+            'maintenanceStatus' => $maintenanceStatus,
         ]);
     }
 
@@ -1646,7 +1658,7 @@ class AssetOperationsController extends Controller
             User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories'],
             User::ROLE_EMPLOYEE => ['my-requests', 'notifications'],
             User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'people', 'notifications'],
-            User::ROLE_IT_TECHNICIAN => ['maintenance', 'status', 'history', 'notifications'],
+            User::ROLE_IT_TECHNICIAN => ['maintenance', 'history', 'notifications'],
             User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],
             default => [],
@@ -1668,7 +1680,7 @@ class AssetOperationsController extends Controller
         $allowedSections = match ($role) {
             User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'notifications'],
             User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'requests'],
-            User::ROLE_IT_TECHNICIAN => ['status'],
+            User::ROLE_IT_TECHNICIAN => [],
             default => [],
         };
         abort_unless(in_array($section, $allowedSections, true), 403);
@@ -1710,6 +1722,7 @@ class AssetOperationsController extends Controller
         $record = MaintenanceRecord::query()->findOrFail($id);
         if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
             abort_unless($record->assigned_to_user_id === $request->user()->id, 403);
+            abort_unless(Asset::query()->itAssets()->whereKey($record->asset_id)->exists(), 403);
         } else {
             abort_unless(in_array($request->user()->role?->slug, [
                 User::ROLE_ADMIN,
