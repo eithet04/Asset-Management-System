@@ -143,6 +143,8 @@ class AssetController extends Controller
                     'Warranty expiry',
                     'Condition',
                     'Status',
+                    'Brand',
+                    'Model',
                 ], ',', '"', '');
 
                 foreach ($assets as $asset) {
@@ -157,6 +159,8 @@ class AssetController extends Controller
                         $this->spreadsheetSafeCsvValue($asset->warranty_expiry_date?->format('Y-m-d')),
                         $this->spreadsheetSafeCsvValue(Str::headline($asset->condition)),
                         $this->spreadsheetSafeCsvValue(Str::headline($asset->status)),
+                        $this->spreadsheetSafeCsvValue($asset->brand),
+                        $this->spreadsheetSafeCsvValue($asset->model),
                     ], ',', '"', '');
                 }
             } finally {

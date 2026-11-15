@@ -87,7 +87,7 @@
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')
-    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Each row needs an asset code. Rows with errors are listed after the upload and nothing is imported." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
+    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Use the same columns as Export CSV. Brand and Model are optional. Each row needs an asset code. If any row has an error, nothing is imported and the errors are listed." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
         <x-form.field scope="import-assets" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required />
     </x-dialog-form>
 @endif

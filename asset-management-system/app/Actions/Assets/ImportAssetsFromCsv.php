@@ -53,20 +53,30 @@ class ImportAssetsFromCsv
                 'condition' => 'condition',
                 'status' => 'status',
             ];
+            $optionalColumns = [
+                'brand' => 'brand',
+                'model' => 'model',
+            ];
+            $knownColumns = [...$expectedColumns, ...$optionalColumns];
 
             if (
-                count($headers) !== count($expectedColumns)
-                || array_diff(array_keys($expectedColumns), $headerNames) !== []
+                array_diff(array_keys($expectedColumns), $headerNames) !== []
+                || array_diff($headerNames, array_keys($knownColumns)) !== []
+                || count(array_unique($headerNames)) !== count($headerNames)
             ) {
                 $this->fail([
-                    'CSV headers must be Asset, Asset code, Category, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status.',
+                    'CSV headers must be Asset, Asset code, Category, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model columns are optional.',
                 ]);
             }
 
             $columnIndexes = [];
 
-            foreach ($expectedColumns as $header => $field) {
-                $columnIndexes[$field] = array_search($header, $headerNames, true);
+            foreach ($knownColumns as $header => $field) {
+                $columnIndex = array_search($header, $headerNames, true);
+
+                if ($columnIndex !== false) {
+                    $columnIndexes[$field] = $columnIndex;
+                }
             }
 
             $lineNumber = 1;
@@ -79,7 +89,7 @@ class ImportAssetsFromCsv
                 }
 
                 if (count($csvRow) !== count($headers)) {
-                    $errors[] = "Row {$lineNumber} must contain exactly ten columns.";
+                    $errors[] = "Row {$lineNumber} must contain exactly ".count($headers).' columns, the same as the header row.';
 
                     continue;
                 }
@@ -128,6 +138,8 @@ class ImportAssetsFromCsv
                 'warranty_expiry_date' => ['nullable', 'date'],
                 'condition' => ['required', Rule::in(['good', 'fair', 'poor'])],
                 'status' => ['required', 'string', 'max:255'],
+                'brand' => ['nullable', 'string', 'max:255'],
+                'model' => ['nullable', 'string', 'max:255'],
             ], [], [
                 'name' => 'Asset',
                 'asset_code' => 'Asset code',
@@ -139,6 +151,8 @@ class ImportAssetsFromCsv
                 'warranty_expiry_date' => 'Warranty expiry',
                 'condition' => 'Condition',
                 'status' => 'Status',
+                'brand' => 'Brand',
+                'model' => 'Model',
             ]);
 
             foreach ($validator->errors()->all() as $message) {
@@ -265,6 +279,8 @@ class ImportAssetsFromCsv
                     'warranty_expiry_date' => $row['data']['warranty_expiry_date'],
                     'condition' => $row['data']['condition'],
                     'status' => $row['data']['status'],
+                    'brand' => $row['data']['brand'] ?? null,
+                    'model' => $row['data']['model'] ?? null,
                 ], $userId);
             }
         });

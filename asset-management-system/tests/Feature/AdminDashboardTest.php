@@ -495,6 +495,8 @@ class AdminDashboardTest extends TestCase
             'Warranty expiry',
             'Condition',
             'Status',
+            'Brand',
+            'Model',
         ], $csvRows[0]);
         $this->assertCount(12, $csvRows);
         $this->assertSame("'=HYPERLINK(\"https://example.test\")", $csvRows[1][0]);

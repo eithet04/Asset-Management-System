@@ -8,10 +8,12 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\AssetIcon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /**
- * Phase 5: sign-in/error pages on the shared design, asset type icons, removed leftovers.
+ * Phase 5: sign-in/error pages on the shared design, asset type icons, removed leftovers,
+ * and Brand/Model in the asset CSV.
  */
 class PolishTest extends TestCase
 {
@@ -91,6 +93,59 @@ class PolishTest extends TestCase
         $this->assertFileDoesNotExist(resource_path('views/welcome.blade.php'));
         $this->assertFileDoesNotExist(resource_path('views/components/theme-toggle.blade.php'));
         $this->assertFileDoesNotExist(public_path('css/general-user.css'));
+    }
+
+    public function test_csv_import_accepts_optional_brand_and_model_columns(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
+            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status,Brand,Model',
+            'Work laptop,AST-BM-1,Laptop,,,,,,Good,Available,Lenovo,ThinkPad E14',
+            'Spare laptop,AST-BM-2,Laptop,,,,,,Good,Available,,',
+        ]));
+
+        $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file])
+            ->assertSessionHas('status', 'Imported 2 assets from CSV.');
+
+        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-BM-1', 'brand' => 'Lenovo', 'model' => 'ThinkPad E14']);
+        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-BM-2', 'brand' => null, 'model' => null]);
+    }
+
+    public function test_csv_import_rejects_unknown_columns(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
+            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status,Colour',
+            'Work laptop,AST-BM-3,Laptop,,,,,,Good,Available,Black',
+        ]));
+
+        $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file])
+            ->assertSessionHasErrorsIn('import', 'csv_file');
+
+        $this->assertDatabaseMissing('assets', ['asset_code' => 'AST-BM-3']);
+    }
+
+    public function test_csv_export_includes_brand_and_model(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'AST-BM-4',
+            'name' => 'Export laptop',
+            'brand' => 'Dell',
+            'model' => 'Latitude 5440',
+            'status' => 'available',
+            'condition' => 'good',
+        ]);
+
+        $csv = $this->actingAs($admin)->get(route('admin.assets.export'))->streamedContent();
+        $rows = array_map(static fn (string $line): array => str_getcsv($line), array_filter(explode("\n", substr($csv, 3))));
+
+        $this->assertSame(['Brand', 'Model'], array_slice($rows[0], -2));
+        $this->assertSame(['Dell', 'Latitude 5440'], array_slice($rows[1], -2));
     }
 
     private function createUserWithRole(string $slug): User
