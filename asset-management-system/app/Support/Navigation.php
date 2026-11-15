@@ -9,7 +9,10 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * The sidebar menu for each role, in one place.
  *
- * Every page renders the same menu for a role; only the highlighted item changes.
+ * A menu is a short list of entries. An entry is either a single link (Dashboard,
+ * Notifications) or a collapsible group of related links (Assets, Daily operations...).
+ * Only the group holding the current page starts open, so the menu stays compact.
+ *
  * An item is highlighted when the current route matches its route (or one of its
  * extra `active` route names). Links to a section of a page (`fragment`) are never
  * highlighted by the server, so only one item is ever active.
@@ -17,195 +20,271 @@ use Illuminate\Database\Eloquent\Builder;
 final class Navigation
 {
     /**
-     * @return list<array{label: string, items: list<array{label: string, icon: string, url: string, active: bool, badge: int|null}>}>
+     * The menu for a user, ready to render.
+     *
+     * @return list<array{type: 'link', label: string, icon: string, url: string, active: bool, badge: int|null}|array{type: 'group', key: string, label: string, icon: string, active: bool, badge: int|null, items: list<array{type: 'link', label: string, icon: string, url: string, active: bool, badge: int|null}>}>
      */
     public static function for(User $user): array
     {
-        $groups = self::groupsFor($user->role?->slug);
-        $badges = self::badgeCounts($user, $groups);
+        $menu = self::menuFor($user->role?->slug);
+        $badges = self::badgeCounts($user, $menu);
 
-        return array_map(fn (array $group): array => [
-            'label' => $group['label'],
-            'items' => array_map(fn (array $item): array => [
-                'label' => $item['label'],
-                'icon' => $item['icon'],
-                'url' => route($item['route'], $item['params'] ?? []).(isset($item['fragment']) ? '#'.$item['fragment'] : ''),
-                'active' => ! isset($item['fragment']) && request()->routeIs($item['route'], ...($item['active'] ?? [])),
-                'badge' => isset($item['badge']) ? ($badges[$item['badge']] ?: null) : null,
-            ], $group['items']),
-        ], $groups);
+        return array_map(function (array $entry) use ($badges): array {
+            if (! isset($entry['items'])) {
+                return self::resolveLink($entry, $badges);
+            }
+
+            $items = array_map(fn (array $item): array => self::resolveLink($item, $badges), $entry['items']);
+            $badge = array_sum(array_map(fn (array $item): int => (int) $item['badge'], $items));
+
+            return [
+                'type' => 'group',
+                'key' => str($entry['label'])->slug()->toString(),
+                'label' => $entry['label'],
+                'icon' => $entry['icon'],
+                'active' => in_array(true, array_column($items, 'active'), true),
+                'badge' => $badge ?: null,
+                'items' => $items,
+            ];
+        }, $menu);
+    }
+
+    /**
+     * The name of the group holding the current page, for the breadcrumb.
+     * Returns null when the current page is a top-level link or not in the menu.
+     *
+     * @param  list<array<string, mixed>>  $menu  the result of {@see self::for()}
+     */
+    public static function activeGroupLabel(array $menu): ?string
+    {
+        foreach ($menu as $entry) {
+            if ($entry['type'] === 'group' && $entry['active']) {
+                return $entry['label'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the current page is one of the menu's top-level links.
+     *
+     * @param  list<array<string, mixed>>  $menu  the result of {@see self::for()}
+     */
+    public static function activeIsTopLevel(array $menu): bool
+    {
+        foreach ($menu as $entry) {
+            if ($entry['type'] === 'link' && $entry['active']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Every link in a role's menu, groups flattened.
+     *
+     * @return list<array{label: string, icon: string, route: string, params?: array<string, mixed>, fragment?: string, active?: list<string>, badge?: string}>
+     */
+    public static function linksFor(?string $role): array
+    {
+        $links = [];
+
+        foreach (self::menuFor($role) as $entry) {
+            array_push($links, ...($entry['items'] ?? [$entry]));
+        }
+
+        return $links;
     }
 
     /**
      * The raw menu definition per role.
      *
-     * @return list<array{label: string, items: list<array{label: string, icon: string, route: string, params?: array<string, mixed>, fragment?: string, active?: list<string>, badge?: string}>}>
+     * @return list<array<string, mixed>>
      */
-    public static function groupsFor(?string $role): array
+    public static function menuFor(?string $role): array
     {
+        $dashboard = fn (string $route, array $extra = []): array => self::link('Dashboard', 'dashboard', $route, $extra);
+        $notifications = self::link('Notifications', 'notifications', 'operations.notifications', ['badge' => 'notifications']);
+        $reports = self::group('Reports', 'reports', [
+            self::link('Reports', 'reports', 'operations.reports'),
+            self::link('Asset history', 'history', 'operations.history'),
+        ]);
+        $dailyOperations = self::group('Daily operations', 'assignments', [
+            self::link('Assignments & returns', 'assignments', 'operations.assignments'),
+            self::link('Transfers', 'transfers', 'operations.transfers'),
+            self::link('Request approvals', 'requests', 'operations.requests'),
+            self::link('Maintenance', 'maintenance', 'operations.maintenance'),
+        ]);
+        $purchasing = self::group('Purchasing', 'purchases', [
+            self::link('Purchases', 'purchases', 'operations.purchases'),
+            self::link('Warranties', 'warranties', 'operations.warranties'),
+        ]);
+        $audit = self::group('Audit & disposal', 'verification', [
+            self::link('Verification', 'verification', 'operations.verification'),
+            self::link('Disposals', 'disposals', 'operations.disposals'),
+        ]);
+
         return match ($role) {
             User::ROLE_ADMIN => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'admin.dashboard'],
-                    ['label' => 'Asset register', 'icon' => 'assets', 'route' => 'operations.assets'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Asset operations', 'items' => [
-                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
-                    ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
-                    ['label' => 'Request approvals', 'icon' => 'requests', 'route' => 'operations.requests'],
-                    ['label' => 'Maintenance', 'icon' => 'maintenance', 'route' => 'operations.maintenance'],
-                    ['label' => 'Purchases', 'icon' => 'purchases', 'route' => 'operations.purchases'],
-                    ['label' => 'Warranties', 'icon' => 'warranties', 'route' => 'operations.warranties'],
-                    ['label' => 'Verification', 'icon' => 'verification', 'route' => 'operations.verification'],
-                    ['label' => 'Disposals', 'icon' => 'disposals', 'route' => 'operations.disposals'],
-                    ['label' => 'Employee assets', 'icon' => 'people', 'route' => 'operations.people'],
-                ]],
-                ['label' => 'Insights', 'items' => [
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                    ['label' => 'Asset history', 'icon' => 'history', 'route' => 'operations.history'],
-                ]],
-                ['label' => 'Manage', 'items' => [
-                    ['label' => 'Categories', 'icon' => 'categories', 'route' => 'operations.categories'],
-                    ['label' => 'Locations', 'icon' => 'locations', 'route' => 'admin.locations'],
-                    ['label' => 'Branches', 'icon' => 'branches', 'route' => 'admin.branches'],
-                    ['label' => 'Departments', 'icon' => 'departments', 'route' => 'admin.departments'],
-                    ['label' => 'User roles', 'icon' => 'users', 'route' => 'admin.users'],
-                    ['label' => 'Settings', 'icon' => 'settings', 'route' => 'admin.settings'],
-                ]],
+                $dashboard('admin.dashboard'),
+                $notifications,
+                self::group('Assets', 'assets', [
+                    self::link('Asset register', 'assets', 'operations.assets'),
+                    self::link('Categories', 'categories', 'operations.categories'),
+                    self::link('Status & condition', 'status', 'operations.status'),
+                    self::link('Employee assets', 'people', 'operations.people'),
+                ]),
+                $dailyOperations,
+                $purchasing,
+                $audit,
+                $reports,
+                self::group('Administration', 'settings', [
+                    self::link('Locations', 'locations', 'admin.locations'),
+                    self::link('Branches', 'branches', 'admin.branches'),
+                    self::link('Departments', 'departments', 'admin.departments'),
+                    self::link('User roles', 'users', 'admin.users'),
+                    self::link('Settings', 'settings', 'admin.settings'),
+                ]),
             ],
             User::ROLE_MANAGER => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'manager.dashboard'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Asset operations', 'items' => [
-                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
-                    ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
-                    ['label' => 'Request approvals', 'icon' => 'requests', 'route' => 'operations.requests'],
-                    ['label' => 'Maintenance', 'icon' => 'maintenance', 'route' => 'operations.maintenance'],
-                    ['label' => 'Purchases', 'icon' => 'purchases', 'route' => 'operations.purchases'],
-                    ['label' => 'Warranties', 'icon' => 'warranties', 'route' => 'operations.warranties'],
-                    ['label' => 'Verification', 'icon' => 'verification', 'route' => 'operations.verification'],
-                    ['label' => 'Disposals', 'icon' => 'disposals', 'route' => 'operations.disposals'],
-                    ['label' => 'Employee assets', 'icon' => 'people', 'route' => 'operations.people'],
-                ]],
-                ['label' => 'Insights', 'items' => [
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                    ['label' => 'Asset history', 'icon' => 'history', 'route' => 'operations.history'],
-                ]],
+                $dashboard('manager.dashboard'),
+                $notifications,
+                self::group('Assets', 'assets', [
+                    self::link('Status & condition', 'status', 'operations.status'),
+                    self::link('Employee assets', 'people', 'operations.people'),
+                ]),
+                $dailyOperations,
+                $purchasing,
+                $audit,
+                $reports,
             ],
             User::ROLE_ASSET_CONTROLLER => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'asset-controller.dashboard'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Assets', 'items' => [
-                    ['label' => 'Asset register', 'icon' => 'assets', 'route' => 'operations.assets'],
-                    ['label' => 'Register an asset', 'icon' => 'plus', 'route' => 'operations.assets', 'fragment' => 'register-asset'],
-                    ['label' => 'Categories', 'icon' => 'categories', 'route' => 'operations.categories'],
-                ]],
-                ['label' => 'Daily operations', 'items' => [
-                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
-                    ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
-                ]],
-                ['label' => 'Insights', 'items' => [
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                    ['label' => 'Asset history', 'icon' => 'history', 'route' => 'operations.history'],
-                ]],
-                ['label' => 'Account', 'items' => [
-                    ['label' => 'My profile', 'icon' => 'profile', 'route' => 'asset-controller.dashboard', 'fragment' => 'my-profile'],
-                ]],
+                $dashboard('asset-controller.dashboard'),
+                $notifications,
+                self::group('Assets', 'assets', [
+                    self::link('Asset register', 'assets', 'operations.assets'),
+                    self::link('Register an asset', 'plus', 'operations.assets', ['fragment' => 'register-asset']),
+                    self::link('Categories', 'categories', 'operations.categories'),
+                    self::link('Status & condition', 'status', 'operations.status'),
+                ]),
+                self::group('Daily operations', 'assignments', [
+                    self::link('Assignments & returns', 'assignments', 'operations.assignments'),
+                    self::link('Transfers', 'transfers', 'operations.transfers'),
+                ]),
+                $reports,
+                self::link('My profile', 'profile', 'asset-controller.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_DEPARTMENT_MANAGER => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'department.dashboard'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'My department', 'items' => [
-                    ['label' => 'Department assets', 'icon' => 'assets', 'route' => 'operations.status'],
-                    ['label' => 'Employee assets', 'icon' => 'people', 'route' => 'operations.people'],
-                    ['label' => 'Asset requests', 'icon' => 'requests', 'route' => 'operations.requests', 'badge' => 'pendingDepartmentRequests'],
-                    ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                ]],
-                ['label' => 'Account', 'items' => [
-                    ['label' => 'My profile', 'icon' => 'profile', 'route' => 'department.dashboard', 'fragment' => 'profile'],
-                ]],
+                $dashboard('department.dashboard'),
+                $notifications,
+                self::group('My department', 'departments', [
+                    self::link('Department assets', 'assets', 'operations.status'),
+                    self::link('Employee assets', 'people', 'operations.people'),
+                    self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingDepartmentRequests']),
+                    self::link('Transfers', 'transfers', 'operations.transfers'),
+                ]),
+                self::link('Reports', 'reports', 'operations.reports'),
+                self::link('My profile', 'profile', 'department.dashboard', ['fragment' => 'profile']),
             ],
             User::ROLE_EMPLOYEE => [
-                ['label' => 'My workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'employee.dashboard'],
-                    ['label' => 'My assets', 'icon' => 'assets', 'route' => 'employee.dashboard', 'fragment' => 'my-assets'],
-                    ['label' => 'Request an asset', 'icon' => 'plus', 'route' => 'employee.dashboard', 'fragment' => 'asset-request'],
-                    ['label' => 'My requests', 'icon' => 'requests', 'route' => 'employee.requests'],
-                    ['label' => 'Return an asset', 'icon' => 'returns', 'route' => 'employee.dashboard', 'fragment' => 'return-request'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'employee.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Account', 'items' => [
-                    ['label' => 'My profile', 'icon' => 'profile', 'route' => 'employee.dashboard', 'fragment' => 'my-profile'],
-                ]],
+                $dashboard('employee.dashboard'),
+                self::link('Notifications', 'notifications', 'employee.notifications', ['badge' => 'notifications']),
+                self::group('My assets', 'assets', [
+                    self::link('Assets I hold', 'assets', 'employee.dashboard', ['fragment' => 'my-assets']),
+                    self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
+                    self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
+                ]),
+                self::link('My requests', 'requests', 'employee.requests'),
+                self::link('My profile', 'profile', 'employee.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_IT_TECHNICIAN => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'it.dashboard', 'active' => ['it.assets.show']],
-                    ['label' => 'IT assets', 'icon' => 'assets', 'route' => 'it.dashboard', 'fragment' => 'asset-overview'],
-                    ['label' => 'Inspection records', 'icon' => 'inspection', 'route' => 'it.dashboard', 'fragment' => 'inspection-records'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Technical work', 'items' => [
-                    ['label' => 'Maintenance', 'icon' => 'maintenance', 'route' => 'operations.maintenance'],
-                    ['label' => 'Asset history', 'icon' => 'history', 'route' => 'operations.history'],
-                    ['label' => 'IT reports', 'icon' => 'reports', 'route' => 'it.reports'],
-                ]],
-                ['label' => 'Account', 'items' => [
-                    ['label' => 'My profile', 'icon' => 'profile', 'route' => 'it.dashboard', 'fragment' => 'my-profile'],
-                ]],
+                $dashboard('it.dashboard', ['active' => ['it.assets.show']]),
+                $notifications,
+                self::group('IT assets', 'assets', [
+                    self::link('Asset overview', 'assets', 'it.dashboard', ['fragment' => 'asset-overview']),
+                    self::link('Inspection records', 'inspection', 'it.dashboard', ['fragment' => 'inspection-records']),
+                ]),
+                self::group('Technical work', 'maintenance', [
+                    self::link('Maintenance', 'maintenance', 'operations.maintenance'),
+                    self::link('Asset history', 'history', 'operations.history'),
+                    self::link('IT reports', 'reports', 'it.reports'),
+                ]),
+                self::link('My profile', 'profile', 'it.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_HR_ADMIN_STAFF => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Employee assets', 'icon' => 'people', 'route' => 'operations.people'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
+                self::link('Employee assets', 'people', 'operations.people'),
+                $notifications,
             ],
             User::ROLE_MANAGEMENT_VIEWER => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'viewer.dashboard', 'active' => ['viewer.assets.show']],
-                    ['label' => 'Asset overview', 'icon' => 'assets', 'route' => 'viewer.dashboard', 'fragment' => 'asset-overview'],
-                    ['label' => 'Categories', 'icon' => 'categories', 'route' => 'viewer.dashboard', 'fragment' => 'asset-categories'],
-                    ['label' => 'Departments', 'icon' => 'departments', 'route' => 'viewer.dashboard', 'fragment' => 'departments'],
-                    ['label' => 'Locations', 'icon' => 'locations', 'route' => 'viewer.dashboard', 'fragment' => 'locations'],
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
-                ['label' => 'Account', 'items' => [
-                    ['label' => 'My profile', 'icon' => 'profile', 'route' => 'viewer.dashboard', 'fragment' => 'my-profile'],
-                ]],
+                $dashboard('viewer.dashboard', ['active' => ['viewer.assets.show']]),
+                $notifications,
+                self::group('Asset overview', 'assets', [
+                    self::link('All assets', 'assets', 'viewer.dashboard', ['fragment' => 'asset-overview']),
+                    self::link('Categories', 'categories', 'viewer.dashboard', ['fragment' => 'asset-categories']),
+                    self::link('Departments', 'departments', 'viewer.dashboard', ['fragment' => 'departments']),
+                    self::link('Locations', 'locations', 'viewer.dashboard', ['fragment' => 'locations']),
+                ]),
+                self::link('Reports', 'reports', 'operations.reports'),
+                self::link('My profile', 'profile', 'viewer.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_FINANCE_OFFICER => [
-                ['label' => 'Workspace', 'items' => [
-                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'finance.dashboard'],
-                    ['label' => 'Purchases', 'icon' => 'purchases', 'route' => 'operations.purchases'],
-                    ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
-                    ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
-                ]],
+                $dashboard('finance.dashboard'),
+                $notifications,
+                self::link('Purchases', 'purchases', 'operations.purchases'),
+                self::link('Reports', 'reports', 'operations.reports'),
             ],
             default => [],
         };
     }
 
     /**
+     * @param  array{params?: array<string, mixed>, fragment?: string, active?: list<string>, badge?: string}  $extra
+     * @return array<string, mixed>
+     */
+    private static function link(string $label, string $icon, string $route, array $extra = []): array
+    {
+        return ['label' => $label, 'icon' => $icon, 'route' => $route, ...$extra];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return array{label: string, icon: string, items: list<array<string, mixed>>}
+     */
+    private static function group(string $label, string $icon, array $items): array
+    {
+        return ['label' => $label, 'icon' => $icon, 'items' => $items];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @param  array<string, int>  $badges
+     * @return array{type: 'link', label: string, icon: string, url: string, active: bool, badge: int|null}
+     */
+    private static function resolveLink(array $item, array $badges): array
+    {
+        return [
+            'type' => 'link',
+            'label' => $item['label'],
+            'icon' => $item['icon'],
+            'url' => route($item['route'], $item['params'] ?? []).(isset($item['fragment']) ? '#'.$item['fragment'] : ''),
+            'active' => ! isset($item['fragment']) && request()->routeIs($item['route'], ...($item['active'] ?? [])),
+            'badge' => isset($item['badge']) ? (($badges[$item['badge']] ?? 0) ?: null) : null,
+        ];
+    }
+
+    /**
      * Count only the badges this menu actually shows.
      *
-     * @param  list<array{label: string, items: list<array<string, mixed>>}>  $groups
+     * @param  list<array<string, mixed>>  $menu
      * @return array<string, int>
      */
-    private static function badgeCounts(User $user, array $groups): array
+    private static function badgeCounts(User $user, array $menu): array
     {
-        $wanted = collect($groups)->pluck('items')->flatten(1)->pluck('badge')->filter()->unique();
+        $wanted = collect($menu)
+            ->flatMap(fn (array $entry): array => $entry['items'] ?? [$entry])
+            ->pluck('badge')->filter()->unique();
         $counts = [];
 
         if ($wanted->contains('notifications')) {

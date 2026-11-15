@@ -443,7 +443,7 @@ class AssetOperationsTest extends TestCase
         ]);
     }
 
-    public function test_operations_sidebar_keeps_workspace_manage_and_role_navigation_visible(): void
+    public function test_operations_sidebar_shows_the_right_menu_groups_per_role(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $manager = $this->userWithRole(User::ROLE_MANAGER);
@@ -451,21 +451,19 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($admin)->get(route('operations.assignments'))
             ->assertOk()
-            ->assertSee('<p class="app-nav-label">Workspace</p>', false)
-            ->assertSee('<p class="app-nav-label">Asset operations</p>', false)
-            ->assertSee('<p class="app-nav-label">Manage</p>', false)
+            ->assertSee('data-nav-group="daily-operations" open', false)
+            ->assertSee('data-nav-group="administration"', false)
             ->assertSee(route('operations.categories'), false)
             ->assertSee(route('admin.settings'), false);
 
         $this->actingAs($manager)->get(route('operations.assignments'))
             ->assertOk()
-            ->assertSee('<p class="app-nav-label">Workspace</p>', false)
-            ->assertSee('<p class="app-nav-label">Asset operations</p>', false)
-            ->assertDontSee('<p class="app-nav-label">Manage</p>', false);
+            ->assertSee('data-nav-group="daily-operations" open', false)
+            ->assertDontSee('data-nav-group="administration"', false);
 
         $this->actingAs($employee)->get(route('employee.requests'))
             ->assertOk()
-            ->assertSee('<p class="app-nav-label">My workspace</p>', false)
+            ->assertSee('data-nav-group="my-assets"', false)
             ->assertSee(route('employee.dashboard'), false);
     }
 

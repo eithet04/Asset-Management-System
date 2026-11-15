@@ -117,18 +117,64 @@
     list-style: none;
 }
 
-.app-nav-group + .app-nav-group {
-    margin-top: var(--space-5);
+/* Collapsible groups (<details>): the summary looks like a link with a turning chevron */
+
+.app-nav-summary {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
 }
 
-.app-nav-label {
-    margin: 0 0 var(--space-2);
-    padding: 0 var(--space-3);
-    color: var(--color-sidebar-label);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+.app-nav-summary::-webkit-details-marker {
+    display: none;
+}
+
+.app-nav-summary.has-active,
+.app-nav-summary.has-active .icon {
+    color: var(--color-sidebar-ink-strong);
+}
+
+.app-nav-chevron {
+    width: 14px !important;
+    height: 14px !important;
+    flex: none;
+    margin-left: auto;
+    opacity: 0.6;
+    transition: transform 0.18s ease;
+}
+
+.app-nav-group[open] > .app-nav-summary .app-nav-chevron {
+    transform: rotate(90deg);
+}
+
+/* The summed badge only shows while the group is closed; open, each link shows its own. */
+.app-nav-group[open] > .app-nav-summary .app-nav-group-badge {
+    display: none;
+}
+
+.app-nav-sublist {
+    position: relative;
+    margin: 2px 0 var(--space-2) !important;
+    padding-left: 28px !important;
+}
+
+.app-nav-sublist::before {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 20px;
+    width: 1px;
+    background: var(--color-sidebar-border);
+    content: '';
+}
+
+.app-nav-sublink {
+    min-height: 32px;
+    font-size: var(--text-sm);
+}
+
+.app-nav-sublink.is-active::before {
+    left: -8px;
 }
 
 .app-nav-link {

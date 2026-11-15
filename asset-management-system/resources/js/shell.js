@@ -34,7 +34,7 @@ if (sidebar) {
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeSidebar();
     });
-    sidebar.querySelectorAll('.app-nav-link').forEach((link) => {
+    sidebar.querySelectorAll('a.app-nav-link').forEach((link) => {
         link.addEventListener('click', () => closeSidebar({ returnFocus: false }));
     });
     window.matchMedia('(min-width: 961px)').addEventListener('change', (event) => {

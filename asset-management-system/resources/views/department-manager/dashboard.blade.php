@@ -4,7 +4,7 @@
 
 <x-layouts.app title="Dashboard" :section="$department->name.' department'">
     <div class="ui-page">
-        <x-page-header :title="$department->name" description="Department assets, employee allocations and requests in one place.">
+        <x-page-header :title="$department->name.' department'" description="Department assets, employee allocations and requests in one place.">
             <x-slot:actions>
                 <a class="ui-btn ui-btn-secondary" href="{{ route('operations.status') }}">All department assets</a>
                 <a class="ui-btn ui-btn-primary" href="{{ route('operations.requests') }}">Review requests</a>
