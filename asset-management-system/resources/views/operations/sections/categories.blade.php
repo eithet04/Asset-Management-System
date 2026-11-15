@@ -14,7 +14,7 @@
         <tbody>
             @forelse ($categories as $category)
                 <tr>
-                    <td><span class="ui-cell-main">{{ $category->name }}</span></td>
+                    <td><div class="ui-asset-cell"><span class="ui-asset-icon"><x-icon :name="\App\Support\AssetIcon::for($category)" /></span><span class="ui-cell-main">{{ $category->name }}</span></div></td>
                     <td class="ui-col-num">{{ $category->assets_count }}</td>
                     <td><x-badge :status="$category->is_active ? 'active' : 'inactive'">{{ $category->is_active ? 'Active' : 'Archived' }}</x-badge></td>
                     <td class="ui-col-actions">
@@ -48,7 +48,7 @@
         <tbody>
             @forelse ($categories as $category)
                 <tr>
-                    <td><span class="ui-cell-main">{{ $category->name }}</span></td>
+                    <td><div class="ui-asset-cell"><span class="ui-asset-icon"><x-icon :name="\App\Support\AssetIcon::for($category)" /></span><span class="ui-cell-main">{{ $category->name }}</span></div></td>
                     <td><span class="ui-code">{{ $category->code ?? '—' }}</span></td>
                     <td>{{ $category->parent?->name ?? '—' }}</td>
                     <td class="ui-col-num">{{ $category->assets_count }}</td>

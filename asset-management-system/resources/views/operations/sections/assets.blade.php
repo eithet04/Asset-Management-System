@@ -47,7 +47,7 @@
                 $department = $asset->currentEmployee?->department?->name ?? $asset->assignments->sortByDesc('assigned_at')->first()?->department?->name;
             @endphp
             <tr>
-                <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}@if ($asset->serial_number) · SN {{ $asset->serial_number }}@endif</span></td>
+                <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->serial_number ? ' · SN '.$asset->serial_number : '')" /></td>
                 <td><span class="ui-cell-main">{{ $asset->category?->name ?? '—' }}</span>@if ($asset->brand || $asset->model)<span class="ui-cell-sub">{{ collect([$asset->brand, $asset->model])->filter()->implode(' ') }}</span>@endif</td>
                 <td><span class="ui-cell-main">{{ $formatName($asset->currentEmployee) ?? '—' }}</span>@if ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
                 <td>{{ $asset->location?->name ?? '—' }}</td>

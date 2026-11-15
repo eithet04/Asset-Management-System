@@ -29,7 +29,7 @@
                 <tbody>
                     @forelse ($assets->take(8) as $asset)
                         <tr>
-                            <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
+                            <td><x-asset-cell :asset="$asset" /></td>
                             <td>{{ $asset->category?->name ?? '—' }}</td>
                             <td>{{ $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : 'Available' }}</td>
                             <td>{{ $asset->location?->name ?? '—' }}</td>

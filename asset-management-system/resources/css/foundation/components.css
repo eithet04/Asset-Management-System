@@ -646,6 +646,31 @@ textarea.ui-control {
     color: var(--color-muted);
 }
 
+/* Asset name with an icon for its type (<x-asset-cell>) */
+
+.ui-asset-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.ui-asset-icon {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    border-radius: var(--radius-md);
+    color: var(--color-muted);
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+}
+
+.ui-asset-icon .icon {
+    width: 17px;
+    height: 17px;
+}
+
 .ui-clamp {
     display: -webkit-box;
     max-width: 360px;
