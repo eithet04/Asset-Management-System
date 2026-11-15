@@ -16,14 +16,16 @@
     <x-flash-messages />
 
     <section class="ui-stat-grid" aria-label="IT asset statistics">
-        <x-stat-card label="Total IT assets" :value="number_format($statusCounts->sum())" icon="assets" hint="Equipment in IT categories" />
+        @php
+            $damagedCount = (int) $statusCounts->get('damaged', 0);
+            $poorCount = (int) $conditionCounts->get('poor', 0);
+            $pendingWork = (int) $maintenanceCounts->get('requested', 0);
+            $workInProgress = (int) $maintenanceCounts->get('in_progress', 0);
+        @endphp
+        <x-stat-card label="IT assets" :value="number_format($statusCounts->sum())" icon="assets" :hint="number_format((int) $statusCounts->get('assigned', 0)).' in use'" />
         <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Ready for use" />
-        <x-stat-card label="Assigned" :value="number_format((int) $statusCounts->get('assigned', 0))" icon="assignments" tone="info" hint="Currently in use" />
-        <x-stat-card label="Under maintenance" :value="number_format((int) $statusCounts->get('under_maintenance', 0))" icon="maintenance" tone="warning" hint="Service in progress" />
-        <x-stat-card label="Damaged" :value="number_format((int) $statusCounts->get('damaged', 0))" icon="alert" tone="danger" hint="Requires attention" />
-        <x-stat-card label="Poor condition" :value="number_format((int) $conditionCounts->get('poor', 0))" icon="inspection" tone="danger" hint="Review inspection notes" />
-        <x-stat-card label="Pending maintenance" :value="number_format((int) $maintenanceCounts->get('requested', 0))" icon="clock" tone="warning" hint="Awaiting work" :href="route('operations.maintenance', ['status' => 'requested'])" />
-        <x-stat-card label="In progress" :value="number_format((int) $maintenanceCounts->get('in_progress', 0))" icon="maintenance" tone="warning" hint="Repairs under way" :href="route('operations.maintenance', ['status' => 'in_progress'])" />
+        <x-stat-card label="Needs attention" :value="number_format($damagedCount + $poorCount)" icon="alert" :tone="$damagedCount + $poorCount > 0 ? 'danger' : 'neutral'" :hint="$damagedCount.' damaged · '.$poorCount.' in poor condition'" />
+        <x-stat-card label="Open maintenance" :value="number_format($pendingWork + $workInProgress)" icon="maintenance" tone="warning" :hint="$pendingWork.' waiting · '.$workInProgress.' in progress'" :href="route('operations.maintenance')" />
     </section>
 
     <x-card title="IT asset status" :description="number_format($statusCounts->sum()).' assets in the technical inventory.'">

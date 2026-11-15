@@ -14,11 +14,13 @@
         <x-flash-messages />
 
         <section class="ui-stat-grid" aria-label="Department asset summary">
-            <x-stat-card label="Total department assets" :value="$assets->count()" icon="assets" />
-            <x-stat-card label="Available" :value="$assets->where('status', 'available')->count()" icon="check-circle" tone="success" />
-            <x-stat-card label="Assigned" :value="$assets->where('status', 'assigned')->count()" icon="assignments" tone="info" />
-            <x-stat-card label="Under maintenance" :value="$assets->where('status', 'under_maintenance')->count()" icon="maintenance" tone="warning" />
-            <x-stat-card label="Damaged" :value="$assets->where('status', 'damaged')->count()" icon="alert" tone="danger" />
+            @php
+                $inRepair = $assets->where('status', 'under_maintenance')->count();
+                $damaged = $assets->where('status', 'damaged')->count();
+            @endphp
+            <x-stat-card label="Department assets" :value="$assets->count()" icon="assets" :hint="$assets->where('status', 'available')->count().' available in the pool'" />
+            <x-stat-card label="Assigned" :value="$assets->where('status', 'assigned')->count()" icon="assignments" tone="info" hint="With your employees" />
+            <x-stat-card label="Needs attention" :value="$inRepair + $damaged" icon="alert" :tone="$inRepair + $damaged > 0 ? 'danger' : 'neutral'" :hint="$inRepair.' in repair · '.$damaged.' damaged'" />
             <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" :href="route('operations.requests')" hint="Open the review list" />
         </section>
 
