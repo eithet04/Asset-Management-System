@@ -35,8 +35,8 @@ class AdminDashboardTest extends TestCase
         // Phase 3: the asset register (with its registration form) lives on /operations/assets.
         $this->actingAs($admin)->get(route('operations.assets'))
             ->assertOk()
-            ->assertDontSee('name="brand"', false)
-            ->assertDontSee('name="model"', false)
+            ->assertSee('name="brand"', false)
+            ->assertSee('name="model"', false)
             ->assertSeeText('Location')
             ->assertSeeText('Purchase date')
             ->assertSeeText('Purchase cost')

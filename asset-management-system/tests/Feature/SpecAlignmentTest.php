@@ -112,6 +112,33 @@ class SpecAlignmentTest extends TestCase
         $this->assertDatabaseHas('assets', ['asset_code' => 'AST-1001', 'name' => 'Spec laptop']);
     }
 
+    public function test_brand_and_model_can_be_registered_edited_and_seen_in_the_list(): void
+    {
+        $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+
+        $this->actingAs($controller)->get(route('operations.assets'))
+            ->assertSee('id="field-register-asset-brand"', false)
+            ->assertSee('id="field-register-asset-model"', false);
+
+        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => 'BRAND-1', 'brand' => 'Dell', 'model' => 'Latitude 5440']))
+            ->assertRedirect(route('operations.assets'));
+        $asset = Asset::query()->where('asset_code', 'BRAND-1')->firstOrFail();
+        $this->assertSame(['Dell', 'Latitude 5440'], [$asset->brand, $asset->model]);
+
+        $this->put(route('operations.assets.update', $asset), [
+            'asset_code' => 'BRAND-1',
+            'name' => 'Spec laptop',
+            'category_id' => $category->id,
+            'condition' => 'good',
+            'brand' => 'Lenovo',
+            'model' => '',
+        ])->assertRedirect();
+        $this->assertSame(['Lenovo', null], [$asset->fresh()->brand, $asset->fresh()->model]);
+
+        $this->get(route('operations.assets'))->assertSeeText('Lenovo');
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
