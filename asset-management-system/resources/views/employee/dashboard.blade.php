@@ -56,19 +56,6 @@
                 </tbody>
             </x-table>
         </x-card>
-
-        <x-card title="My profile" description="Your employee account details." id="my-profile">
-            <div class="ui-profile">
-                <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                <div><span class="ui-cell-main">{{ $user->name }}</span><span class="ui-cell-sub">{{ $user->employee?->job_title ?? 'Employee' }}</span></div>
-                <x-badge status="active">Active account</x-badge>
-            </div>
-            <dl class="ui-details">
-                <div><dt>Email address</dt><dd>{{ $user->email }}</dd></div>
-                <div><dt>Department</dt><dd>{{ $user->employee?->department?->name ?? 'Not assigned' }}</dd></div>
-            </dl>
-            <p class="ui-note">Need help with an assigned asset? Contact your manager.</p>
-        </x-card>
     </div>
 
     <x-dialog-form id="asset-request" title="Request an asset" description="Tell your manager what equipment you need and why." :action="route('employee.requests.store')" submit="Submit request">

@@ -125,6 +125,34 @@ class UiRefreshTest extends TestCase
             ->assertSee('data-open-on-load', false);
     }
 
+    public function test_every_role_has_a_profile_page_and_a_user_menu(): void
+    {
+        foreach (User::ROLES as $role) {
+            $user = $this->createUserWithRole($role);
+
+            $page = $this->actingAs($user)->get(route('account'))->assertOk()
+                ->assertSee('<h1 class="ui-page-title">My profile</h1>', false)
+                ->assertSee('data-user-menu', false)
+                ->assertSee('Sign out')
+                ->assertDontSee('app-sidebar-foot', false);
+
+            in_array($role, [User::ROLE_IT_TECHNICIAN, User::ROLE_MANAGEMENT_VIEWER, User::ROLE_ASSET_CONTROLLER], true)
+                ? $page->assertSee('Save profile')
+                : $page->assertDontSee('Save profile')->assertSee('An administrator manages your account.');
+        }
+    }
+
+    public function test_the_bell_shows_unread_notifications(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+        $finance->notifications()->create(['id' => (string) str()->uuid(), 'type' => 'test', 'data' => ['message' => 'Hello']]);
+
+        $this->actingAs($finance)->get(route('finance.dashboard'))
+            ->assertOk()
+            ->assertSee('aria-label="Notifications, 1 unread"', false)
+            ->assertSee('<span class="app-bell-dot" aria-hidden="true">1</span>', false);
+    }
+
     private function createUserWithRole(string $slug): User
     {
         $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => ucfirst(str_replace('_', ' ', $slug))]);

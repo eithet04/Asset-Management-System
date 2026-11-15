@@ -201,7 +201,7 @@ class ItTechnicianDashboardTest extends TestCase
             'email' => 'taylor-technician@example.test',
             'phone' => '',
             'role_id' => $adminRole->id,
-        ])->assertRedirect(route('it.dashboard'));
+        ])->assertRedirect(route('account'));
 
         $this->assertDatabaseHas('users', [
             'id' => $technician->id,

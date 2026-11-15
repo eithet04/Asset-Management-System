@@ -247,3 +247,19 @@ document.querySelectorAll('[data-tabs]').forEach((tablist) => {
     selectFromHash();
     window.addEventListener('hashchange', selectFromHash);
 });
+
+/* User menu in the top bar: closes on a click elsewhere or on Escape */
+
+const userMenu = document.querySelector('[data-user-menu]');
+
+if (userMenu) {
+    document.addEventListener('click', (event) => {
+        if (userMenu.open && !userMenu.contains(event.target)) userMenu.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && userMenu.open) {
+            userMenu.open = false;
+            userMenu.querySelector('summary')?.focus();
+        }
+    });
+}

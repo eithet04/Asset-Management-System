@@ -174,7 +174,6 @@ final class Navigation
                     self::link('Transfers', 'transfers', 'operations.transfers'),
                 ]),
                 $reports,
-                self::link('My profile', 'profile', 'asset-controller.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_DEPARTMENT_MANAGER => [
                 $dashboard('department.dashboard'),
@@ -186,7 +185,6 @@ final class Navigation
                     self::link('Transfers', 'transfers', 'operations.transfers'),
                 ]),
                 self::link('Reports', 'reports', 'operations.reports'),
-                self::link('My profile', 'profile', 'department.dashboard', ['fragment' => 'profile']),
             ],
             User::ROLE_EMPLOYEE => [
                 $dashboard('employee.dashboard'),
@@ -196,7 +194,6 @@ final class Navigation
                     self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
                     self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
                 ]),
-                self::link('My profile', 'profile', 'employee.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_IT_TECHNICIAN => [
                 $dashboard('it.dashboard'),
@@ -210,7 +207,6 @@ final class Navigation
                     self::link('Asset history', 'history', 'operations.history'),
                     self::link('IT reports', 'reports', 'it.reports'),
                 ]),
-                self::link('My profile', 'profile', 'it.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_HR_ADMIN_STAFF => [
                 self::link('Employee assets', 'people', 'operations.people'),
@@ -222,7 +218,6 @@ final class Navigation
                 self::link('Assets', 'assets', 'viewer.assets', ['active' => ['viewer.assets.show']]),
                 self::link('Breakdown', 'categories', 'viewer.breakdown'),
                 self::link('Reports', 'reports', 'operations.reports'),
-                self::link('My profile', 'profile', 'viewer.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_FINANCE_OFFICER => [
                 $dashboard('finance.dashboard'),
