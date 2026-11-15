@@ -984,6 +984,127 @@ textarea.ui-control {
     }
 }
 
+/* Stacked tables: on phones each row becomes a card of "label: value" lines.
+   shell.js adds data-stack and the data-label on each cell. */
+
+@media (max-width: 640px) {
+    .ui-table[data-stack] thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .ui-table[data-stack],
+    .ui-table[data-stack] tbody,
+    .ui-table[data-stack] tr,
+    .ui-table[data-stack] td {
+        display: block;
+        width: 100%;
+    }
+
+    .ui-table[data-stack] tbody tr {
+        padding: var(--space-3) var(--space-4);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .ui-table[data-stack] tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .ui-table[data-stack] tbody tr:hover td {
+        background: transparent;
+    }
+
+    .ui-table[data-stack] td,
+    .ui-table[data-stack] td:first-child {
+        display: grid;
+        min-width: 0;
+        grid-template-columns: minmax(88px, 34%) minmax(0, 1fr);
+        column-gap: var(--space-3);
+        row-gap: 0;
+        align-items: start;
+        padding: var(--space-1) 0;
+        border: 0;
+        text-align: left;
+    }
+
+    /* Everything in a cell stays in the value column, next to its label. */
+    .ui-table[data-stack] td > * {
+        grid-column: 2;
+        justify-self: start;
+        max-width: 100%;
+    }
+
+    .ui-table[data-stack] td::before {
+        content: attr(data-label);
+        grid-column: 1;
+        grid-row: 1 / span 6;
+        padding-top: 2px;
+        color: var(--color-muted);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    /* A cell with no heading, or the first cell (the row's name), uses the full width. */
+    .ui-table[data-stack] td[data-label=''],
+    .ui-table[data-stack] td:first-child {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ui-table[data-stack] td[data-label='']::before,
+    .ui-table[data-stack] td:first-child::before {
+        content: none;
+    }
+
+    .ui-table[data-stack] td[data-label=''] > *,
+    .ui-table[data-stack] td:first-child > * {
+        grid-column: 1;
+    }
+
+    .ui-table[data-stack] .ui-code {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .ui-table[data-stack] td:first-child {
+        padding-bottom: var(--space-2);
+    }
+
+    .ui-table[data-stack] td.ui-col-actions {
+        display: flex;
+        width: 100%;
+        justify-content: flex-start;
+        padding-top: var(--space-2);
+        white-space: normal;
+    }
+
+    .ui-table[data-stack] td.ui-col-actions::before {
+        content: none;
+    }
+
+    .ui-table[data-stack] td.ui-col-actions .ui-actions {
+        flex-wrap: wrap;
+    }
+
+    .ui-table[data-stack] td.ui-cell-empty {
+        display: block;
+        padding: 0;
+    }
+
+    .ui-table[data-stack] td.ui-cell-empty > * {
+        justify-self: stretch;
+    }
+
+    .ui-table[data-stack] tbody tr:has(.ui-cell-empty) {
+        padding: 0;
+    }
+}
+
 @media print {
     .app-sidebar,
     .app-topbar,

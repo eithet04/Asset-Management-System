@@ -139,3 +139,28 @@ if (confirmDialog) {
         pending = null;
     });
 }
+
+// Tables on phones: copy each column heading onto its cells as data-label, so the
+// CSS can show every row as a stacked card (see "Stacked tables" in components.css).
+// Without JavaScript the table simply scrolls sideways.
+document.querySelectorAll('.ui-table').forEach((table) => {
+    const headerRow = table.tHead?.rows[0];
+    if (!headerRow) return;
+
+    const labels = [];
+    [...headerRow.cells].forEach((cell) => {
+        for (let span = 0; span < cell.colSpan; span++) labels.push(cell.textContent.trim());
+    });
+
+    [...table.tBodies].forEach((body) => {
+        [...body.rows].forEach((row) => {
+            let column = 0;
+            [...row.cells].forEach((cell) => {
+                if (cell.colSpan === 1) cell.dataset.label = labels[column] ?? '';
+                column += cell.colSpan;
+            });
+        });
+    });
+
+    table.dataset.stack = '';
+});
