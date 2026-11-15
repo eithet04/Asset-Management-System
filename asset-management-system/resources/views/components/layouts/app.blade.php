@@ -17,6 +17,9 @@
     $menu = \App\Support\Navigation::for($user);
     $section = \App\Support\Navigation::activeGroupLabel($menu)
         ?? (\App\Support\Navigation::activeIsTopLevel($menu) ? null : $section);
+    if ($section !== null && strcasecmp($section, $title) === 0) {
+        $section = null; // "Reports › Reports" says nothing extra
+    }
 
     // The bell in the top bar reuses the menu's unread count, so no extra query.
     $notificationsUrl = route($role === \App\Models\User::ROLE_EMPLOYEE ? 'employee.notifications' : 'operations.notifications');

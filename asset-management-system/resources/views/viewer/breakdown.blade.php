@@ -7,7 +7,6 @@
 
     <x-flash-messages />
 
-    <div class="ui-split">
         <x-card title="Asset categories" id="asset-categories">
             <x-table caption="Asset categories">
                 <thead><tr><th>Category</th><th class="ui-col-num">Assets</th></tr></thead>
@@ -33,7 +32,7 @@
                 </tbody>
             </x-table>
         </x-card>
-    </div>
+
 
     <x-card title="Locations" description="Asset locations and the departments using each site." id="locations">
         <x-table caption="Locations">
