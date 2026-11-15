@@ -11,7 +11,7 @@
         'departments' => 'Employees and assignment history stay linked when a department is made inactive.',
         'users' => 'Create accounts, assign roles and departments, and turn sign-in access on or off.',
         'maintenance' => 'Record a repair, assign a technician and track progress. In-progress work updates the asset status.',
-        'settings' => 'Company details stored in the application database.',
+        'settings' => 'Company name, contact details, timezone and currency.',
     ];
     $activeOptions = ['1' => 'Active', '0' => 'Inactive'];
 @endphp

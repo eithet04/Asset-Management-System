@@ -38,7 +38,7 @@ class ViewerDashboardController extends Controller
 
         $assets = Asset::query()
             ->with([
-                'category:id,name',
+                'category:id,name,code',
                 'location:id,name',
                 'currentEmployee:id,department_id,user_id',
                 'currentEmployee.department:id,name',

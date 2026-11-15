@@ -46,7 +46,7 @@
             <tbody>
                 @forelse ($assets as $asset)
                     <tr>
-                        <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
+                        <td><x-asset-cell :asset="$asset" /></td>
                         <td>{{ $asset->category?->name ?? '—' }}</td>
                         <td>{{ $asset->currentEmployee?->department?->name ?? $asset->currentAssignment?->department?->name ?? '—' }}</td>
                         <td>{{ $asset->location?->name ?? '—' }}</td>

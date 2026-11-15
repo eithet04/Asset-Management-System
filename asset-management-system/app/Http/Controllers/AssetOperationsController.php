@@ -84,7 +84,7 @@ class AssetOperationsController extends Controller
                 'departments' => Department::query()->where('is_active', true)
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
                     ->orderBy('name')->get(),
-                'assignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy', 'assetReturn'])
+                'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy', 'assetReturn'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->latest('assigned_at')->paginate(15),
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department'])
@@ -1765,7 +1765,7 @@ class AssetOperationsController extends Controller
         }
 
         $rows = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at')->paginate(30)->withQueryString(),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
@@ -1842,7 +1842,7 @@ class AssetOperationsController extends Controller
             }, 'department-asset-summary-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
         $query = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at'),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])

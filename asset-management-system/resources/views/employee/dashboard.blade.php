@@ -4,7 +4,7 @@
 
 <x-layouts.app title="Dashboard" section="My workspace">
     <div class="ui-page">
-        <x-page-header :title="'Welcome back, '.$user->name" description="Your assigned equipment and requests at a glance.">
+        <x-page-header :title="'Welcome back, '.$user->name" description="The equipment assigned to you and the requests you have made.">
             <x-slot:actions>
                 <a class="ui-btn ui-btn-secondary" href="#return-request"><x-icon name="returns" /> Return an asset</a>
                 <a class="ui-btn ui-btn-primary" href="#asset-request"><x-icon name="plus" /> Request an asset</a>
@@ -25,7 +25,7 @@
                 <tbody>
                     @forelse ($assignedAssets as $asset)
                         <tr>
-                            <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
+                            <td><x-asset-cell :asset="$asset" /></td>
                             <td>{{ $asset->category?->name ?? '—' }}</td>
                             <td>{{ collect([$asset->brand, $asset->model])->filter()->implode(' · ') ?: '—' }}</td>
                             <td><span class="ui-code">{{ $asset->serial_number ?? '—' }}</span></td>

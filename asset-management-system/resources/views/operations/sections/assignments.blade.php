@@ -17,7 +17,7 @@
         <tbody>
             @forelse ($assignments as $assignment)
                 <tr>
-                    <td><span class="ui-cell-main">{{ $assignment->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $assignment->asset?->asset_code }}</span></td>
+                    <td><x-asset-cell :asset="$assignment->asset" /></td>
                     <td><span class="ui-cell-main">{{ $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->department?->name ?? 'No department' }}</span></td>
                     <td><span class="ui-cell-main">{{ $assignment->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $assignment->assignedBy?->name ?? '—' }}</span></td>
                     <td>@if ($assignment->closed_at){{ $assignment->closed_at->format('M j, Y') }}@else<x-badge tone="primary">Active</x-badge>@endif</td>
