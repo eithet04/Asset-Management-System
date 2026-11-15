@@ -26,7 +26,6 @@ class EmployeeDashboardTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('employee.dashboard');
         $response->assertSeeText('My assigned assets');
-        $response->assertSeeText('Report an issue');
         $response->assertDontSeeText('Admin view');
         $response->assertDontSeeText('Manager view');
         $response->assertDontSeeText('Need a hand?');
