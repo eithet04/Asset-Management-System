@@ -270,18 +270,17 @@
                     </div>
                 </div>
 
+                @if (in_array(auth()->user()->role?->slug, ['admin', 'asset_controller'], true))
                 <div class="topbar-center">
-                    <div class="global-search">
+                    <form class="global-search" method="GET" action="{{ auth()->user()->role?->slug === 'admin' ? route('admin.dashboard').'#assets' : route('operations.assets') }}" role="search">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        <input type="text" placeholder="Search {{ strtolower($pageTitle) }}... (⌘K)" aria-label="Global search">
-                    </div>
+                        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search assets by code, name or serial…" aria-label="Search assets" data-global-search>
+                    </form>
                 </div>
+                @endif
 
                 <div class="topbar-right">
                     <div class="topbar-actions">
-                        <button class="icon-button help-button" type="button" aria-label="Help">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m0 4h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        </button>
                         @include('components.theme-toggle')
                         <div class="topbar-divider"></div>
                         <div class="user-profile-trigger">
@@ -301,14 +300,9 @@
                         <h1>{{ $pageTitle }}</h1>
                         <p class="page-subtitle">Record and review changes using the shared asset register.</p>
                     </div>
-                    <a
-                        class="button button-secondary"
-                        href="{{ route(auth()->user()->dashboardRoute() ?? 'login') }}"
-                        onclick="if (document.referrer && new URL(document.referrer).origin === window.location.origin) { window.history.back(); return false; }"
-                    >← Back</a>
                 </section>
 
-                @if (session('status'))<div class="management-alert" role="status">{{ session('status') }}</div>@endif
+                @include('components.flash-messages')
                 @if ($errors->any())
                     <div class="management-alert management-alert-error" role="alert">
                         <strong>Please correct the following:</strong>
@@ -470,24 +464,26 @@
                 @if ($section === 'status')
                     <section class="management-section">
                         <div class="management-section-heading"><div><h2>{{ auth()->user()->role?->slug === 'department_manager' ? 'Department assets' : 'Current asset register' }}</h2><p>Statuses: Available, Assigned, Under Maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.</p></div></div>
-                        <div class="management-table-wrap"><table class="management-table">
-                            <thead><tr><th>Asset</th><th>Category / location</th><th>Holder</th><th>Status</th><th>Condition</th><th>Save</th></tr></thead>
+                        @php
+                            $canEditStatus = in_array(auth()->user()->role?->slug, ['admin', 'manager', 'asset_controller', 'it_technician'], true);
+                            $statusBadgeClasses = ['assigned' => 'status-assigned', 'under_maintenance' => 'status-maintenance', 'damaged' => 'status-damaged', 'disposed' => 'status-disposed'];
+                        @endphp
+                        <div class="management-table-wrap"><table class="management-table status-table">
+                            <thead><tr><th>Asset</th><th>Category / location</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($canEditStatus)<th>Reason</th><th><span class="sr-only">Actions</span></th>@endif</tr></thead>
                             <tbody>@foreach ($assets as $asset)
                                 <tr>
-                                    <td>{{ $asset->asset_code }} · {{ $asset->name }}</td><td>{{ $asset->category?->name }}<br>{{ $asset->location?->name ?? '—' }}</td>
-                                    <td>{{ $asset->currentEmployee?->first_name }} {{ $asset->currentEmployee?->last_name }}</td>
-                                    <td colspan="3">
-                                        @if (in_array(auth()->user()->role?->slug, ['admin', 'manager', 'asset_controller', 'it_technician'], true))
-                                            <form class="management-create-form" method="POST" action="{{ route('operations.status.update', $asset) }}">@csrf @method('PUT')
-                                                <label class="form-field">Status<select name="status" required>@foreach (['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'] as $status)<option value="{{ $status }}" @selected($asset->status === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></label>
-                                                <label class="form-field">Condition<select name="condition" required>@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected($asset->condition === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label>
-                                                <label class="form-field">Reason<input name="remarks" maxlength="5000"></label>
-                                                <button class="button button-secondary" type="submit">Save status</button>
-                                            </form>
-                                        @else
-                                            <strong>{{ ucfirst(str_replace('_', ' ', $asset->status)) }}</strong> · {{ ucfirst($asset->condition) }}
-                                        @endif
-                                    </td>
+                                    <td><strong>{{ $asset->name }}</strong><br><small class="management-note">{{ $asset->asset_code }}</small></td>
+                                    <td>{{ $asset->category?->name }}<br><small class="management-note">{{ $asset->location?->name ?? 'No location' }}</small></td>
+                                    <td>{{ $asset->currentEmployee ? $asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name : '—' }}</td>
+                                    @if ($canEditStatus)
+                                        <td><select form="status-form-{{ $asset->id }}" name="status" required aria-label="Status for {{ $asset->asset_code }}">@foreach (['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'] as $status)<option value="{{ $status }}" @selected($asset->status === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select></td>
+                                        <td><select form="status-form-{{ $asset->id }}" name="condition" required aria-label="Condition for {{ $asset->asset_code }}">@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected($asset->condition === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></td>
+                                        <td><input form="status-form-{{ $asset->id }}" name="remarks" maxlength="5000" placeholder="Why is it changing?" aria-label="Reason for changing {{ $asset->asset_code }}"></td>
+                                        <td><form id="status-form-{{ $asset->id }}" method="POST" action="{{ route('operations.status.update', $asset) }}">@csrf @method('PUT')<button class="button button-secondary" type="submit">Save</button></form></td>
+                                    @else
+                                        <td><span class="status-badge {{ $statusBadgeClasses[$asset->status] ?? 'status-available' }}"><span></span>{{ ucfirst(str_replace('_', ' ', $asset->status)) }}</span></td>
+                                        <td>{{ ucfirst($asset->condition) }}</td>
+                                    @endif
                                 </tr>
                             @endforeach</tbody>
                         </table></div>

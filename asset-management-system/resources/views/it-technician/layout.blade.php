@@ -57,7 +57,7 @@
             <div class="topbar-right"><div class="topbar-actions">@include('components.theme-toggle')<span class="it-role-badge">Technician access</span></div></div>
         </header>
         <div class="page-content general-user-page it-page">
-            @if (session('status'))<div class="management-alert" role="status">{{ session('status') }}</div>@endif
+            @include('components.flash-messages')
             @if ($errors->any())
                 <div class="management-alert management-alert-error" role="alert">
                     <strong>Please review the form:</strong>

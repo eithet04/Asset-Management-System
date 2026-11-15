@@ -117,17 +117,14 @@
                 </div>
 
                 <div class="topbar-center">
-                    <div class="global-search">
+                    <form class="global-search" method="GET" action="{{ route('admin.dashboard') }}#assets" role="search">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        <input type="text" placeholder="Search {{ strtolower($pageTitle) }}... (⌘K)" aria-label="Global search">
-                    </div>
+                        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search assets by code, name or serial…" aria-label="Search assets" data-global-search>
+                    </form>
                 </div>
 
                 <div class="topbar-right">
                     <div class="topbar-actions">
-                        <button class="icon-button help-button" type="button" aria-label="Help">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m0 4h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        </button>
                         @include('components.theme-toggle')
                         <div class="topbar-divider"></div>
                         <div class="user-profile-trigger">
@@ -148,12 +145,9 @@
                         <h1>Manage {{ $pageTitle }}</h1>
                         <p class="page-subtitle">Update {{ strtolower($pageTitle) }} for your workspace.</p>
                     </div>
-                    <a class="button button-secondary" href="{{ route('admin.dashboard') }}">Back to dashboard</a>
                 </section>
 
-                @if (session('status'))
-                    <div class="management-alert" role="status">{{ session('status') }}</div>
-                @endif
+                @include('components.flash-messages')
                 @if ($errors->any())
                     <div class="management-alert management-alert-error" role="alert">
                         <strong>Please correct the following:</strong>
@@ -355,10 +349,12 @@
                                         <td><select form="user-{{ $user->id }}" name="is_active" aria-label="Access for {{ $user->name }}"><option value="1" @selected($user->is_active)>Active</option><option value="0" @selected(!$user->is_active)>Inactive</option></select></td>
                                         <td>
                                             <button class="button button-secondary" form="user-{{ $user->id }}" type="submit">Update</button>
-                                            <form method="POST" action="{{ route('admin.users.destroy', $user) }}" onsubmit="return confirm('Deactivate this user account? Their records will be retained.');">
-                                                @csrf @method('DELETE')
-                                                <button class="button button-secondary" type="submit" @disabled($user->is(auth()->user()))>Delete</button>
-                                            </form>
+                                            @if ($user->is_active && $user->isNot(auth()->user()))
+                                                <form method="POST" action="{{ route('admin.users.destroy', $user) }}" onsubmit="return confirm('Deactivate {{ e($user->name) }}? They will no longer be able to sign in. Their records are kept, and you can reactivate them later from the Access column.');">
+                                                    @csrf @method('DELETE')
+                                                    <button class="button button-secondary" type="submit">Deactivate</button>
+                                                </form>
+                                            @endif
                                         </td>
                                     </tr>
                                 @empty

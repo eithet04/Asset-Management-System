@@ -409,12 +409,12 @@ class AssetOperationsTest extends TestCase
         foreach (['assignments', 'returns', 'transfers', 'status', 'requests', 'reports', 'history'] as $page) {
             $this->actingAs($manager)->get(route("operations.{$page}"))
                 ->assertOk()
-                ->assertSeeText('← Back');
+                ->assertSee('class="main-nav"', false);
         }
         $this->actingAs($employeeUser)->get(route('employee.dashboard'))->assertOk()
             ->assertSeeText('0 units');
         $this->actingAs($employeeUser)->get(route('employee.requests'))->assertOk()
-            ->assertSeeText('← Back');
+            ->assertSee('class="main-nav"', false);
 
         $this->actingAs($manager)->post(route('operations.transfers.store'), [
             'asset_id' => $asset->id,
