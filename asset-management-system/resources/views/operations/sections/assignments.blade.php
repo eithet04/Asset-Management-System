@@ -10,7 +10,7 @@
 
 <x-flash-messages />
 
-<x-tabs label="Assignments and returns" class="ui-tabs-page"
+<x-tabs label="Assignments and returns"
     :tabs="['assignment-history' => 'Assignments', 'returns' => 'Record a return', 'return-history' => 'Return history']"
     :counts="['returns' => $openAssignments->count()]" />
 
