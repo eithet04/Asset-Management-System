@@ -50,7 +50,7 @@
                         <td><span class="ui-cell-main">{{ $row->occurred_at?->format('M j, Y') }}</span><span class="ui-cell-sub">{{ $row->occurred_at?->format('H:i') }}</span></td>
                         <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
                         <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $row->action_type)) }}</span><span class="ui-cell-sub">{{ $row->user?->name ?? 'System' }}</span></td>
-                        <td>{{ $row->description }}</td>
+                        <td>{{ \App\Support\ActivityText::description($row->description) }}</td>
                     </tr>
                 @empty
                     <x-table.empty colspan="4" title="No asset movements found." />

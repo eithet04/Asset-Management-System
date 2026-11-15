@@ -75,7 +75,7 @@
                         <tr>
                             <td>{{ $activity->occurred_at?->format('M j, Y H:i') }}</td>
                             <td><span class="ui-cell-main">{{ $activity->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $activity->asset?->asset_code }}</span></td>
-                            <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ $activity->description }}</span></td>
+                            <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($activity->description) }}</span></td>
                         </tr>
                     @empty
                         <x-table.empty colspan="3" title="No recent asset activity." icon="history" />

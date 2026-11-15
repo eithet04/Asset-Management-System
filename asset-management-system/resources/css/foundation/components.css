@@ -1153,3 +1153,25 @@ textarea.ui-control {
 .ui-code {
     white-space: nowrap;
 }
+
+/* Narrow forms (settings): two columns at most, never stretched across a wide screen */
+
+.ui-card-narrow {
+    max-width: 760px;
+}
+
+.ui-form-grid-2 {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.ui-readonly {
+    display: flex;
+    min-height: 38px;
+    align-items: center;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-ink);
+    background: var(--color-surface-muted);
+}

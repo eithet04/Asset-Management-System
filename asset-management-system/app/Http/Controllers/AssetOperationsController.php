@@ -51,20 +51,20 @@ class AssetOperationsController extends Controller
         $this->authorizeSection($request->user(), $section);
 
         $titles = [
-            'assignments' => 'Asset assignments & returns',
-            'returns' => 'Asset returns',
-            'transfers' => 'Asset transfers',
-            'status' => 'Asset status & condition',
+            'assignments' => 'Assignments & returns',
+            'returns' => 'Returns',
+            'transfers' => 'Transfers',
+            'status' => $this->isDepartmentManager($request->user()) ? 'Department assets' : 'Status & condition',
             'history' => 'Asset history',
-            'reports' => 'Basic reports',
+            'reports' => 'Reports',
             'requests' => 'Asset requests',
-            'my-requests' => 'My asset requests',
-            'purchases' => 'Purchase management',
-            'warranties' => 'Warranty management',
-            'verification' => 'Asset verification',
-            'disposals' => 'Asset disposal',
+            'my-requests' => 'My requests',
+            'purchases' => 'Purchases',
+            'warranties' => 'Warranties',
+            'verification' => 'Verification',
+            'disposals' => 'Disposals',
             'notifications' => 'Notifications',
-            'maintenance' => 'Maintenance requests',
+            'maintenance' => 'Maintenance',
             'people' => 'Employee assets',
         ];
         abort_unless(isset($titles[$section]), 404);
@@ -263,7 +263,7 @@ class AssetOperationsController extends Controller
             ->orderBy('asset_code')->paginate(15)->withQueryString();
 
         return view('operations.index', [
-            'section' => 'assets', 'pageTitle' => 'Asset management', 'assets' => $assets,
+            'section' => 'assets', 'pageTitle' => 'Asset register', 'assets' => $assets,
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
@@ -275,7 +275,7 @@ class AssetOperationsController extends Controller
     public function categories(): View
     {
         return view('operations.index', [
-            'section' => 'categories', 'pageTitle' => 'Asset categories',
+            'section' => 'categories', 'pageTitle' => 'Categories',
             'categories' => Category::query()->withCount('assets')->orderBy('name')->paginate(20),
         ]);
     }
@@ -480,7 +480,7 @@ class AssetOperationsController extends Controller
                 'updated_by' => $request->user()->id,
             ]);
             $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $validated['remarks'] ?? null);
-            $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to {$employee->first_name} {$employee->last_name}.", [
+            $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to ".trim("{$employee->first_name} {$employee->last_name}").'.', [
                 'employee_id' => $employee->id,
                 'previous_status' => $oldStatus,
                 'status' => $asset->status,

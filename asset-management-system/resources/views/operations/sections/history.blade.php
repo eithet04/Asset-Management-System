@@ -22,9 +22,10 @@
                     <td><span class="ui-cell-main">{{ $activity->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $activity->asset?->asset_code }}</span></td>
                     <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ $activity->user?->name ?? 'System' }}</span></td>
                     <td>
-                        {{ $activity->description }}
-                        @if ($activity->details)
-                            <span class="ui-cell-sub">@foreach ($activity->details as $key => $value)@if (! $loop->first) · @endif{{ str($key)->replace('_', ' ')->title() }}: {{ is_scalar($value) ? ($key === 'status' ? ucfirst(str_replace('_', ' ', (string) $value)) : $value) : ($value === null ? '—' : json_encode($value, JSON_UNESCAPED_SLASHES)) }}@endforeach</span>
+                        {{ \App\Support\ActivityText::description($activity->description) }}
+                        @php($detailParts = \App\Support\ActivityText::details($activity->details))
+                        @if ($detailParts)
+                            <span class="ui-cell-sub">{{ implode(' · ', $detailParts) }}</span>
                         @endif
                     </td>
                 </tr>

@@ -25,8 +25,8 @@ class AdminManagementTest extends TestCase
             'admin.locations' => ['Locations', 'Add location', 'Add category'],
             'admin.branches' => ['Branches', 'Add branch', 'Add department'],
             'admin.departments' => ['Departments', 'Add department', 'Add branch'],
-            'admin.users' => ['User roles', 'Add user', 'Add category'],
-            'admin.settings' => ['Company settings', 'Save settings', 'Add category'],
+            'admin.users' => ['Users', 'Add user', 'Add category'],
+            'admin.settings' => ['Settings', 'Save settings', 'Add category'],
         ] as $route => [$heading, $expectedContent, $absentContent]) {
             $this->actingAs($admin)
                 ->get(route($route))
