@@ -17,6 +17,8 @@ class RegisterAsset
      *     category_id: int|string,
      *     location_id?: int|string|null,
      *     serial_number?: string|null,
+     *     brand?: string|null,
+     *     model?: string|null,
      *     purchase_date?: string|null,
      *     purchase_cost?: string|int|float|null,
      *     warranty_expiry_date?: string|null,
