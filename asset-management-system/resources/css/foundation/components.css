@@ -1243,9 +1243,9 @@ textarea.ui-control {
     max-width: 360px;
 }
 
-/* Tabs */
+/* Tabs (<x-tabs>: switch between panels on one page; .ui-tabs is the older Reports link bar) */
 
-.ui-tabs {
+.ui-tabbar {
     display: flex;
     gap: var(--space-1);
     overflow-x: auto;
