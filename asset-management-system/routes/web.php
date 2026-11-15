@@ -109,6 +109,8 @@ Route::middleware(['auth', 'role:department_manager'])->group(function (): void 
 Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
     Route::get('/asset-controller', [AssetOperationsController::class, 'assetControllerDashboard'])
         ->name('asset-controller.dashboard');
+    Route::put('/asset-controller/profile', [ProfileController::class, 'updateProfile'])->name('asset-controller.profile.update');
+    Route::put('/asset-controller/password', [ProfileController::class, 'updatePassword'])->name('asset-controller.password.update');
 });
 
 Route::middleware(['auth', 'role:management_viewer'])->prefix('viewer')->name('viewer.')->group(function (): void {
