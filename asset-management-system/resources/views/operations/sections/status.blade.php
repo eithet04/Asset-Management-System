@@ -1,0 +1,39 @@
+@php
+    $canEditStatus = in_array($role, ['admin', 'manager', 'asset_controller', 'it_technician'], true);
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$descriptions['status']" />
+
+<x-flash-messages />
+
+<x-table :caption="$role === 'department_manager' ? 'Department assets' : 'Current asset register'">
+    <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($canEditStatus)<th class="ui-col-actions"><span class="sr-only">Actions</span></th>@endif</tr></thead>
+    <tbody>
+        @forelse ($assets as $asset)
+            <tr>
+                <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
+                <td><span class="ui-cell-main">{{ $asset->category?->name }}</span><span class="ui-cell-sub">{{ $asset->location?->name ?? 'No location' }}</span></td>
+                <td>{{ $formatName($asset->currentEmployee) ?? '—' }}</td>
+                <td><x-badge :status="$asset->status" /></td>
+                <td><x-badge :status="$asset->condition" /></td>
+                @if ($canEditStatus)
+                    <td class="ui-col-actions"><button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Change</button></td>
+                @endif
+            </tr>
+        @empty
+            <x-table.empty :colspan="$canEditStatus ? 6 : 5" title="No assets to show." />
+        @endforelse
+    </tbody>
+    <x-slot:footer>{{ $assets->links() }}</x-slot:footer>
+</x-table>
+
+@if ($canEditStatus)
+    @foreach ($assets as $asset)
+        @php($scope = 'status-'.$asset->id)
+        <x-dialog-form :id="$scope" title="Change status or condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', $asset)" method="PUT" size="sm">
+            <x-form.field :scope="$scope" name="status" label="Status" type="select" :options="$statusOptions" :value="$asset->status" required />
+            <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" required />
+            <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing?" :wide="true" />
+        </x-dialog-form>
+    @endforeach
+@endif

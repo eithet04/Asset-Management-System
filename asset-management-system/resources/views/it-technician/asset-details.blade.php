@@ -1,60 +1,70 @@
 @extends('it-technician.layout')
 
-@section('title', 'IT Asset Details')
 @section('breadcrumb', 'Asset details')
 @section('content')
-    <section class="page-heading it-page-heading">
-        <div><p class="eyebrow">IT ASSET DETAILS</p><h1>{{ $asset->name }}</h1><p class="page-subtitle">{{ $asset->asset_code }} · {{ $asset->category?->name }}</p></div>
-        <a class="button button-secondary" href="{{ route('it.dashboard') }}#asset-overview">← Back to IT assets</a>
-    </section>
+    <x-page-header :title="$asset->name" :description="$asset->asset_code.' · '.($asset->category?->name ?? 'Uncategorized')">
+        <x-slot:actions>
+            <a class="ui-btn ui-btn-secondary" href="{{ route('it.dashboard') }}#asset-overview"><x-icon name="chevron-left" /> Back to IT assets</a>
+            <a class="ui-btn ui-btn-primary" href="#inspect"><x-icon name="inspection" /> Record inspection</a>
+        </x-slot:actions>
+    </x-page-header>
 
-    <section class="general-panel it-panel">
-        <div class="general-panel-heading"><div><p class="eyebrow">GENERAL INFORMATION</p><h2>Asset record</h2></div></div>
-        <dl class="it-detail-grid">
-            <div><dt>Asset code</dt><dd>{{ $asset->asset_code }}</dd></div>
-            <div><dt>Asset name</dt><dd>{{ $asset->name }}</dd></div>
-            <div><dt>Category</dt><dd>{{ $asset->category?->name ?? '—' }}</dd></div>
-            @if ($canViewSensitiveDetails)<div><dt>Serial number</dt><dd>{{ $asset->serial_number ?? '—' }}</dd></div>@endif
-            <div><dt>Department</dt><dd>{{ $departmentName ?? '—' }}</dd></div>
-            <div><dt>Location</dt><dd>{{ $asset->location?->name ?? '—' }}</dd></div>
-            @if ($canViewCurrentHolder)<div><dt>Current holder</dt><dd>{{ $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : '—' }}</dd></div>@endif
-            @if ($canViewSensitiveDetails)<div><dt>Purchase date</dt><dd>{{ $asset->purchase_date?->format('M j, Y') ?? '—' }}</dd></div>@endif
-        </dl>
-    </section>
+    <x-flash-messages />
 
-    <section class="general-panel it-panel">
-        <div class="general-panel-heading"><div><p class="eyebrow">TECHNICAL INFORMATION</p><h2>Condition and status</h2></div></div>
-        <dl class="it-detail-grid">
-            <div><dt>Current condition</dt><dd><span class="viewer-condition viewer-condition-{{ $asset->condition }}">{{ ucfirst($asset->condition) }}</span></dd></div>
-            <div><dt>Current status</dt><dd><span class="viewer-status viewer-status-{{ $asset->status }}">{{ ucwords(str_replace('_', ' ', $asset->status)) }}</span></dd></div>
-            <div><dt>Last inspection</dt><dd>{{ $lastInspection?->occurred_at?->format('M j, Y H:i') ?? 'No inspection recorded' }}</dd></div>
-            <div><dt>Last technical note</dt><dd>{{ $lastInspection?->details['technical_notes'] ?? '—' }}</dd></div>
-        </dl>
-        <div class="it-inspection-form-wrap" id="inspect">
-            <h3>Record technical inspection</h3>
-            <p>Every inspection is retained in asset history. Asset status cannot be changed from this form.</p>
-            <form class="management-create-form" method="POST" action="{{ route('it.inspections.store', $asset) }}">
-                @csrf
-                <label class="form-field">Updated condition<select name="condition" required>@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected(old('condition', $asset->condition) === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label>
-                <label class="form-field it-notes-field">Technical notes / reason<textarea name="technical_notes" rows="3" maxlength="5000" required>{{ old('technical_notes') }}</textarea></label>
-                <button class="button button-primary" type="submit" data-confirm="Record this technical inspection?" data-confirm-title="Record inspection?" data-confirm-button="Record inspection" data-confirm-tone="primary">Save inspection</button>
-            </form>
-        </div>
-    </section>
+    <div class="ui-split">
+        <x-card title="Asset record">
+            <dl class="ui-details">
+                <div><dt>Asset code</dt><dd>{{ $asset->asset_code }}</dd></div>
+                <div><dt>Asset name</dt><dd>{{ $asset->name }}</dd></div>
+                <div><dt>Category</dt><dd>{{ $asset->category?->name ?? '—' }}</dd></div>
+                @if ($canViewSensitiveDetails)<div><dt>Serial number</dt><dd>{{ $asset->serial_number ?? '—' }}</dd></div>@endif
+                <div><dt>Department</dt><dd>{{ $departmentName ?? '—' }}</dd></div>
+                <div><dt>Location</dt><dd>{{ $asset->location?->name ?? '—' }}</dd></div>
+                @if ($canViewCurrentHolder)<div><dt>Current holder</dt><dd>{{ $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : '—' }}</dd></div>@endif
+                @if ($canViewSensitiveDetails)<div><dt>Purchase date</dt><dd>{{ $asset->purchase_date?->format('M j, Y') ?? '—' }}</dd></div>@endif
+            </dl>
+        </x-card>
+
+        <x-card title="Condition and status">
+            <dl class="ui-details">
+                <div><dt>Current condition</dt><dd><x-badge :status="$asset->condition" /></dd></div>
+                <div><dt>Current status</dt><dd><x-badge :status="$asset->status" /></dd></div>
+                <div><dt>Last inspection</dt><dd>{{ $lastInspection?->occurred_at?->format('M j, Y H:i') ?? 'No inspection recorded' }}</dd></div>
+                <div><dt>Last technical note</dt><dd>{{ $lastInspection?->details['technical_notes'] ?? '—' }}</dd></div>
+            </dl>
+        </x-card>
+    </div>
+
+    <x-card title="Record technical inspection" description="Every inspection is kept in the asset history. The asset status can’t be changed here." id="inspect">
+        <form method="POST" action="{{ route('it.inspections.store', $asset) }}">
+            @csrf
+            <div class="ui-form-grid">
+                <x-form.field name="condition" label="Updated condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" :value="$asset->condition" required />
+                <x-form.field name="technical_notes" label="Technical notes / reason" type="textarea" maxlength="5000" required :wide="true" />
+            </div>
+            <div class="ui-form-actions">
+                <button class="ui-btn ui-btn-primary" type="submit" data-confirm="Record this technical inspection?" data-confirm-title="Record inspection?" data-confirm-button="Record inspection" data-confirm-tone="primary">Save inspection</button>
+            </div>
+        </form>
+    </x-card>
 
     @if ($canViewHistory)
-    <section class="general-panel it-panel" id="asset-history">
-        <div class="general-panel-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h2>Technical and asset history</h2><p>Inspection, maintenance, registration, and other permitted events for this asset.</p></div></div>
-        <div class="viewer-table-wrap"><table class="viewer-table">
-            <thead><tr><th>Date</th><th>Event</th><th>Details</th><th>Recorded by</th></tr></thead>
-            <tbody>
-                @forelse ($historyRows as $history)
-                    <tr><td data-label="Date">{{ $history['date']?->format('M j, Y H:i') }}</td><td data-label="Event">{{ ucwords($history['event']) }}</td><td data-label="Details">{{ is_array($history['details']) ? implode(' · ', $history['details']) : $history['details'] }}</td><td data-label="Recorded by">{{ $history['user'] ?? '—' }}</td></tr>
-                @empty
-                    <tr><td colspan="4"><div class="general-empty-state"><strong>No history recorded for this asset.</strong></div></td></tr>
-                @endforelse
-            </tbody>
-        </table></div>
-    </section>
+        <x-card title="Technical and asset history" description="Inspection, maintenance, registration and other events for this asset." id="asset-history">
+            <x-table caption="Asset history">
+                <thead><tr><th>Date</th><th>Event</th><th>Details</th><th>Recorded by</th></tr></thead>
+                <tbody>
+                    @forelse ($historyRows as $history)
+                        <tr>
+                            <td>{{ $history['date']?->format('M j, Y H:i') }}</td>
+                            <td>{{ ucwords($history['event']) }}</td>
+                            <td>{{ is_array($history['details']) ? implode(' · ', $history['details']) : $history['details'] }}</td>
+                            <td>{{ $history['user'] ?? '—' }}</td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="4" title="No history recorded for this asset." icon="history" />
+                    @endforelse
+                </tbody>
+            </x-table>
+        </x-card>
     @endif
 @endsection

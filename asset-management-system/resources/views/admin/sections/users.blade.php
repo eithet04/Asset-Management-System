@@ -1,0 +1,60 @@
+@php
+    $roleOptions = $roles->pluck('name', 'id')->all();
+    $departmentOptions = $departments->pluck('name', 'id')->all();
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$descriptions['users']">
+    <x-slot:actions>
+        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="add-user"><x-icon name="plus" /> Add user</button>
+    </x-slot:actions>
+</x-page-header>
+
+<x-flash-messages />
+
+<x-table caption="User accounts">
+    <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+        @forelse ($users as $user)
+            <tr>
+                <td>
+                    <span class="ui-cell-main">{{ $user->name }} @if ($user->is(auth()->user()))<span class="ui-muted">(you)</span>@endif</span>
+                    <span class="ui-cell-sub">{{ $user->email }}@if ($user->phone) · {{ $user->phone }}@endif</span>
+                </td>
+                <td>{{ $user->role?->name ?? '—' }}</td>
+                <td>{{ $user->employee?->department?->name ?? 'Not assigned' }}</td>
+                <td><x-badge :status="$user->is_active ? 'active' : 'inactive'" /></td>
+                <td class="ui-col-actions">
+                    <div class="ui-actions">
+                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-user-{{ $user->id }}">Edit</button>
+                        @if ($user->is_active && $user->isNot(auth()->user()))
+                            <x-delete-button :action="route('admin.users.destroy', $user)" label="Deactivate" title="Deactivate this user?"
+                                :confirm="'Deactivate '.$user->name.'? They will no longer be able to sign in. Their records are kept, and you can reactivate them later with Edit.'" />
+                        @endif
+                    </div>
+                </td>
+            </tr>
+        @empty
+            <x-table.empty colspan="5" title="No user accounts found." icon="users" />
+        @endforelse
+    </tbody>
+</x-table>
+
+<x-dialog-form id="add-user" title="Add user" description="The user signs in with this email and the temporary password." :action="route('admin.users.store')" submit="Add user">
+    <x-form.field scope="add-user" name="name" label="Full name" required maxlength="255" autocomplete="name" placeholder="Enter full name" />
+    <x-form.field scope="add-user" name="email" label="Gmail address" type="email" required maxlength="255" autocomplete="email" placeholder="name@gmail.com" />
+    <x-form.field scope="add-user" name="phone" label="Phone number" type="tel" placeholder="09..." autocomplete="tel" />
+    <x-form.field scope="add-user" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" required />
+    <x-form.field scope="add-user" name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="Not assigned" />
+    <x-form.field scope="add-user" name="password" label="Temporary password" type="password" required autocomplete="new-password" placeholder="Create a secure password" />
+    <x-form.field scope="add-user" name="password_confirmation" label="Confirm password" type="password" required autocomplete="new-password" placeholder="Re-enter password" />
+</x-dialog-form>
+
+@foreach ($users as $user)
+    @php($scope = 'edit-user-'.$user->id)
+    <x-dialog-form :id="$scope" title="Edit user" :description="$user->name.' · '.$user->email" :action="route('admin.users.update', $user)" method="PUT">
+        <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." hint="Myanmar mobile number." />
+        <x-form.field :scope="$scope" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" :value="$user->role_id" />
+        <x-form.field :scope="$scope" name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="Not assigned" :value="$user->employee?->department_id" />
+        <x-form.field :scope="$scope" name="is_active" label="Access" type="select" :options="$activeOptions" :value="$user->is_active ? '1' : '0'" />
+    </x-dialog-form>
+@endforeach

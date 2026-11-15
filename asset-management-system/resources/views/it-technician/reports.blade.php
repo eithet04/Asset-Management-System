@@ -1,43 +1,88 @@
 @extends('it-technician.layout')
 
-@section('title', 'IT Reports')
 @section('breadcrumb', 'IT reports')
 @section('content')
-    <section class="page-heading it-page-heading">
-        <div><p class="eyebrow">TECHNICAL INSIGHTS</p><h1>IT Reports</h1><p class="page-subtitle">Search, filter, print, or export authorized IT inventory and activity.</p></div>
-    </section>
+    <x-page-header title="IT Reports" description="Search, filter, print or export IT inventory and activity.">
+        <x-slot:actions>
+            <a class="ui-btn ui-btn-secondary" href="{{ route('it.reports.export', request()->query()) }}"><x-icon name="download" /> Export CSV</a>
+            <button class="ui-btn ui-btn-secondary" type="button" onclick="window.print()"><x-icon name="printer" /> Print report</button>
+        </x-slot:actions>
+    </x-page-header>
 
-    <section class="general-panel it-panel it-report-filters">
-        <form class="viewer-filter-form" method="GET" action="{{ route('it.reports') }}">
-            <label>Report<select name="type">@foreach ($reportTypes as $key => $label)<option value="{{ $key }}" @selected($reportType === $key)>{{ $label }}</option>@endforeach</select></label>
-            <label class="viewer-search-field">Search<input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Asset code, name, serial, or category"></label>
-            <label>From<input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></label>
-            <label>To<input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></label>
-            <div class="viewer-filter-actions"><button class="button button-primary" type="submit">Run report</button><a class="button button-secondary" href="{{ route('it.reports', ['type' => $reportType]) }}">Clear</a></div>
-        </form>
-        <div class="it-report-actions">
-            <a class="button button-secondary" href="{{ route('it.reports.export', request()->query()) }}">Export CSV</a>
-            <button class="button button-secondary" type="button" onclick="window.print()">Print report</button>
-        </div>
-    </section>
+    <x-flash-messages />
 
-    <section class="general-panel it-panel" id="report-results">
-        <div class="general-panel-heading"><div><p class="eyebrow">REPORT RESULTS</p><h2>{{ $reportTypes[$reportType] }}</h2><p>{{ number_format($rows->total()) }} records</p></div></div>
-        <div class="viewer-table-wrap"><table class="viewer-table">
-            @if (in_array($reportType, ['department', 'location', 'condition'], true))
-                <thead><tr><th>{{ $reportType === 'department' ? 'Department' : ($reportType === 'location' ? 'Location' : 'Condition') }}</th><th>IT assets</th>@if ($reportType === 'department')<th>Assigned</th><th>Available</th>@endif</tr></thead>
-                <tbody>@forelse ($rows as $row)<tr><td data-label="Group">{{ $row->label }}</td><td data-label="IT assets">{{ number_format($row->total) }}</td>@if ($reportType === 'department')<td data-label="Assigned">{{ number_format($row->assigned) }}</td><td data-label="Available">{{ number_format($row->available) }}</td>@endif</tr>@empty<tr><td colspan="{{ $reportType === 'department' ? 4 : 2 }}"><div class="general-empty-state"><strong>No report rows found.</strong></div></td></tr>@endforelse</tbody>
-            @elseif ($reportType === 'inspections')
-                <thead><tr><th>Inspection date</th><th>Asset</th><th>Previous condition</th><th>Updated condition</th><th>Technical notes</th><th>Inspected by</th></tr></thead>
-                <tbody>@forelse ($rows as $row)<tr><td data-label="Inspection date">{{ $row->occurred_at?->format('M j, Y H:i') }}</td><td data-label="Asset">{{ $row->asset?->asset_code }} · {{ $row->asset?->name }}</td><td data-label="Previous condition">{{ ucfirst($row->details['previous_condition'] ?? '—') }}</td><td data-label="Updated condition">{{ ucfirst($row->details['updated_condition'] ?? '—') }}</td><td data-label="Technical notes">{{ $row->details['technical_notes'] ?? '—' }}</td><td data-label="Inspected by">{{ $row->user?->name ?? '—' }}</td></tr>@empty<tr><td colspan="6"><div class="general-empty-state"><strong>No inspection records found.</strong></div></td></tr>@endforelse</tbody>
-            @elseif ($reportType === 'maintenance')
-                <thead><tr><th>Maintenance ID</th><th>Asset</th><th>Problem</th><th>Reported by</th><th>Technician</th><th>Request date</th><th>Status</th><th>Cost</th><th>Completed</th></tr></thead>
-                <tbody>@forelse ($rows as $row)<tr><td data-label="Maintenance ID">#{{ $row->id }}</td><td data-label="Asset">{{ $row->asset?->asset_code }} · {{ $row->asset?->name }}</td><td data-label="Problem">{{ $row->description }}</td><td data-label="Reported by">{{ $row->createdBy?->name ?? '—' }}</td><td data-label="Technician">{{ $row->assignedTo?->name ?? 'Unassigned' }}</td><td data-label="Request date">{{ $row->reported_at?->format('M j, Y') }}</td><td data-label="Status">{{ ucwords(str_replace('_', ' ', $row->status)) }}</td><td data-label="Cost">{{ $row->cost ?? '—' }}</td><td data-label="Completed">{{ $row->completed_at?->format('M j, Y') ?? '—' }}</td></tr>@empty<tr><td colspan="9"><div class="general-empty-state"><strong>No maintenance records found.</strong></div></td></tr>@endforelse</tbody>
-            @else
-                <thead><tr><th>Asset code</th><th>Asset name</th><th>Category</th><th>Serial number</th><th>Department</th><th>Location</th><th>Condition</th><th>Status</th></tr></thead>
-                <tbody>@forelse ($rows as $row)<tr><td data-label="Asset code">{{ $row->asset_code }}</td><td data-label="Asset name">{{ $row->name }}</td><td data-label="Category">{{ $row->category?->name ?? '—' }}</td><td data-label="Serial number">{{ $row->serial_number ?? '—' }}</td><td data-label="Department">{{ $row->currentEmployee?->department?->name ?? $row->currentAssignment?->department?->name ?? '—' }}</td><td data-label="Location">{{ $row->location?->name ?? '—' }}</td><td data-label="Condition">{{ ucfirst($row->condition) }}</td><td data-label="Status">{{ ucwords(str_replace('_', ' ', $row->status)) }}</td></tr>@empty<tr><td colspan="8"><div class="general-empty-state"><strong>No IT assets found.</strong></div></td></tr>@endforelse</tbody>
-            @endif
-        </table></div>
-        @if ($rows->hasPages())<div class="viewer-pagination">{{ $rows->links() }}</div>@endif
-    </section>
+    <x-table :caption="$reportTypes[$reportType]" id="report-results">
+        <x-slot:toolbar>
+            <form class="ui-filters" method="GET" action="{{ route('it.reports') }}">
+                <x-form.field name="type" label="Report" type="select" :options="$reportTypes" :value="$reportType" id="filter-type" />
+                <x-form.field name="search" label="Search" type="search" :value="$filters['search'] ?? ''" placeholder="Code, name, serial or category" id="filter-search" />
+                <x-form.field name="from" label="From" type="date" :value="$filters['from'] ?? ''" id="filter-from" />
+                <x-form.field name="to" label="To" type="date" :value="$filters['to'] ?? ''" id="filter-to" />
+                <div class="ui-filters-actions">
+                    <button class="ui-btn ui-btn-primary" type="submit">Run report</button>
+                    <a class="ui-btn ui-btn-ghost" href="{{ route('it.reports', ['type' => $reportType]) }}">Clear</a>
+                </div>
+            </form>
+        </x-slot:toolbar>
+
+        @if (in_array($reportType, ['department', 'location', 'condition'], true))
+            <thead><tr><th>{{ $reportType === 'department' ? 'Department' : ($reportType === 'location' ? 'Location' : 'Condition') }}</th><th class="ui-col-num">IT assets</th>@if ($reportType === 'department')<th class="ui-col-num">Assigned</th><th class="ui-col-num">Available</th>@endif</tr></thead>
+            <tbody>
+                @forelse ($rows as $row)
+                    <tr><td>{{ $row->label }}</td><td class="ui-col-num">{{ number_format($row->total) }}</td>@if ($reportType === 'department')<td class="ui-col-num">{{ number_format($row->assigned) }}</td><td class="ui-col-num">{{ number_format($row->available) }}</td>@endif</tr>
+                @empty
+                    <x-table.empty :colspan="$reportType === 'department' ? 4 : 2" title="No report rows found." />
+                @endforelse
+            </tbody>
+        @elseif ($reportType === 'inspections')
+            <thead><tr><th>Date</th><th>Asset</th><th>Condition</th><th>Technical notes</th><th>Inspected by</th></tr></thead>
+            <tbody>
+                @forelse ($rows as $row)
+                    <tr>
+                        <td>{{ $row->occurred_at?->format('M j, Y H:i') }}</td>
+                        <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
+                        <td>{{ ucfirst($row->details['previous_condition'] ?? '—') }} → {{ ucfirst($row->details['updated_condition'] ?? '—') }}</td>
+                        <td>{{ $row->details['technical_notes'] ?? '—' }}</td>
+                        <td>{{ $row->user?->name ?? '—' }}</td>
+                    </tr>
+                @empty
+                    <x-table.empty colspan="5" title="No inspection records found." />
+                @endforelse
+            </tbody>
+        @elseif ($reportType === 'maintenance')
+            <thead><tr><th>Request</th><th>Asset / problem</th><th>Technician</th><th>Status</th><th class="ui-col-num">Cost</th><th>Completed</th></tr></thead>
+            <tbody>
+                @forelse ($rows as $row)
+                    <tr>
+                        <td><span class="ui-cell-main">#{{ $row->id }}</span><span class="ui-cell-sub">{{ $row->reported_at?->format('M j, Y') }} · {{ $row->createdBy?->name ?? '—' }}</span></td>
+                        <td><span class="ui-cell-main">{{ $row->asset?->name }} <span class="ui-code">{{ $row->asset?->asset_code }}</span></span><span class="ui-cell-sub">{{ $row->description }}</span></td>
+                        <td>{{ $row->assignedTo?->name ?? 'Unassigned' }}</td>
+                        <td><x-badge :status="$row->status" /></td>
+                        <td class="ui-col-num">{{ $row->cost ?? '—' }}</td>
+                        <td>{{ $row->completed_at?->format('M j, Y') ?? '—' }}</td>
+                    </tr>
+                @empty
+                    <x-table.empty colspan="6" title="No maintenance records found." />
+                @endforelse
+            </tbody>
+        @else
+            <thead><tr><th>Asset</th><th>Category</th><th>Serial number</th><th>Department</th><th>Location</th><th>Status</th></tr></thead>
+            <tbody>
+                @forelse ($rows as $row)
+                    <tr>
+                        <td><span class="ui-cell-main">{{ $row->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span></td>
+                        <td>{{ $row->category?->name ?? '—' }}</td>
+                        <td><span class="ui-code">{{ $row->serial_number ?? '—' }}</span></td>
+                        <td>{{ $row->currentEmployee?->department?->name ?? $row->currentAssignment?->department?->name ?? '—' }}</td>
+                        <td>{{ $row->location?->name ?? '—' }}</td>
+                        <td><x-badge :status="$row->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($row->condition) }}</span></td>
+                    </tr>
+                @empty
+                    <x-table.empty colspan="6" title="No IT assets found." />
+                @endforelse
+            </tbody>
+        @endif
+
+        <x-slot:footer>{{ $rows->links() }}</x-slot:footer>
+    </x-table>
 @endsection

@@ -1,0 +1,74 @@
+{{-- Returns. Shown on its own, or under Assignments ($embedded = true). --}}
+@php
+    $returnStatusOptions = \Illuminate\Support\Arr::only($statusOptions, ['available', 'under_maintenance', 'damaged']);
+@endphp
+
+@unless ($embedded ?? false)
+    <x-page-header :title="$pageTitle" :description="$descriptions['returns']" />
+    <x-flash-messages />
+@endunless
+
+<x-card title="Record an asset return" description="Close an active assignment and set the asset’s next status." id="returns">
+    <x-table caption="Active assignments">
+        <thead><tr><th>Asset</th><th>Holder</th><th>Assigned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+            @forelse ($openAssignments as $assignment)
+                <tr>
+                    <td><span class="ui-cell-main">{{ $assignment->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $assignment->asset?->asset_code }}</span></td>
+                    <td><span class="ui-cell-main">{{ $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->department?->name ?? 'No department' }}</span></td>
+                    <td>{{ $assignment->assigned_at?->format('M j, Y') }}</td>
+                    <td class="ui-col-actions">
+                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="return-{{ $assignment->id }}">Record return</button>
+                    </td>
+                </tr>
+            @empty
+                <x-table.empty colspan="4" title="There are no active assignments to return." />
+            @endforelse
+        </tbody>
+    </x-table>
+
+    <h3 class="ui-section-title" id="return-history">Recent returns</h3>
+    <x-table caption="Recent returns">
+        <thead><tr><th>Asset</th><th>Previous holder</th><th>Returned</th><th>Condition</th><th>Next status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+            @forelse ($returns as $return)
+                <tr>
+                    <td><span class="ui-cell-main">{{ $return->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $return->asset?->asset_code }}</span></td>
+                    <td>{{ $formatName($return->assetAssignment?->employee) ?? '—' }}</td>
+                    <td><span class="ui-cell-main">{{ $return->returned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">received by {{ $return->receivedBy?->name ?? '—' }}</span></td>
+                    <td><x-badge :status="$return->returned_condition" /></td>
+                    <td><x-badge :status="$return->next_status" /></td>
+                    <td class="ui-col-actions">
+                        <div class="ui-actions">
+                            <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-return-{{ $return->id }}">Edit</button>
+                            <x-delete-button :action="route('operations.records.destroy', ['type' => 'return', 'record' => $return->id])" confirm="Permanently delete this return?" />
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <x-table.empty colspan="6" title="No asset returns have been recorded." />
+            @endforelse
+        </tbody>
+        <x-slot:footer>{{ $returns->links() }}</x-slot:footer>
+    </x-table>
+</x-card>
+
+@foreach ($openAssignments as $assignment)
+    @php($scope = 'return-'.$assignment->id)
+    <x-dialog-form :id="$scope" title="Record return" :description="$assignment->asset?->asset_code.' · '.$assignment->asset?->name.' from '.$formatName($assignment->employee)" :action="route('operations.returns.store', $assignment)" submit="Record return">
+        <x-form.field :scope="$scope" name="returned_at" label="Returned" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
+        <x-form.field :scope="$scope" name="returned_condition" label="Condition" type="select" :options="$conditionOptions" required />
+        <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$returnStatusOptions" required />
+        <x-form.field :scope="$scope" name="remarks" label="Remarks" maxlength="5000" :wide="true" />
+    </x-dialog-form>
+@endforeach
+
+@foreach ($returns as $return)
+    @php($scope = 'edit-return-'.$return->id)
+    <x-dialog-form :id="$scope" title="Edit return" :description="$return->asset?->asset_code.' · '.$return->asset?->name" :action="route('operations.records.update', ['type' => 'return', 'record' => $return->id])" method="PUT">
+        <x-form.field :scope="$scope" name="returned_at" label="Returned" type="datetime-local" :value="$return->returned_at?->format('Y-m-d\TH:i')" required />
+        <x-form.field :scope="$scope" name="returned_condition" label="Condition" type="select" :options="$conditionOptions" :value="$return->returned_condition" />
+        <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$returnStatusOptions" :value="$return->next_status" />
+        <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$return->remarks" maxlength="5000" :wide="true" />
+    </x-dialog-form>
+@endforeach

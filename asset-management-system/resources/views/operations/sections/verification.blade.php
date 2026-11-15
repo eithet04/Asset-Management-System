@@ -1,0 +1,59 @@
+@php
+    $findingOptions = ['verified' => 'Verified', 'missing' => 'Missing', 'mismatch' => 'Mismatch', 'unregistered' => 'Unregistered'];
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$descriptions['verification']">
+    <x-slot:actions>
+        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button>
+    </x-slot:actions>
+</x-page-header>
+
+<x-flash-messages />
+
+<x-table caption="Asset checks">
+    <thead><tr><th>Date</th><th>Expected asset</th><th>Observed code</th><th>Finding</th><th>Notes</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+        @forelse ($verificationSessions as $session)
+            @forelse ($session->items as $item)
+                <tr>
+                    <td><span class="ui-cell-main">{{ $session->verified_at?->format('M j, Y H:i') }}</span><span class="ui-cell-sub">by {{ $session->verifier?->name }}</span></td>
+                    <td><span class="ui-code">{{ $item->asset?->asset_code ?? '—' }}</span></td>
+                    <td><span class="ui-code">{{ $item->observed_asset_code ?? '—' }}</span></td>
+                    <td><x-badge :status="$item->finding" /></td>
+                    <td>{{ $item->notes ?? $session->notes }}</td>
+                    <td class="ui-col-actions">
+                        <div class="ui-actions">
+                            <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-check-{{ $item->id }}">Edit</button>
+                            <x-delete-button :action="route('operations.records.destroy', ['type' => 'verification', 'record' => $item->id])" confirm="Permanently delete this verification finding?" />
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="ui-muted">No findings in the {{ $session->verified_at?->format('M j, Y') }} check.</td></tr>
+            @endforelse
+        @empty
+            <x-table.empty colspan="6" title="No asset verifications recorded." />
+        @endforelse
+    </tbody>
+    <x-slot:footer>{{ $verificationSessions->links() }}</x-slot:footer>
+</x-table>
+
+<x-dialog-form id="record-check" title="Record an asset check" description="Record the verifier and flag missing, mismatched or unregistered equipment." :action="route('operations.verification.store')" submit="Save verification">
+    <x-form.field scope="record-check" name="finding" label="Finding" type="select" :options="$findingOptions" required />
+    <x-form.field scope="record-check" name="verified_at" label="Verified date" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
+    <x-form.field scope="record-check" name="asset_id" label="Expected asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Not registered / not applicable" :wide="true" />
+    <x-form.field scope="record-check" name="observed_asset_code" label="Observed asset code" maxlength="255" />
+    <x-form.field scope="record-check" name="notes" label="Notes" maxlength="5000" />
+</x-dialog-form>
+
+@foreach ($verificationSessions as $session)
+    @foreach ($session->items as $item)
+        @php($scope = 'edit-check-'.$item->id)
+        <x-dialog-form :id="$scope" title="Edit check" :action="route('operations.records.update', ['type' => 'verification', 'record' => $item->id])" method="PUT">
+            <x-form.field :scope="$scope" name="verified_at" label="Date" type="datetime-local" :value="$session->verified_at?->format('Y-m-d\TH:i')" required />
+            <x-form.field :scope="$scope" name="finding" label="Finding" type="select" :options="$findingOptions" :value="$item->finding" />
+            <x-form.field :scope="$scope" name="observed_asset_code" label="Observed code" :value="$item->observed_asset_code" maxlength="255" />
+            <x-form.field :scope="$scope" name="notes" label="Notes" :value="$item->notes" maxlength="5000" />
+        </x-dialog-form>
+    @endforeach
+@endforeach

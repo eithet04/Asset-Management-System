@@ -104,14 +104,14 @@ class AdminDashboardTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertOk()
-            ->assertSeeText('Total Assets')
+            ->assertSeeText('Total assets')
             ->assertSeeText('Open asset register')
-            ->assertSeeText('Available Assets')
-            ->assertSeeText('Assigned Assets')
-            ->assertSeeText('Under Maintenance')
-            ->assertSeeText('Damaged Assets')
-            ->assertSeeText('Disposed Assets')
-            ->assertSeeText('Recent Activities')
+            ->assertSeeText('Ready to assign')
+            ->assertSeeText('With employees')
+            ->assertSeeText('Under maintenance')
+            ->assertSeeText('Needs attention')
+            ->assertSeeText('Retired from service')
+            ->assertSeeText('Recent activities')
             ->assertSeeText('Registered dashboard equipment.')
             ->assertDontSeeText('Warranty activity should not appear.')
             ->assertViewHas('totalAssets', 5)
@@ -189,7 +189,7 @@ class AdminDashboardTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSeeText('Total Assets')
+            ->assertSeeText('Total assets')
             ->assertSeeText('1');
 
         $this->actingAs($admin)

@@ -8,9 +8,9 @@
 ])
 
 <div {{ $attributes->merge(['class' => 'ui-table-card']) }}>
-    @isset($toolbar)
+    @if (isset($toolbar) && trim((string) $toolbar) !== '')
         <div class="ui-table-toolbar">{{ $toolbar }}</div>
-    @endisset
+    @endif
     <div class="ui-table-scroll">
         <table class="ui-table">
             @if ($caption)
@@ -19,7 +19,7 @@
             {{ $slot }}
         </table>
     </div>
-    @isset($footer)
+    @if (isset($footer) && trim((string) $footer) !== '')
         <div class="ui-table-footer">{{ $footer }}</div>
-    @endisset
+    @endif
 </div>
