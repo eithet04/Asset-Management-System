@@ -1,5 +1,5 @@
 /**
- * PREVIEW: the "Preview" switch (bottom right) for the floating sidebar and smooth motion.
+ * PREVIEW: the "Preview" switch (bottom right) for the floating sidebar, smooth motion and the glass look.
  * The look is applied before the page paints by a small script in the layout head;
  * this file only handles the switches and the fading of success messages.
  * Remove this file (and its import in app.js) once a look is decided.
@@ -26,7 +26,7 @@ document.querySelectorAll('[data-preview-option]').forEach((input) => {
     input.addEventListener('change', () => {
         const value = input.checked ? input.dataset.on : input.dataset.off;
         try {
-            localStorage.setItem(`axora-preview-${name}`, value);
+            localStorage.setItem(input.dataset.key, value);
         } catch {
             // Without storage the choice lasts until the next page.
         }

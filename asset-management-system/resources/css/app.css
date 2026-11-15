@@ -3,6 +3,7 @@
 @import './foundation/layout.css';
 @import './foundation/components.css';
 @import './foundation/auth.css';
+@import './foundation/glass.css'; /* PREVIEW */
 @import './foundation/preview.css'; /* PREVIEW */
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
