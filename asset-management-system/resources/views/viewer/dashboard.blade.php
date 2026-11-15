@@ -17,8 +17,8 @@
             <x-stat-card label="Total assets" :value="number_format($statusCounts->sum())" icon="assets" hint="Across the company inventory" />
             <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Ready for assignment" />
             <x-stat-card label="Assigned" :value="number_format((int) $statusCounts->get('assigned', 0))" icon="assignments" tone="info" hint="Currently in use" />
-            <x-stat-card label="Under maintenance" :value="number_format((int) $statusCounts->get('under_maintenance', 0))" icon="maintenance" tone="warning" hint="Being serviced" />
-            <x-stat-card label="Damaged" :value="number_format((int) $statusCounts->get('damaged', 0))" icon="alert" tone="danger" hint="Requires attention" />
+            @php($attention = (int) $statusCounts->get('under_maintenance', 0) + (int) $statusCounts->get('damaged', 0))
+            <x-stat-card label="Needs attention" :value="number_format($attention)" icon="alert" :tone="$attention > 0 ? 'danger' : 'neutral'" :hint="number_format((int) $statusCounts->get('under_maintenance', 0)).' in repair · '.number_format((int) $statusCounts->get('damaged', 0)).' damaged'" />
         </section>
 
         <x-card title="Asset status breakdown" :description="number_format($statusCounts->sum()).' total assets, by operational status.'">

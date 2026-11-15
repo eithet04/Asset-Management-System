@@ -38,7 +38,7 @@ class ItTechnicianDashboardTest extends TestCase
 
         $this->actingAs($technician)->get(route('it.dashboard'))
             ->assertOk()
-            ->assertSeeText('Total IT assets')
+            ->assertSeeText('Needs attention')
             ->assertSeeText('IT-LAP-001')
             ->assertDontSeeText('OFFICE-001');
         $this->actingAs($technician)->get(route('it.assets.show', $laptop))->assertOk()->assertSeeText('SN-IT-001');

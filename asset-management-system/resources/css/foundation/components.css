@@ -735,8 +735,40 @@ textarea.ui-control {
 
 .ui-stat-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-4);
+}
+
+/* Three cards (employee) fill the row instead of leaving a gap */
+.ui-stat-grid:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1180px) {
+    .ui-stat-grid,
+    .ui-stat-grid:has(> :nth-child(3):last-child) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Phones: still two per row, with tighter cards so the numbers stay in view */
+@media (max-width: 640px) {
+    .ui-stat-grid {
+        gap: var(--space-3);
+    }
+
+    .ui-stat {
+        padding: var(--space-4);
+    }
+
+    .ui-stat-icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    .ui-stat-value {
+        font-size: var(--text-xl);
+    }
 }
 
 .ui-split {
