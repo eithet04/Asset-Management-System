@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\CompanySetting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,12 +16,23 @@ class AuthenticationController extends Controller
 {
     public function dashboard(Request $request): View|RedirectResponse
     {
-        return $this->redirectAuthenticatedUser($request) ?? view('auth.login');
+        return $this->redirectAuthenticatedUser($request) ?? $this->loginView();
     }
 
     public function createLogin(Request $request): View|RedirectResponse
     {
-        return $this->redirectAuthenticatedUser($request) ?? view('auth.login');
+        return $this->redirectAuthenticatedUser($request) ?? $this->loginView();
+    }
+
+    /**
+     * The login page, with the support email from Company settings when one is saved.
+     * A missing settings table must never stop people from signing in.
+     */
+    private function loginView(): View
+    {
+        return view('auth.login', [
+            'supportEmail' => rescue(fn (): ?string => CompanySetting::query()->value('contact_email'), null, report: false),
+        ]);
     }
 
     public function storeLogin(LoginRequest $request): RedirectResponse

@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Asset;
+use App\Models\Category;
+use App\Models\CompanySetting;
+use App\Models\Employee;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Phase 1 UI fixes: errors shown on the form, friendly error pages, timezone,
+ * status table layout, Deactivate button and login page links.
+ */
+class BusinessRuleFeedbackTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_business_rule_errors_return_to_the_form_with_a_message_and_the_typed_input(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $employeeUser = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $employee = Employee::query()->create([
+            'user_id' => $employeeUser->id,
+            'employee_code' => 'EMP-RULE',
+            'first_name' => 'Rule',
+            'last_name' => 'Tester',
+            'email' => $employeeUser->email,
+        ]);
+        $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        $damagedAsset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'AST-DAMAGED',
+            'name' => 'Broken laptop',
+            'status' => 'damaged',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('operations.assignments'))
+            ->post(route('operations.assignments.store'), [
+                'asset_id' => $damagedAsset->id,
+                'employee_id' => $employee->id,
+                'assigned_at' => now()->format('Y-m-d\TH:i'),
+                'remarks' => 'Keep this remark',
+            ])
+            ->assertRedirect(route('operations.assignments'))
+            ->assertSessionHas('error')
+            ->assertSessionHasInput('remarks', 'Keep this remark');
+
+        $this->assertSame('damaged', $damagedAsset->fresh()->status);
+
+        $this->actingAs($admin)
+            ->withSession(['error' => 'Only available assets can be assigned.'])
+            ->get(route('operations.assignments'))
+            ->assertOk()
+            ->assertSeeText('Only available assets can be assigned.');
+    }
+
+    public function test_missing_pages_show_a_friendly_error_page(): void
+    {
+        $this->get('/this-page-does-not-exist')
+            ->assertNotFound()
+            ->assertSeeText('Page not found')
+            ->assertSeeText('Go to my dashboard');
+    }
+
+    public function test_forbidden_pages_show_a_friendly_error_page(): void
+    {
+        $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+
+        $this->actingAs($employee)->get(route('admin.dashboard'))
+            ->assertForbidden()
+            ->assertSeeText('access to this page');
+    }
+
+    public function test_the_app_uses_the_myanmar_timezone(): void
+    {
+        $this->assertSame('Asia/Yangon', config('app.timezone'));
+    }
+
+    public function test_status_table_puts_each_control_in_its_own_column(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'PHONE', 'name' => 'Phone']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'AST-STATUS',
+            'name' => 'Status phone',
+            'status' => 'available',
+        ]);
+
+        $this->actingAs($admin)->get(route('operations.status'))
+            ->assertOk()
+            ->assertSee('id="status-form-'.$asset->id.'"', false)
+            ->assertSee('form="status-form-'.$asset->id.'" name="status"', false)
+            ->assertSee('form="status-form-'.$asset->id.'" name="condition"', false)
+            ->assertDontSee('colspan="3"', false);
+    }
+
+    public function test_deactivate_is_hidden_on_your_own_row_and_on_inactive_users(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $activeUser = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $inactiveUser = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $inactiveUser->update(['is_active' => false]);
+
+        $response = $this->actingAs($admin)->get(route('admin.users'))
+            ->assertOk()
+            ->assertSee('Deactivate '.$activeUser->name.'?', false)
+            ->assertDontSeeText('Delete');
+
+        $this->assertSame(1, substr_count($response->getContent(), '>Deactivate</button>'));
+    }
+
+    public function test_login_page_only_links_to_support_when_a_contact_email_is_saved(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertDontSeeText('Contact support')
+            ->assertDontSeeText('Privacy Policy')
+            ->assertDontSeeText('Terms of Service');
+
+        CompanySetting::query()->create(['id' => 1, 'contact_email' => 'support@gmail.com']);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('href="mailto:support@gmail.com"', false);
+    }
+
+    private function createUserWithRole(string $slug): User
+    {
+        $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => ucfirst($slug)]);
+
+        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+    }
+}

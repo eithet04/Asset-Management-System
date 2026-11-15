@@ -222,12 +222,14 @@ class AdminManagementTest extends TestCase
         $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
 
         $this->actingAs($admin)->get(route('admin.users'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Update')->assertSeeText('Deactivate');
         $this->actingAs($admin)->delete(route('admin.users.destroy', $employee))
             ->assertRedirect(route('admin.users'));
         $this->assertDatabaseHas('users', ['id' => $employee->id, 'is_active' => false]);
 
-        $this->actingAs($admin)->delete(route('admin.users.destroy', $admin))->assertUnprocessable();
+        $this->actingAs($admin)->from(route('admin.users'))->delete(route('admin.users.destroy', $admin))
+            ->assertRedirect(route('admin.users'))
+            ->assertSessionHas('error', 'You cannot deactivate your own account.');
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_active' => true]);
     }
 
@@ -258,7 +260,9 @@ class AdminManagementTest extends TestCase
             'reported_at' => now(),
         ]);
 
-        $this->actingAs($admin)->delete(route('admin.maintenance.destroy', $open))->assertUnprocessable();
+        $this->actingAs($admin)->from(route('admin.maintenance'))->delete(route('admin.maintenance.destroy', $open))
+            ->assertRedirect(route('admin.maintenance'))
+            ->assertSessionHas('error');
         $this->actingAs($admin)->delete(route('admin.maintenance.destroy', $completed))
             ->assertRedirect(route('admin.maintenance'));
 

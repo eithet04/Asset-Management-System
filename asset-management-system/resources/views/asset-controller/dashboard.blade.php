@@ -40,7 +40,7 @@
         <header class="topbar"><div class="topbar-left"><button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar">☰</button><div class="breadcrumbs"><span>Asset operations</span><span class="breadcrumb-slash">/</span><strong>Dashboard</strong></div></div><div class="topbar-right"><div class="topbar-actions">@include('components.theme-toggle')<span class="user-name">{{ auth()->user()->name }}</span></div></div></header>
         <div class="page-content management-page asset-controller-dashboard">
             <section class="page-heading"><div><p class="eyebrow">DAILY OPERATIONS</p><h1>Asset Controller Dashboard</h1><p class="page-subtitle">A live overview of the company asset register and recent work.</p></div><a class="button button-primary" href="{{ route('operations.assets') }}#register-asset">Register asset</a></section>
-            @if (session('status'))<div class="management-alert" role="status">{{ session('status') }}</div>@endif
+            @include('components.flash-messages')
             <section class="stats-grid" aria-label="Asset summary">
                 @foreach ([['Total assets', $totalAssets, 'All registered assets', 'total', '▦'], ['Available', $availableAssets, 'Ready for assignment', 'available', '✓'], ['Assigned', $assignedAssets, 'Currently with employees', 'assigned', '↗'], ['Under maintenance', $maintenanceAssets, 'In active repair', 'maintenance', '⚙'], ['Damaged', $damagedAssets, 'Needs review', 'damaged', '!'], ['Disposed', $disposedAssets, 'Retired from service', 'disposed', '−']] as [$label, $value, $hint, $tone, $icon])
                     <article class="asset-metric asset-metric-{{ $tone }}">

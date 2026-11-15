@@ -119,17 +119,14 @@
                 </div>
 
                 <div class="topbar-center">
-                    <div class="global-search">
+                    <form class="global-search" method="GET" action="{{ route('admin.dashboard') }}#assets" role="search">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        <input type="text" placeholder="Search anything... (⌘K)" aria-label="Global search">
-                    </div>
+                        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search assets by code, name or serial…" aria-label="Search assets" data-global-search>
+                    </form>
                 </div>
 
                 <div class="topbar-right">
                     <div class="topbar-actions">
-                        <button class="icon-button help-button" type="button" aria-label="Help">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m0 4h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        </button>
                         @include('components.theme-toggle')
                         <div class="topbar-divider"></div>
                         <div class="user-profile-trigger">
@@ -144,11 +141,14 @@
             </header>
 
             <div class="page-content">
+                @if (session('error'))
+                    <div class="management-alert management-alert-error" role="alert">{{ session('error') }}</div>
+                @endif
                 <section class="page-heading">
                     <div>
                         <p class="eyebrow">OVERVIEW</p>
                         @php
-                            $hour = now('Asia/Yangon')->hour;
+                            $hour = now()->hour;
                         @endphp
                         <h1>Good {{ $hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening') }}, {{ auth()->user()->name }}</h1>
                         <p class="page-subtitle">Here’s what’s happening with your assets today.</p>

@@ -38,7 +38,7 @@
             <div class="topbar-right"><div class="topbar-actions">@include('components.theme-toggle')<span class="viewer-readonly-badge">Read only</span>@if ($avatarUrl)<img class="general-header-avatar" src="{{ $avatarUrl }}" alt="Profile photo">@else<span class="user-avatar topbar-avatar">{{ strtoupper(substr($user->name, 0, 1)) }}</span>@endif</div></div>
         </header>
         <div class="page-content general-user-page viewer-page">
-            @if (session('status'))<div class="management-alert" role="status">{{ session('status') }}</div>@endif
+            @include('components.flash-messages')
             @if ($errors->any())<div class="management-alert management-alert-error" role="alert"><strong>Please review the form:</strong><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
             @yield('content')
             <footer class="page-footer"><span>© {{ now()->year }} Axora</span><span>Company asset information · Read-only access</span></footer>

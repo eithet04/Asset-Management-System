@@ -229,7 +229,7 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && managerModal && !managerModal.hidden) closeManagerModal();
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        (searchInput ?? assignmentSearch)?.focus();
+        (document.querySelector('[data-global-search]') ?? searchInput ?? assignmentSearch)?.focus();
     }
 });
 

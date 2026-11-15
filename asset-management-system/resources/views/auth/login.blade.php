@@ -11,10 +11,12 @@
     <main class="auth-shell">
         <header class="auth-header">
             <a class="auth-login-brand" href="{{ route('login') }}">Axora</a>
-            <div class="auth-header-help">
-                <span class="auth-help-copy">Need help?</span>
-                <span class="auth-help-link">Contact support</span>
-            </div>
+            @if ($supportEmail ?? null)
+                <div class="auth-header-help">
+                    <span class="auth-help-copy">Need help?</span>
+                    <a class="auth-help-link" href="mailto:{{ $supportEmail }}">Contact support</a>
+                </div>
+            @endif
         </header>
         <div class="auth-main">
             <section class="auth-card" aria-label="Sign in to Axora">
@@ -47,8 +49,6 @@
             </section>
         </div>
         <footer class="auth-footer">
-            <span>Privacy Policy</span>
-            <span>Terms of Service</span>
             <span class="auth-footer-tagline">Axora &middot; Asset management, simplified.</span>
         </footer>
     </main>
