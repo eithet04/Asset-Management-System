@@ -191,20 +191,19 @@ final class Navigation
             User::ROLE_EMPLOYEE => [
                 $dashboard('employee.dashboard'),
                 self::link('Notifications', 'notifications', 'employee.notifications', ['badge' => 'notifications']),
-                self::group('My assets', 'assets', [
-                    self::link('Assets I hold', 'assets', 'employee.dashboard', ['fragment' => 'my-assets']),
+                self::group('Requests', 'requests', [
+                    self::link('My requests', 'requests', 'employee.requests'),
                     self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
                     self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
                 ]),
-                self::link('My requests', 'requests', 'employee.requests'),
                 self::link('My profile', 'profile', 'employee.dashboard', ['fragment' => 'my-profile']),
             ],
             User::ROLE_IT_TECHNICIAN => [
-                $dashboard('it.dashboard', ['active' => ['it.assets.show']]),
+                $dashboard('it.dashboard'),
                 $notifications,
                 self::group('IT assets', 'assets', [
-                    self::link('Asset overview', 'assets', 'it.dashboard', ['fragment' => 'asset-overview']),
-                    self::link('Inspection records', 'inspection', 'it.dashboard', ['fragment' => 'inspection-records']),
+                    self::link('All IT assets', 'assets', 'it.assets', ['active' => ['it.assets.show']]),
+                    self::link('Inspection records', 'inspection', 'it.inspections'),
                 ]),
                 self::group('Technical work', 'maintenance', [
                     self::link('Maintenance', 'maintenance', 'operations.maintenance'),
@@ -218,14 +217,10 @@ final class Navigation
                 $notifications,
             ],
             User::ROLE_MANAGEMENT_VIEWER => [
-                $dashboard('viewer.dashboard', ['active' => ['viewer.assets.show']]),
+                $dashboard('viewer.dashboard'),
                 $notifications,
-                self::group('Asset overview', 'assets', [
-                    self::link('All assets', 'assets', 'viewer.dashboard', ['fragment' => 'asset-overview']),
-                    self::link('Categories', 'categories', 'viewer.dashboard', ['fragment' => 'asset-categories']),
-                    self::link('Departments', 'departments', 'viewer.dashboard', ['fragment' => 'departments']),
-                    self::link('Locations', 'locations', 'viewer.dashboard', ['fragment' => 'locations']),
-                ]),
+                self::link('Assets', 'assets', 'viewer.assets', ['active' => ['viewer.assets.show']]),
+                self::link('Breakdown', 'categories', 'viewer.breakdown'),
                 self::link('Reports', 'reports', 'operations.reports'),
                 self::link('My profile', 'profile', 'viewer.dashboard', ['fragment' => 'my-profile']),
             ],

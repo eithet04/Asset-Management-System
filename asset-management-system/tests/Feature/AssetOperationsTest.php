@@ -463,7 +463,7 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($employee)->get(route('employee.requests'))
             ->assertOk()
-            ->assertSee('data-nav-group="my-assets"', false)
+            ->assertSee('data-nav-group="requests" open', false)
             ->assertSee(route('employee.dashboard'), false);
     }
 

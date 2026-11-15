@@ -40,7 +40,10 @@ class ItTechnicianDashboardController extends Controller
         'maintenance' => 'Maintenance Report',
     ];
 
-    public function index(Request $request): View
+    /**
+     * The technician's pages share one set of data: the dashboard, the IT asset list and the inspection records.
+     */
+    public function index(Request $request, string $page = 'dashboard'): View
     {
         Gate::authorize('viewAny', Asset::class);
         Gate::authorize('viewStatistics', Asset::class);
@@ -74,7 +77,7 @@ class ItTechnicianDashboardController extends Controller
             ->select('status')->selectRaw('COUNT(*) AS aggregate')->groupBy('status')
             ->pluck('aggregate', 'status');
 
-        return view('it-technician.dashboard', [
+        return view('it-technician.'.$page, [
             'user' => $user->load('role'),
             'avatarUrl' => $user->profile_photo_path
                 ? Storage::disk('public')->url($user->profile_photo_path)

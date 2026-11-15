@@ -58,7 +58,13 @@ class ViewerDashboardTest extends TestCase
             'status' => 'available',
         ]);
 
-        $this->actingAs($viewer)->get(route('viewer.dashboard', [
+        // Phase 6: counts on the dashboard, the list on Assets, the totals per place on Breakdown.
+        $this->actingAs($viewer)->get(route('viewer.dashboard'))->assertOk()
+            ->assertSeeText('Total assets')
+            ->assertSeeText('Asset status breakdown')
+            ->assertSeeText('50.0%')
+            ->assertSeeText('2');
+        $this->actingAs($viewer)->get(route('viewer.assets', [
             'search' => 'viewer laptop',
             'category' => $category->id,
             'department' => $department->id,
@@ -66,15 +72,12 @@ class ViewerDashboardTest extends TestCase
             'status' => 'assigned',
             'condition' => 'good',
         ]))->assertOk()
-            ->assertSeeText('Total assets')
-            ->assertSeeText('Asset status breakdown')
-            ->assertSeeText('50.0%')
-            ->assertSeeText('2')
             ->assertSeeText('Viewer laptop')
             ->assertDontSeeText('Available monitor')
-            ->assertSeeText('Viewer department')
-            ->assertSeeText('Viewer office')
             ->assertSee(route('viewer.assets.show', $assignedAsset));
+        $this->actingAs($viewer)->get(route('viewer.breakdown'))->assertOk()
+            ->assertSeeText('Viewer department')
+            ->assertSeeText('Viewer office');
     }
 
     public function test_asset_details_apply_policy_to_holder_and_history_information(): void

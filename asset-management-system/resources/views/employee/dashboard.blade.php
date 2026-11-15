@@ -6,8 +6,8 @@
     <div class="ui-page">
         <x-page-header :title="'Welcome back, '.$user->name" description="The equipment assigned to you and the requests you have made.">
             <x-slot:actions>
-                <a class="ui-btn ui-btn-secondary" href="#return-request"><x-icon name="returns" /> Return an asset</a>
-                <a class="ui-btn ui-btn-primary" href="#asset-request"><x-icon name="plus" /> Request an asset</a>
+                <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="return-request" @disabled($assignedAssets->isEmpty())><x-icon name="returns" /> Return an asset</button>
+                <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button>
             </x-slot:actions>
         </x-page-header>
 
@@ -34,38 +34,11 @@
                             <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
                         </tr>
                     @empty
-                        <x-table.empty colspan="7" title="No assets are currently assigned to your account." message="Request an asset if you need equipment for your work." />
+                        <x-table.empty colspan="7" title="No assets are currently assigned to your account." message="Request an asset if you need equipment for your work."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button></x-table.empty>
                     @endforelse
                 </tbody>
             </x-table>
         </x-card>
-
-        <div class="ui-split">
-            <x-card title="Request an asset" description="Tell your manager what equipment you need and why." id="asset-request">
-                <form method="POST" action="{{ route('employee.requests.store') }}">
-                    @csrf
-                    <div class="ui-form-grid">
-                        <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" />
-                        <x-form.field name="requested_asset" label="Requested asset" required maxlength="255" placeholder="Asset or equipment name" />
-                        <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" />
-                        <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" />
-                    </div>
-                    <div class="ui-form-actions"><button class="ui-btn ui-btn-primary" type="submit">Submit request</button></div>
-                </form>
-            </x-card>
-
-            <x-card title="Return an asset" description="Choose one of your assets and explain why you are returning it." id="return-request">
-                <form method="POST" action="{{ route('employee.returns.store') }}">
-                    @csrf
-                    <div class="ui-form-grid">
-                        <x-form.field name="assignment_id" label="Assigned asset" type="select" required :wide="true" placeholder="Select an assigned asset"
-                            :options="$assignedAssets->filter(fn ($asset) => $asset->assignments->first())->mapWithKeys(fn ($asset) => [$asset->assignments->first()->id => $asset->asset_code.' · '.$asset->name])->all()" />
-                        <x-form.field name="return_reason" label="Return reason" type="textarea" required minlength="5" maxlength="2000" :wide="true" />
-                    </div>
-                    <div class="ui-form-actions"><button class="ui-btn ui-btn-primary" type="submit" @disabled($assignedAssets->isEmpty())>Submit return request</button></div>
-                </form>
-            </x-card>
-        </div>
 
         <x-card title="Recent activities" description="Recent updates for your assigned assets.">
             <x-table caption="Recent activities">
@@ -97,4 +70,17 @@
             <p class="ui-note">Need help with an assigned asset? Contact your manager.</p>
         </x-card>
     </div>
+
+    <x-dialog-form id="asset-request" title="Request an asset" description="Tell your manager what equipment you need and why." :action="route('employee.requests.store')" submit="Submit request">
+        <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" scope="asset-request" />
+        <x-form.field name="requested_asset" label="Requested asset" required maxlength="255" placeholder="Asset or equipment name" scope="asset-request" />
+        <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" scope="asset-request" />
+        <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" scope="asset-request" />
+    </x-dialog-form>
+
+    <x-dialog-form id="return-request" title="Return an asset" description="Choose one of your assets and explain why you are returning it." :action="route('employee.returns.store')" submit="Submit return request">
+        <x-form.field name="assignment_id" label="Assigned asset" type="select" required :wide="true" placeholder="Select an assigned asset" scope="return-request"
+            :options="$assignedAssets->filter(fn ($asset) => $asset->assignments->first())->mapWithKeys(fn ($asset) => [$asset->assignments->first()->id => $asset->asset_code.' · '.$asset->name])->all()" />
+        <x-form.field name="return_reason" label="Return reason" type="textarea" required minlength="5" maxlength="2000" :wide="true" scope="return-request" />
+    </x-dialog-form>
 </x-layouts.app>

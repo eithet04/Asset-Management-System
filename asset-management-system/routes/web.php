@@ -115,6 +115,8 @@ Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
 
 Route::middleware(['auth', 'role:management_viewer'])->prefix('viewer')->name('viewer.')->group(function (): void {
     Route::get('/', [ViewerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/assets', [ViewerDashboardController::class, 'index'])->defaults('page', 'assets')->name('assets');
+    Route::get('/breakdown', [ViewerDashboardController::class, 'index'])->defaults('page', 'breakdown')->name('breakdown');
     Route::get('/assets/{asset}', [ViewerDashboardController::class, 'show'])->name('assets.show');
     Route::put('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
     Route::put('/password', [ProfileController::class, 'updatePassword'])->name('password.update');
@@ -122,6 +124,8 @@ Route::middleware(['auth', 'role:management_viewer'])->prefix('viewer')->name('v
 
 Route::middleware(['auth', 'role:it_technician'])->prefix('it-technician')->name('it.')->group(function (): void {
     Route::get('/', [ItTechnicianDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/assets', [ItTechnicianDashboardController::class, 'index'])->defaults('page', 'assets')->name('assets');
+    Route::get('/inspections', [ItTechnicianDashboardController::class, 'index'])->defaults('page', 'inspections')->name('inspections');
     Route::get('/assets/{asset}', [ItTechnicianDashboardController::class, 'showAsset'])->name('assets.show');
     Route::post('/assets/{asset}/inspections', [ItTechnicianDashboardController::class, 'storeInspection'])
         ->name('inspections.store');

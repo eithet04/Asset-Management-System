@@ -38,9 +38,13 @@ class ItTechnicianDashboardTest extends TestCase
 
         $this->actingAs($technician)->get(route('it.dashboard'))
             ->assertOk()
-            ->assertSeeText('Needs attention')
+            ->assertSeeText('Needs attention');
+        // Phase 6: the IT asset list moved from the dashboard to its own page.
+        $this->actingAs($technician)->get(route('it.assets'))
+            ->assertOk()
             ->assertSeeText('IT-LAP-001')
             ->assertDontSeeText('OFFICE-001');
+        $this->actingAs($technician)->get(route('it.inspections'))->assertOk()->assertSeeText('Inspection records');
         $this->actingAs($technician)->get(route('it.assets.show', $laptop))->assertOk()->assertSeeText('SN-IT-001');
         $this->actingAs($technician)->get(route('it.reports', ['type' => 'register']))
             ->assertOk()->assertSeeText('IT-LAP-001')->assertDontSeeText('OFFICE-001');

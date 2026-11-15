@@ -23,7 +23,10 @@ class ViewerDashboardController extends Controller
 
     private const CONDITIONS = ['good', 'fair', 'poor'];
 
-    public function index(Request $request): View
+    /**
+     * The viewer's pages share one set of data: the dashboard (counts), the asset list and the breakdown.
+     */
+    public function index(Request $request, string $page = 'dashboard'): View
     {
         $user = $request->user();
         Gate::authorize('viewAny', Asset::class);
@@ -90,7 +93,7 @@ class ViewerDashboardController extends Controller
             );
         }
 
-        return view('viewer.dashboard', [
+        return view('viewer.'.$page, [
             'user' => $user->load('role'),
             'avatarUrl' => $user->profile_photo_path ? Storage::disk('public')->url($user->profile_photo_path) : null,
             'assets' => $assets,
