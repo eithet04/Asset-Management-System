@@ -7,6 +7,14 @@
 <x-flash-messages />
 
 <x-table :caption="$role === 'department_manager' ? 'Department assets' : 'Current asset register'">
+    <x-slot:toolbar>
+        <x-filter-bar :action="route('operations.status')" :active="collect($statusFilters)->filter(fn ($value) => filled($value))->isNotEmpty()" id="status-filters">
+            <x-form.field name="q" label="Search" type="search" :value="$statusFilters['q'] ?? ''" placeholder="Code, name or serial" id="status-filter-q" />
+            <x-form.field name="category_id" label="Category" type="select" :options="$statusCategories" placeholder="All categories" :value="$statusFilters['category_id'] ?? ''" id="status-filter-category" />
+            <x-form.field name="status" label="Status" type="select" :options="['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'damaged' => 'Damaged', 'disposed' => 'Disposed']" placeholder="All statuses" :value="$statusFilters['status'] ?? ''" id="status-filter-status" />
+            <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="All conditions" :value="$statusFilters['condition'] ?? ''" id="status-filter-condition" />
+        </x-filter-bar>
+    </x-slot:toolbar>
     <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($canEditStatus)<th class="ui-col-actions"><span class="sr-only">Actions</span></th>@endif</tr></thead>
     <tbody>
         @forelse ($assets as $asset)
@@ -21,7 +29,7 @@
                 @endif
             </tr>
         @empty
-            <x-table.empty :colspan="$canEditStatus ? 6 : 5" title="No assets to show." />
+            <x-table.empty :colspan="$canEditStatus ? 6 : 5" title="No assets to show." :message="collect($statusFilters)->filter(fn ($value) => filled($value))->isNotEmpty() ? 'Try a different search or clear the filters.' : null" />
         @endforelse
     </tbody>
     <x-slot:footer>{{ $assets->links() }}</x-slot:footer>

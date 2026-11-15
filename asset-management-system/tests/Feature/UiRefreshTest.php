@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Asset;
+use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Role;
 use App\Models\User;
@@ -61,6 +63,48 @@ class UiRefreshTest extends TestCase
         ])->assertRedirect(route('admin.settings'));
 
         $this->assertSame('MMK', CompanySetting::query()->value('currency'));
+    }
+
+    public function test_asset_filters_keep_extra_choices_folded_until_used(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+
+        $this->actingAs($admin)->get(route('operations.assets'))
+            ->assertOk()
+            ->assertSee('data-filters', false)
+            ->assertSee('data-filters-more hidden', false)
+            ->assertSee('More filters')
+            ->assertDontSee('>Clear</a>', false);
+
+        $this->actingAs($admin)->get(route('operations.assets', ['condition' => 'poor']))
+            ->assertOk()
+            ->assertDontSee('data-filters-more hidden', false)
+            ->assertSee('<span class="ui-count">1</span>', false)
+            ->assertSee('>Clear</a>', false);
+    }
+
+    public function test_status_page_can_be_searched_and_filtered(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['name' => 'Laptop', 'code' => 'LAP', 'is_active' => true]);
+        foreach ([['AST-1', 'Office laptop', 'available'], ['AST-2', 'Spare laptop', 'damaged']] as [$code, $name, $status]) {
+            Asset::query()->create(['asset_code' => $code, 'name' => $name, 'category_id' => $category->id, 'status' => $status, 'condition' => 'good']);
+        }
+
+        $this->actingAs($admin)->get(route('operations.status', ['status' => 'damaged']))
+            ->assertOk()->assertSee('Spare laptop')->assertDontSee('Office laptop');
+        $this->actingAs($admin)->get(route('operations.status', ['q' => 'office']))
+            ->assertOk()->assertSee('Office laptop')->assertDontSee('Spare laptop');
+    }
+
+    public function test_empty_lists_offer_their_main_action(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+
+        foreach (['transfers' => 'transfer-asset', 'warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'request-disposal'] as $section => $dialog) {
+            $html = $this->actingAs($admin)->get(route('operations.'.$section))->assertOk()->getContent();
+            $this->assertSame(2, substr_count($html, 'data-dialog-open="'.$dialog.'"'), "The empty {$section} list should repeat its main button.");
+        }
     }
 
     private function createUserWithRole(string $slug): User

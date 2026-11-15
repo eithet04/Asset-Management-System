@@ -30,7 +30,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="6" title="No warranty records have been added." />
+            <x-table.empty colspan="6" title="No warranty records have been added." message="Add a warranty to get reminders 30, 7 and 1 day before it expires."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="register-warranty"><x-icon name="plus" /> Register warranty</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $warranties->links() }}</x-slot:footer>

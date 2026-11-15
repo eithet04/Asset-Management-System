@@ -73,6 +73,12 @@ class AssetOperationsController extends Controller
             return $this->downloadReport($request);
         }
         $reportType = $section === 'reports' ? $this->resolveReportType($request) : 'assets';
+        $statusFilters = $section === 'status' ? $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'condition' => ['nullable', Rule::in(self::CONDITIONS)],
+            'category_id' => ['nullable', 'integer'],
+        ]) : [];
         $maintenanceStatus = $section === 'maintenance'
             ? $request->validate(['status' => ['nullable', Rule::in(['requested', 'in_progress', 'completed'])]])['status'] ?? null
             : null;
@@ -116,7 +122,19 @@ class AssetOperationsController extends Controller
             'status' => [
                 'assets' => Asset::query()->with(['category', 'location', 'currentEmployee.user'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($request->user())))
-                    ->orderBy('asset_code')->paginate(20),
+                    ->when($statusFilters['q'] ?? null, function (Builder $query, string $search): void {
+                        $search = '%'.mb_strtolower($search).'%';
+                        $query->where(fn (Builder $matches) => $matches
+                            ->whereRaw('LOWER(asset_code) LIKE ?', [$search])
+                            ->orWhereRaw('LOWER(name) LIKE ?', [$search])
+                            ->orWhereRaw('LOWER(COALESCE(serial_number, \'\')) LIKE ?', [$search]));
+                    })
+                    ->when($statusFilters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+                    ->when($statusFilters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
+                    ->when($statusFilters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->where('category_id', $categoryId))
+                    ->orderBy('asset_code')->paginate(20)->withQueryString(),
+                'statusFilters' => $statusFilters,
+                'statusCategories' => Category::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
             ],
             'history' => [
                 'assets' => $this->departmentAssetQuery($request->user())

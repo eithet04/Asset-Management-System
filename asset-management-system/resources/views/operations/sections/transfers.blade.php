@@ -24,7 +24,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="6" title="No asset transfers have been recorded." />
+            <x-table.empty colspan="6" title="No asset transfers have been recorded." message="Move an asset to a new holder or location and it will be listed here."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="transfer-asset"><x-icon name="transfers" /> Transfer asset</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $transfers->links() }}</x-slot:footer>
