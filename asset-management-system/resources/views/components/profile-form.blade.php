@@ -1,6 +1,6 @@
 {{--
     "My profile" card: photo, name, email, phone, plus a change-password form.
-    Used by roles that can edit their own profile (IT Technician, Viewer).
+    Used by roles that can edit their own profile (IT Technician, Viewer, Asset Controller).
 --}}
 @props([
     'user',

@@ -230,6 +230,8 @@ class AssetOperationsController extends Controller
             'disposedAssets' => Asset::query()->where('status', 'disposed')->count(),
             'activities' => $activities,
             'filters' => $filters,
+            'user' => $request->user(),
+            'avatarUrl' => $request->user()->profile_photo_path ? Storage::disk('public')->url($request->user()->profile_photo_path) : null,
         ]);
     }
 
