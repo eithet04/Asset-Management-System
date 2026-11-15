@@ -22,12 +22,10 @@ class AdminManagementTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
         foreach ([
-            'admin.categories' => ['Manage Categories', 'Add category', 'Add location'],
             'admin.locations' => ['Manage Locations', 'Add location', 'Add category'],
             'admin.branches' => ['Manage Branches', 'Add branch', 'Add department'],
             'admin.departments' => ['Manage Departments', 'Add department', 'Add branch'],
             'admin.users' => ['Manage User roles', 'User roles & access', 'Add category'],
-            'admin.maintenance' => ['Manage Maintenance', 'Create request', 'Add category'],
             'admin.settings' => ['Manage Company settings', 'Update settings', 'Add category'],
         ] as $route => [$heading, $expectedContent, $absentContent]) {
             $this->actingAs($admin)
@@ -38,13 +36,21 @@ class AdminManagementTest extends TestCase
                 ->assertSee('<p class="app-nav-label">Manage</p>', false)
                 ->assertDontSeeText($absentContent);
         }
+
+        // Phase 3: Categories and Maintenance were merged into the operations pages.
+        $this->actingAs($admin)->get(route('admin.categories'))->assertRedirect(route('operations.categories'));
+        $this->actingAs($admin)->get(route('admin.maintenance'))->assertRedirect(route('operations.maintenance'));
+        $this->actingAs($admin)->get(route('operations.categories'))
+            ->assertOk()->assertSeeText('Asset categories')->assertSeeText('Add category');
+        $this->actingAs($admin)->get(route('operations.maintenance'))
+            ->assertOk()->assertSeeText('Create maintenance request');
     }
 
     public function test_admin_can_create_update_and_archive_categories(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
-        $this->actingAs($admin)->get(route('admin.categories'))
+        $this->actingAs($admin)->get(route('operations.categories'))
             ->assertOk()
             ->assertDontSee('name="code"', false)
             ->assertDontSee('name="description"', false);
@@ -54,8 +60,8 @@ class AdminManagementTest extends TestCase
         ])->assertRedirect(route('admin.categories'));
 
         $category = Category::query()->where('code', 'TABLET')->firstOrFail();
-        $this->actingAs($admin)->get(route('admin.categories'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+        $this->actingAs($admin)->get(route('operations.categories'))
+            ->assertOk()->assertSee('value="Tablet"', false)->assertSeeText('Update')->assertSeeText('Delete');
         $this->actingAs($admin)->put(route('admin.categories.update', $category), [
             'name' => 'Tablet computers',
             'is_active' => '0',
@@ -398,8 +404,8 @@ class AdminManagementTest extends TestCase
         ])->assertRedirect(route('admin.maintenance'));
 
         $record = MaintenanceRecord::query()->where('asset_id', $asset->id)->firstOrFail();
-        $this->actingAs($admin)->get(route('admin.maintenance'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+        $this->actingAs($admin)->get(route('operations.maintenance'))
+            ->assertOk()->assertSeeText('Save update');
         $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
             'status' => 'in_progress',
             'assigned_to_user_id' => $admin->id,

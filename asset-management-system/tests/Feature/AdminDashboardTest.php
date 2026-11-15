@@ -27,17 +27,23 @@ class AdminDashboardTest extends TestCase
         $response->assertViewIs('admin.dashboard');
         $response->assertDontSeeText('Manager view');
         $response->assertDontSeeText('Need a hand?');
-        $response->assertSee(route('admin.categories'));
+        $response->assertSee(route('operations.categories'));
         $response->assertSee(route('admin.locations'));
         $response->assertSee('<p class="app-nav-label">Manage</p>', false);
-        $response->assertDontSee('name="brand"', false);
-        $response->assertDontSee('name="model"', false);
-        $response->assertDontSee('name="description"', false);
-        $response->assertSeeText('Location');
-        $response->assertSeeText('Purchase date');
-        $response->assertSeeText('Purchase cost');
-        $response->assertSeeText('Warranty expiry');
-        $response->assertSeeText('Condition');
+        $response->assertSee(route('operations.assets'));
+
+        // Phase 3: the asset register (with its registration form) lives on /operations/assets.
+        $this->actingAs($admin)->get(route('operations.assets'))
+            ->assertOk()
+            ->assertDontSee('name="brand"', false)
+            ->assertDontSee('name="model"', false)
+            ->assertSeeText('Location')
+            ->assertSeeText('Purchase date')
+            ->assertSeeText('Purchase cost')
+            ->assertSeeText('Warranty expiry')
+            ->assertSeeText('Condition')
+            ->assertSeeText('Export CSV')
+            ->assertSeeText('Import CSV');
     }
 
     public function test_dashboard_greeting_uses_yangon_local_time(): void
@@ -99,7 +105,7 @@ class AdminDashboardTest extends TestCase
 
         $response->assertOk()
             ->assertSeeText('Total Assets')
-            ->assertSeeText('Add new asset')
+            ->assertSeeText('Open asset register')
             ->assertSeeText('Available Assets')
             ->assertSeeText('Assigned Assets')
             ->assertSeeText('Under Maintenance')
@@ -183,18 +189,14 @@ class AdminDashboardTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSeeText('Test laptop')
-            ->assertSeeText('AST-TEST-1')
-            ->assertSee('data-asset-form-success', false)
-            ->assertSeeText('Asset added to the registry.')
-            ->assertDontSee('toast is-visible', false)
             ->assertSeeText('Total Assets')
             ->assertSeeText('1');
 
         $this->actingAs($admin)
-            ->get(route('admin.dashboard', ['q' => 'AST-TEST-1', 'status' => 'available']))
+            ->get(route('operations.assets', ['q' => 'AST-TEST-1', 'status' => 'available']))
             ->assertOk()
-            ->assertSeeText('Test laptop');
+            ->assertSeeText('Test laptop')
+            ->assertSeeText('AST-TEST-1');
     }
 
     public function test_asset_registration_rejects_duplicate_asset_codes(): void
@@ -260,13 +262,10 @@ class AdminDashboardTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.dashboard'))
+            ->get(route('operations.assets'))
             ->assertOk()
-            ->assertSee('data-asset-form-success', false)
-            ->assertSeeText('Asset details updated.')
-            ->assertSee('name="_method" value="PUT"', false)
-            ->assertSee('data-edit-asset', false)
-            ->assertSeeText('Edit');
+            ->assertSeeText('Updated laptop name')
+            ->assertSee(route('operations.assets.update', $asset), false);
     }
 
     public function test_non_admin_cannot_update_an_asset(): void
@@ -317,7 +316,7 @@ class AdminDashboardTest extends TestCase
 
         $response = $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file]);
 
-        $response->assertRedirect(route('admin.dashboard'))
+        $response->assertRedirect(route('operations.assets'))
             ->assertSessionHas('status', 'Imported 2 assets from CSV.');
         $this->assertDatabaseHas('assets', [
             'asset_code' => 'AST-1001',
@@ -350,12 +349,12 @@ class AdminDashboardTest extends TestCase
         $this->assertDatabaseCount('asset_status_histories', 2);
 
         $this->actingAs($admin)
-            ->get(route('admin.dashboard'))
+            ->get(route('operations.assets'))
             ->assertOk()
             ->assertSeeText('Head Office')
-            ->assertSeeText('Mar 5, 2025')
-            ->assertSeeText('500.50')
-            ->assertSeeText('Mar 5, 2027')
+            ->assertSee('value="2025-03-05"', false)
+            ->assertSee('value="500.50"', false)
+            ->assertSee('value="2027-03-05"', false)
             ->assertSeeText('Good');
     }
 
@@ -381,7 +380,7 @@ class AdminDashboardTest extends TestCase
 
         $response = $this->followingRedirects()
             ->actingAs($admin)
-            ->from(route('admin.dashboard'))
+            ->from(route('operations.assets'))
             ->post(route('admin.assets.import'), ['csv_file' => $file]);
 
         $response->assertOk()
@@ -406,7 +405,7 @@ class AdminDashboardTest extends TestCase
 
         $response = $this->followingRedirects()
             ->actingAs($admin)
-            ->from(route('admin.dashboard'))
+            ->from(route('operations.assets'))
             ->post(route('admin.assets.import'), ['csv_file' => $file]);
 
         $response->assertOk()
@@ -432,7 +431,7 @@ class AdminDashboardTest extends TestCase
 
         $response = $this->followingRedirects()
             ->actingAs($admin)
-            ->from(route('admin.dashboard'))
+            ->from(route('operations.assets'))
             ->post(route('admin.assets.import'), ['csv_file' => $file]);
 
         $response->assertOk()

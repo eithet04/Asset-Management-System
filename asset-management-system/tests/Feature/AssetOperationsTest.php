@@ -323,7 +323,9 @@ class AssetOperationsTest extends TestCase
             'current_employee_id' => null,
         ]);
         $this->actingAs($manager)->get(route('operations.returns'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertRedirect(route('operations.assignments').'#returns');
+        $this->actingAs($manager)->get(route('operations.assignments'))
+            ->assertOk()->assertSeeText('Recent returns')->assertSeeText('Update')->assertSeeText('Delete');
     }
 
     public function test_employee_request_can_be_approved_and_fulfilled_in_one_step(): void
@@ -406,7 +408,7 @@ class AssetOperationsTest extends TestCase
             'status' => 'available',
         ]);
 
-        foreach (['assignments', 'returns', 'transfers', 'status', 'requests', 'reports', 'history'] as $page) {
+        foreach (['assignments', 'transfers', 'status', 'requests', 'reports', 'history'] as $page) {
             $this->actingAs($manager)->get(route("operations.{$page}"))
                 ->assertOk()
                 ->assertSee('class="app-nav"', false);
@@ -452,7 +454,7 @@ class AssetOperationsTest extends TestCase
             ->assertSee('<p class="app-nav-label">Workspace</p>', false)
             ->assertSee('<p class="app-nav-label">Asset operations</p>', false)
             ->assertSee('<p class="app-nav-label">Manage</p>', false)
-            ->assertSee(route('admin.categories'), false)
+            ->assertSee(route('operations.categories'), false)
             ->assertSee(route('admin.settings'), false);
 
         $this->actingAs($manager)->get(route('operations.assignments'))

@@ -43,7 +43,7 @@ class AssetRegistrySeederTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.dashboard'))
+            ->get(route('operations.assets'))
             ->assertOk()
             ->assertSeeText('Demo Laptop 01')
             ->assertSeeText('DEMO-AST-1001');

@@ -8,8 +8,7 @@
     $user = auth()->user();
     $role = $user->role?->slug;
     $searchUrl = match ($role) {
-        \App\Models\User::ROLE_ADMIN => route('admin.dashboard').'#assets',
-        \App\Models\User::ROLE_ASSET_CONTROLLER => route('operations.assets'),
+        \App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_ASSET_CONTROLLER => route('operations.assets'),
         default => null,
     };
 @endphp

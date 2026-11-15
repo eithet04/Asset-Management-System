@@ -47,12 +47,11 @@ final class Navigation
             User::ROLE_ADMIN => [
                 ['label' => 'Workspace', 'items' => [
                     ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'admin.dashboard'],
-                    ['label' => 'Asset register', 'icon' => 'assets', 'route' => 'admin.dashboard', 'fragment' => 'assets'],
+                    ['label' => 'Asset register', 'icon' => 'assets', 'route' => 'operations.assets'],
                     ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
                 ]],
                 ['label' => 'Asset operations', 'items' => [
-                    ['label' => 'Assignments', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Returns', 'icon' => 'returns', 'route' => 'operations.returns'],
+                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
                     ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
                     ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
                     ['label' => 'Request approvals', 'icon' => 'requests', 'route' => 'operations.requests'],
@@ -68,12 +67,11 @@ final class Navigation
                     ['label' => 'Asset history', 'icon' => 'history', 'route' => 'operations.history'],
                 ]],
                 ['label' => 'Manage', 'items' => [
-                    ['label' => 'Categories', 'icon' => 'categories', 'route' => 'admin.categories'],
+                    ['label' => 'Categories', 'icon' => 'categories', 'route' => 'operations.categories'],
                     ['label' => 'Locations', 'icon' => 'locations', 'route' => 'admin.locations'],
                     ['label' => 'Branches', 'icon' => 'branches', 'route' => 'admin.branches'],
                     ['label' => 'Departments', 'icon' => 'departments', 'route' => 'admin.departments'],
                     ['label' => 'User roles', 'icon' => 'users', 'route' => 'admin.users'],
-                    ['label' => 'Maintenance', 'icon' => 'maintenance', 'route' => 'admin.maintenance'],
                     ['label' => 'Settings', 'icon' => 'settings', 'route' => 'admin.settings'],
                 ]],
             ],
@@ -83,8 +81,7 @@ final class Navigation
                     ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
                 ]],
                 ['label' => 'Asset operations', 'items' => [
-                    ['label' => 'Assignments', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Returns', 'icon' => 'returns', 'route' => 'operations.returns'],
+                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
                     ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
                     ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
                     ['label' => 'Request approvals', 'icon' => 'requests', 'route' => 'operations.requests'],
@@ -111,8 +108,7 @@ final class Navigation
                     ['label' => 'Categories', 'icon' => 'categories', 'route' => 'operations.categories'],
                 ]],
                 ['label' => 'Daily operations', 'items' => [
-                    ['label' => 'Assignments', 'icon' => 'assignments', 'route' => 'operations.assignments'],
-                    ['label' => 'Returns', 'icon' => 'returns', 'route' => 'operations.returns'],
+                    ['label' => 'Assignments & returns', 'icon' => 'assignments', 'route' => 'operations.assignments'],
                     ['label' => 'Transfers', 'icon' => 'transfers', 'route' => 'operations.transfers'],
                     ['label' => 'Status & condition', 'icon' => 'status', 'route' => 'operations.status'],
                 ]],

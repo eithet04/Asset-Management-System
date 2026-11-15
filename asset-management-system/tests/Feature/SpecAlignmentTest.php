@@ -64,9 +64,10 @@ class SpecAlignmentTest extends TestCase
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
         $this->actingAs($finance);
 
-        foreach (['assignments', 'returns', 'transfers', 'status', 'warranties', 'verification', 'disposals', 'maintenance', 'people'] as $section) {
+        foreach (['assignments', 'transfers', 'status', 'warranties', 'verification', 'disposals', 'maintenance', 'people'] as $section) {
             $this->get(route("operations.{$section}"))->assertForbidden();
         }
+        $this->followingRedirects()->get(route('operations.returns'))->assertForbidden();
         $this->get(route('operations.reports'))->assertOk();
         $this->get(route('operations.assets'))->assertForbidden();
         $this->get(route('admin.dashboard'))->assertForbidden();
