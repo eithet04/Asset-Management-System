@@ -29,7 +29,7 @@ class AdminDashboardTest extends TestCase
         $response->assertDontSeeText('Need a hand?');
         $response->assertSee(route('operations.categories'));
         $response->assertSee(route('admin.locations'));
-        $response->assertSee('<p class="app-nav-label">Manage</p>', false);
+        $response->assertSee('data-nav-group="administration"', false);
         $response->assertSee(route('operations.assets'));
 
         // Phase 3: the asset register (with its registration form) lives on /operations/assets.

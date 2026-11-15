@@ -1,6 +1,12 @@
+{{--
+    The main menu. Single links sit at the top level; related pages are folded into
+    groups that open like a drop-down. The group holding the current page starts open.
+--}}
+@props(['menu'])
+
 @php
     $user = auth()->user();
-    $groups = \App\Support\Navigation::for($user);
+    $badgeText = fn (int $count): string => $count > 99 ? '99+' : (string) $count;
 @endphp
 
 <aside class="app-sidebar" id="app-sidebar" aria-label="Main navigation">
@@ -15,24 +21,46 @@
     </div>
 
     <nav class="app-nav" data-app-nav>
-        @foreach ($groups as $group)
-            <div class="app-nav-group">
-                <p class="app-nav-label">{{ $group['label'] }}</p>
-                <ul>
-                    @foreach ($group['items'] as $item)
-                        <li>
-                            <a @class(['app-nav-link', 'is-active' => $item['active']]) href="{{ $item['url'] }}" @if ($item['active']) aria-current="page" @endif>
-                                <x-icon :name="$item['icon']" />
-                                <span class="app-nav-text">{{ $item['label'] }}</span>
-                                @if ($item['badge'])
-                                    <span class="app-nav-badge" aria-label="{{ $item['badge'] }} new">{{ $item['badge'] > 99 ? '99+' : $item['badge'] }}</span>
+        <ul class="app-nav-list">
+            @foreach ($menu as $entry)
+                @if ($entry['type'] === 'group')
+                    <li>
+                        <details class="app-nav-group" name="app-nav-group" data-nav-group="{{ $entry['key'] }}"{{ $entry['active'] ? ' open' : '' }}>
+                            <summary @class(['app-nav-link', 'app-nav-summary', 'has-active' => $entry['active']])>
+                                <x-icon :name="$entry['icon']" />
+                                <span class="app-nav-text">{{ $entry['label'] }}</span>
+                                @if ($entry['badge'])
+                                    <span class="app-nav-badge app-nav-group-badge" aria-label="{{ $entry['badge'] }} new">{{ $badgeText($entry['badge']) }}</span>
                                 @endif
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
-            </div>
-        @endforeach
+                                <x-icon name="chevron-right" class="icon app-nav-chevron" />
+                            </summary>
+                            <ul class="app-nav-sublist">
+                                @foreach ($entry['items'] as $item)
+                                    <li>
+                                        <a @class(['app-nav-link', 'app-nav-sublink', 'is-active' => $item['active']]) href="{{ $item['url'] }}" @if ($item['active']) aria-current="page" @endif>
+                                            <span class="app-nav-text">{{ $item['label'] }}</span>
+                                            @if ($item['badge'])
+                                                <span class="app-nav-badge" aria-label="{{ $item['badge'] }} new">{{ $badgeText($item['badge']) }}</span>
+                                            @endif
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    </li>
+                @else
+                    <li>
+                        <a @class(['app-nav-link', 'is-active' => $entry['active']]) href="{{ $entry['url'] }}" @if ($entry['active']) aria-current="page" @endif>
+                            <x-icon :name="$entry['icon']" />
+                            <span class="app-nav-text">{{ $entry['label'] }}</span>
+                            @if ($entry['badge'])
+                                <span class="app-nav-badge" aria-label="{{ $entry['badge'] }} new">{{ $badgeText($entry['badge']) }}</span>
+                            @endif
+                        </a>
+                    </li>
+                @endif
+            @endforeach
+        </ul>
     </nav>
 
     <div class="app-sidebar-foot">

@@ -33,10 +33,10 @@ class DesignFoundationTest extends TestCase
     public function test_every_sidebar_link_opens_for_its_role(string $role): void
     {
         $user = $this->createUserWithRole($role);
-        $groups = Navigation::groupsFor($role);
-        $this->assertNotEmpty($groups, "The {$role} role has no menu.");
+        $links = Navigation::linksFor($role);
+        $this->assertNotEmpty($links, "The {$role} role has no menu.");
 
-        foreach (collect($groups)->pluck('items')->flatten(1) as $item) {
+        foreach ($links as $item) {
             $this->actingAs($user)
                 ->get(route($item['route'], $item['params'] ?? []))
                 ->assertOk();
@@ -66,11 +66,45 @@ class DesignFoundationTest extends TestCase
         foreach (['asset-controller.dashboard', 'operations.assets', 'operations.transfers', 'operations.reports'] as $route) {
             $html = $this->actingAs($assetController)->get(route($route))->assertOk()->getContent();
             preg_match('/<nav class="app-nav".*?<\/nav>/s', $html, $match);
-            $withoutHighlight = preg_replace('/(is-active|aria-current="page")/', '', $match[0]);
+            $withoutHighlight = preg_replace('/(is-active|has-active|aria-current="page"| open(?=>))/', '', $match[0]);
             $menus[$route] = preg_replace(['/\s+/', '/\s+"/'], [' ', '"'], $withoutHighlight);
         }
 
         $this->assertCount(1, array_unique($menus));
+    }
+
+    public function test_only_the_menu_group_holding_the_current_page_starts_open(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+
+        $this->actingAs($admin)->get(route('operations.purchases'))
+            ->assertOk()
+            ->assertSee('data-nav-group="purchasing" open>', false)
+            ->assertSee('data-nav-group="assets">', false)
+            ->assertSee('data-nav-group="administration">', false)
+            ->assertSeeInOrder(['app-breadcrumb', 'Purchasing', 'Purchase management'], false);
+
+        $html = $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('" open>', $html, 'No group should be open on a top-level page.');
+    }
+
+    public function test_every_role_menu_is_compact(): void
+    {
+        foreach (User::ROLES as $role) {
+            $this->assertLessThanOrEqual(9, count(Navigation::menuFor($role)), "The {$role} menu has too many top-level rows.");
+        }
+    }
+
+    public function test_the_logo_and_favicon_are_shown(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+
+        $this->actingAs($finance)->get(route('finance.dashboard'))
+            ->assertOk()
+            ->assertSee('class="app-logo"', false)
+            ->assertSee('favicon.svg', false);
+
+        $this->assertFileExists(public_path('favicon.svg'));
     }
 
     public function test_unread_notifications_show_as_a_sidebar_badge(): void

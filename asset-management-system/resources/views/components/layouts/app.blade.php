@@ -11,6 +11,12 @@
         \App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_ASSET_CONTROLLER => route('operations.assets'),
         default => null,
     };
+
+    // The breadcrumb follows the sidebar: a page inside a menu group shows that group's name,
+    // a top-level page (Dashboard, Notifications) shows just its title.
+    $menu = \App\Support\Navigation::for($user);
+    $section = \App\Support\Navigation::activeGroupLabel($menu)
+        ?? (\App\Support\Navigation::activeIsTopLevel($menu) ? null : $section);
 @endphp
 
 <!DOCTYPE html>
@@ -31,7 +37,7 @@
     <a class="app-skip-link" href="#main-content">Skip to content</a>
 
     <div class="app-shell">
-        <x-sidebar />
+        <x-sidebar :menu="$menu" />
         <div class="app-backdrop" data-sidebar-close hidden></div>
 
         <div class="app-main">
