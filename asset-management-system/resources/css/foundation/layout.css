@@ -425,6 +425,11 @@ html[data-theme='dark'] [data-theme-toggle] [data-theme-icon='sun'] {
     outline: none;
 }
 
+/* Links to #sections land below the sticky top bar */
+.app-content [id] {
+    scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+}
+
 .app-backdrop {
     position: fixed;
     inset: 0;

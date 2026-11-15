@@ -102,7 +102,7 @@ class AssetController extends Controller
         ]);
         $importedCount = $importAssets->handle($validated['csv_file'], $request->user()->id);
 
-        return to_route('admin.dashboard')
+        return to_route('operations.assets')
             ->with('status', "Imported {$importedCount} assets from CSV.");
     }
 

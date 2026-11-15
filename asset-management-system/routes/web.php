@@ -9,6 +9,7 @@ use App\Http\Controllers\DepartmentManagerController;
 use App\Http\Controllers\ItTechnicianDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ViewerDashboardController;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
@@ -39,9 +40,17 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::post('/admin/assets', [AssetController::class, 'store'])->name('admin.assets.store');
     Route::put('/admin/assets/{asset}', [AssetController::class, 'update'])->name('admin.assets.update');
     Route::get('/admin/management', fn () => to_route('admin.categories'))->name('admin.management');
-    Route::get('/admin/categories', [ManagementController::class, 'index'])
-        ->defaults('section', 'categories')
-        ->name('admin.categories');
+    /*
+     * Phase 3 page merge: Categories and Maintenance each have one page now,
+     * /operations/categories and /operations/maintenance. The old admin URLs
+     * redirect there and keep any flash message. To undo, revert the
+     * "Phase 3 merge duplicate pages" commit (see docs/CHANGELOG.md).
+     */
+    Route::get('/admin/categories', function (): RedirectResponse {
+        session()->reflash();
+
+        return to_route('operations.categories');
+    })->name('admin.categories');
     Route::get('/admin/locations', [ManagementController::class, 'index'])
         ->defaults('section', 'locations')
         ->name('admin.locations');
@@ -54,9 +63,11 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::get('/admin/users', [ManagementController::class, 'index'])
         ->defaults('section', 'users')
         ->name('admin.users');
-    Route::get('/admin/maintenance', [ManagementController::class, 'index'])
-        ->defaults('section', 'maintenance')
-        ->name('admin.maintenance');
+    Route::get('/admin/maintenance', function (): RedirectResponse {
+        session()->reflash();
+
+        return to_route('operations.maintenance');
+    })->name('admin.maintenance');
     Route::get('/admin/settings', [ManagementController::class, 'index'])
         ->defaults('section', 'settings')
         ->name('admin.settings');
@@ -143,10 +154,19 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
 });
 
 Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer'])->prefix('operations')->name('operations.')->group(function (): void {
-    foreach (['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
+    foreach (['assignments', 'transfers', 'status', 'history', 'reports', 'requests', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);
     }
+    /*
+     * Phase 3 page merge: Returns live on the Assignments page (#returns).
+     * The old URL redirects there and keeps any flash message.
+     */
+    Route::get('/returns', function (): RedirectResponse {
+        session()->reflash();
+
+        return redirect()->to(route('operations.assignments').'#returns');
+    })->name('returns');
     Route::post('/assignments', [AssetOperationsController::class, 'storeAssignment'])->name('assignments.store');
     Route::post('/returns/{assignment}', [AssetOperationsController::class, 'storeReturn'])->name('returns.store');
     Route::post('/transfers', [AssetOperationsController::class, 'storeTransfer'])->name('transfers.store');

@@ -36,7 +36,17 @@
                         </form>
                     </section>
                     <section class="management-section">
-                        <div class="management-section-heading"><div><h2>All assets</h2><p>Search and filter the live asset register.</p></div></div>
+                        <div class="management-section-heading"><div><h2>All assets</h2><p>Search and filter the live asset register.</p></div>@if (auth()->user()->role?->slug === 'admin')<a class="button button-secondary" href="{{ route('admin.assets.export', array_filter($filters ?? [])) }}">Export CSV</a>@endif</div>
+                        @if (auth()->user()->role?->slug === 'admin')
+                            <form class="management-create-form" method="POST" action="{{ route('admin.assets.import') }}" enctype="multipart/form-data" id="import-assets">
+                                @csrf
+                                <label class="form-field">Import asset CSV<input name="csv_file" type="file" accept=".csv,text/csv" required></label>
+                                <button class="button button-secondary" type="submit">Import CSV</button>
+                            </form>
+                            @if ($errors->import->any())
+                                <div class="management-alert management-alert-error" role="alert"><ul>@foreach ($errors->import->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+                            @endif
+                        @endif
                         <form method="GET" action="{{ route('operations.assets') }}" class="management-create-form">
                             <label class="form-field">Search<input name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Code, name, serial or category"></label>
                             <label class="form-field">Category<select name="category_id"><option value="">All categories</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(($filters['category_id'] ?? '') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
@@ -57,7 +67,32 @@
                         </tbody></table></div>{{ $assets->links() }}
                     </section>
                 @elseif ($section === 'categories')
+                    @if (auth()->user()->role?->slug === 'admin')
+                    <section class="management-section" id="categories">
+                        <div class="management-section-heading"><div><h2>Asset categories</h2><p>Keep existing asset history by archiving categories instead of deleting them.</p></div></div>
+                        <form class="management-create-form" method="POST" action="{{ route('admin.categories.store') }}">
+                            @csrf
+                            <label class="form-field">Category name<input name="name" value="{{ old('name') }}" required maxlength="255" placeholder="e.g. Tablet"></label>
+                            <button class="button button-primary" type="submit">Add category</button>
+                        </form>
+                        <div class="management-table-wrap"><table class="management-table">
+                            <thead><tr><th>Name</th><th>Assets</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody>@forelse ($categories as $category)
+                                <tr>
+                                    <td><form id="category-{{ $category->id }}" method="POST" action="{{ route('admin.categories.update', $category) }}">@csrf @method('PUT')</form><input form="category-{{ $category->id }}" name="name" value="{{ $category->name }}" required maxlength="255" aria-label="Category name"></td>
+                                    <td>{{ $category->assets_count }}</td>
+                                    <td><select form="category-{{ $category->id }}" name="is_active" aria-label="Category status"><option value="1" @selected($category->is_active)>Active</option><option value="0" @selected(! $category->is_active)>Archived</option></select></td>
+                                    <td>
+                                        <button class="button button-secondary" form="category-{{ $category->id }}" type="submit">Update</button>
+                                        <form method="POST" action="{{ route('admin.categories.destroy', $category) }}" data-confirm="Delete this category from active use? Existing asset records will be retained." data-confirm-button="Delete">@csrf @method('DELETE')<button class="button button-secondary" type="submit">Delete</button></form>
+                                    </td>
+                                </tr>
+                            @empty<tr><td colspan="4">No categories yet. Add one above.</td></tr>@endforelse</tbody>
+                        </table></div>{{ $categories->links() }}
+                    </section>
+                    @else
                     <section class="management-section"><div class="management-section-heading"><div><h2>Asset categories</h2><p>Read-only list. The System Admin manages category setup.</p></div></div><div class="management-table-wrap"><table class="management-table"><thead><tr><th>Code</th><th>Category</th><th>Parent category</th><th>Assets</th><th>Status</th></tr></thead><tbody>@forelse ($categories as $category)<tr><td>{{ $category->code ?? '—' }}</td><td>{{ $category->name }}</td><td>{{ $category->parent?->name ?? '—' }}</td><td>{{ $category->assets_count }}</td><td>{{ $category->is_active ? 'Active' : 'Inactive' }}</td></tr>@empty<tr><td colspan="5">No categories are configured.</td></tr>@endforelse</tbody></table></div>{{ $categories->links() }}</section>
+                    @endif
                 @elseif ($section === 'assignments')
                     <section class="management-section" id="assignment-history">
                         <div class="management-section-heading"><div><h2>Assign an available asset</h2><p>Only assets marked Available can be assigned.</p></div></div>
@@ -103,7 +138,7 @@
                 @endif
 
                 @if (in_array($section, ['assignments', 'returns'], true))
-                    <section class="management-section">
+                    <section class="management-section" id="returns">
                         <div class="management-section-heading"><div><h2>Record an asset return</h2><p>Close an active assignment and set the asset’s next status.</p></div></div>
                         <div class="management-table-wrap"><table class="management-table">
                             <thead><tr><th>Asset / holder</th><th>Assigned</th><th>Return date</th><th>Condition</th><th>Next status</th><th>Remarks</th><th>Action</th></tr></thead>
