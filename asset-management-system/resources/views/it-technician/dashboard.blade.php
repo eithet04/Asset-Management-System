@@ -50,6 +50,4 @@
             </tbody>
         </x-table>
     </x-card>
-
-    <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="route('it.profile.update')" :password-action="route('it.password.update')" />
 @endsection

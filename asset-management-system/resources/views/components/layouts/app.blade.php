@@ -17,6 +17,10 @@
     $menu = \App\Support\Navigation::for($user);
     $section = \App\Support\Navigation::activeGroupLabel($menu)
         ?? (\App\Support\Navigation::activeIsTopLevel($menu) ? null : $section);
+
+    // The bell in the top bar reuses the menu's unread count, so no extra query.
+    $notificationsUrl = route($role === \App\Models\User::ROLE_EMPLOYEE ? 'employee.notifications' : 'operations.notifications');
+    $unreadCount = (int) (collect($menu)->firstWhere('label', 'Notifications')['badge'] ?? 0);
 @endphp
 
 <!DOCTYPE html>
@@ -67,6 +71,35 @@
                         <x-icon name="moon" data-theme-icon="moon" />
                         <x-icon name="sun" data-theme-icon="sun" />
                     </button>
+
+                    <a @class(['app-icon-button', 'app-bell', 'is-active' => request()->routeIs('operations.notifications', 'employee.notifications')]) href="{{ $notificationsUrl }}" aria-label="Notifications{{ $unreadCount ? ', '.$unreadCount.' unread' : '' }}" title="Notifications">
+                        <x-icon name="notifications" />
+                        @if ($unreadCount)
+                            <span class="app-bell-dot" aria-hidden="true">{{ $unreadCount > 9 ? '9+' : $unreadCount }}</span>
+                        @endif
+                    </a>
+
+                    <details class="app-user-menu" data-user-menu>
+                        <summary class="app-user-button" aria-label="Account menu for {{ $user->name }}">
+                            <span class="app-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                            <span class="app-user-button-text">
+                                <strong>{{ $user->name }}</strong>
+                                <small>{{ $user->role?->name }}</small>
+                            </span>
+                            <x-icon name="chevron-right" class="icon app-user-chevron" />
+                        </summary>
+                        <div class="app-user-panel">
+                            <div class="app-user-panel-head">
+                                <strong>{{ $user->name }}</strong>
+                                <small>{{ $user->email }}</small>
+                            </div>
+                            <a @class(['app-user-item', 'is-active' => request()->routeIs('account')]) href="{{ route('account') }}"><x-icon name="profile" /> My profile</a>
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button class="app-user-item" type="submit"><x-icon name="logout" /> Sign out</button>
+                            </form>
+                        </div>
+                    </details>
                 </div>
             </header>
 

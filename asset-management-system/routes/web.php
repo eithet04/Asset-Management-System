@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AssetController;
 use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
@@ -105,6 +106,8 @@ Route::middleware(['auth', 'role:finance_officer'])->group(function (): void {
 Route::middleware(['auth', 'role:department_manager'])->group(function (): void {
     Route::get('/department', [DepartmentManagerController::class, 'dashboard'])->name('department.dashboard');
 });
+
+Route::middleware('auth')->get('/account', AccountController::class)->name('account');
 
 Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
     Route::get('/asset-controller', [AssetOperationsController::class, 'assetControllerDashboard'])

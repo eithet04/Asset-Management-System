@@ -62,16 +62,5 @@
                 </tbody>
             </x-table>
         </x-card>
-
-        <x-card title="My profile" description="Your account and department details." id="profile">
-            <div class="ui-profile">
-                <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                <div><span class="ui-cell-main">{{ $user->name }}</span><span class="ui-cell-sub">Department Manager</span></div>
-            </div>
-            <dl class="ui-details">
-                <div><dt>Email address</dt><dd>{{ $user->email }}</dd></div>
-                <div><dt>Department</dt><dd>{{ $profileEmployee?->department?->name ?? $department->name }}</dd></div>
-            </dl>
-        </x-card>
     </div>
 </x-layouts.app>

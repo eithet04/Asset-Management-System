@@ -69,7 +69,5 @@
                 @endif
             </x-dialog>
         @endforeach
-
-        <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="route('asset-controller.profile.update')" :password-action="route('asset-controller.password.update')" />
     </div>
 </x-layouts.app>

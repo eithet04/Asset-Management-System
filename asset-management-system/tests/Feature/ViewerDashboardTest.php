@@ -167,13 +167,13 @@ class ViewerDashboardTest extends TestCase
             'phone' => '',
             'role_id' => $adminRole->id,
             'is_active' => false,
-        ])->assertRedirect(route('viewer.dashboard'));
+        ])->assertRedirect(route('account'));
 
         $this->put(route('viewer.password.update'), [
             'current_password' => 'Secure-password1!',
             'password' => 'New-secure-password2!',
             'password_confirmation' => 'New-secure-password2!',
-        ])->assertRedirect(route('viewer.dashboard'));
+        ])->assertRedirect(route('account'));
 
         $this->assertDatabaseHas('users', [
             'id' => $viewer->id,

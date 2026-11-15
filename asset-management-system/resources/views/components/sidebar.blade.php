@@ -1,11 +1,11 @@
 {{--
     The main menu. Single links sit at the top level; related pages are folded into
     groups that open like a drop-down. The group holding the current page starts open.
+    The signed-in user, My profile and Sign out live in the user menu in the top bar.
 --}}
 @props(['menu'])
 
 @php
-    $user = auth()->user();
     $badgeText = fn (int $count): string => $count > 99 ? '99+' : (string) $count;
 @endphp
 
@@ -63,19 +63,4 @@
         </ul>
     </nav>
 
-    <div class="app-sidebar-foot">
-        <div class="app-user">
-            <span class="app-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-            <span class="app-user-text">
-                <strong>{{ $user->name }}</strong>
-                <small>{{ $user->role?->name }}</small>
-            </span>
-        </div>
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-            <button class="app-icon-button app-signout" type="submit" aria-label="Sign out" title="Sign out">
-                <x-icon name="logout" />
-            </button>
-        </form>
-    </div>
 </aside>

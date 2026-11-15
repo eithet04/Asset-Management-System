@@ -40,7 +40,7 @@ class ProfileController extends Controller
             Storage::disk('public')->delete($oldPhoto);
         }
 
-        return to_route($user->dashboardRoute() ?? 'viewer.dashboard')->with('status', 'Profile updated.');
+        return to_route('account')->with('status', 'Profile updated.');
     }
 
     public function updatePassword(Request $request): RedirectResponse
@@ -52,6 +52,6 @@ class ProfileController extends Controller
         $request->user()->update(['password' => $validated['password']]);
         $request->session()->regenerate();
 
-        return to_route($request->user()->dashboardRoute() ?? 'viewer.dashboard')->with('status', 'Password changed successfully.');
+        return to_route('account')->with('status', 'Password changed successfully.');
     }
 }

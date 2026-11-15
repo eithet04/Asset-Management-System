@@ -242,26 +242,7 @@
     text-align: center;
 }
 
-.app-sidebar-foot {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-    border-top: 1px solid var(--color-sidebar-border);
-}
-
-.app-sidebar-foot form {
-    margin: 0;
-}
-
-.app-user {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-3);
-}
+/* Top bar: notification bell and the user menu (My profile, Sign out) */
 
 .app-avatar {
     display: grid;
@@ -270,43 +251,190 @@
     flex: none;
     place-items: center;
     border-radius: var(--radius-full);
-    color: var(--color-sidebar-ink-strong);
-    background: var(--color-sidebar-active);
+    color: var(--color-primary-ink);
+    background: var(--color-primary-soft);
     font-size: var(--text-sm);
     font-weight: 600;
 }
 
-.app-user-text {
-    display: grid;
-    min-width: 0;
-    line-height: 1.3;
+.app-bell {
+    position: relative;
 }
 
-.app-user-text strong,
-.app-user-text small {
+.app-bell.is-active {
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+}
+
+.app-bell-dot {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border: 2px solid var(--color-surface);
+    border-radius: var(--radius-full);
+    color: #fff;
+    background: var(--color-danger);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 12px;
+    text-align: center;
+    box-sizing: content-box;
+}
+
+.app-user-menu {
+    position: relative;
+}
+
+.app-user-button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 3px var(--space-2) 3px 3px;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    list-style: none;
+    transition: background-color 0.15s ease;
+}
+
+.app-user-button::-webkit-details-marker {
+    display: none;
+}
+
+.app-user-button:hover,
+.app-user-menu[open] > .app-user-button {
+    background: var(--color-surface-muted);
+}
+
+.app-user-button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.app-user-button-text {
+    display: grid;
+    max-width: 160px;
+    line-height: 1.25;
+}
+
+.app-user-button-text strong,
+.app-user-button-text small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.app-user-text strong {
-    color: var(--color-sidebar-ink-strong);
+.app-user-button-text strong {
+    color: var(--color-ink);
     font-size: var(--text-sm);
     font-weight: 600;
 }
 
-.app-user-text small {
-    color: var(--color-sidebar-label);
+.app-user-button-text small {
+    color: var(--color-subtle);
     font-size: var(--text-xs);
 }
 
-.app-signout {
-    color: var(--color-sidebar-ink);
+.app-user-chevron {
+    width: 14px !important;
+    height: 14px !important;
+    color: var(--color-subtle);
+    transform: rotate(90deg);
+    transition: transform 0.18s ease;
 }
 
-.app-signout:hover {
-    color: var(--color-sidebar-ink-strong);
-    background: var(--color-sidebar-hover);
+.app-user-menu[open] .app-user-chevron {
+    transform: rotate(-90deg);
+}
+
+.app-user-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 40;
+    display: grid;
+    width: 240px;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-lg, 0 12px 32px rgb(15 23 38 / 0.14));
+    animation: app-pop-in 0.14s ease-out;
+    transform-origin: top right;
+}
+
+.app-user-panel form {
+    margin: 0;
+}
+
+.app-user-panel-head {
+    display: grid;
+    gap: 2px;
+    margin-bottom: var(--space-1);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.app-user-panel-head strong {
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+}
+
+.app-user-panel-head small {
+    overflow: hidden;
+    color: var(--color-subtle);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+}
+
+.app-user-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    color: var(--color-ink);
+    background: none;
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.app-user-item .icon {
+    width: 16px;
+    height: 16px;
+    color: var(--color-muted);
+}
+
+.app-user-item:hover,
+.app-user-item:focus-visible,
+.app-user-item.is-active {
+    outline: none;
+    background: var(--color-surface-muted);
+}
+
+@keyframes app-pop-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+}
+
+@media (max-width: 640px) {
+    .app-user-button-text,
+    .app-user-chevron {
+        display: none;
+    }
+
+    .app-user-button {
+        padding: 2px;
+    }
 }
 
 /* Main column */

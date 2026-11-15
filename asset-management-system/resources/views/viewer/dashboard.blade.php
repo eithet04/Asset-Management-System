@@ -33,6 +33,4 @@
             </x-empty-state>
         </x-card>
     @endif
-
-    <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="route('viewer.profile.update')" :password-action="route('viewer.password.update')" />
 @endsection

@@ -8,17 +8,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Phase 5: the Asset Controller menu's "My profile" link now has a profile card to land on.
+ * Phase 5: the Asset Controller can edit their own profile.
+ * Phase 6: the profile lives on the shared "My profile" page (user menu in the top bar).
  */
 class AssetControllerProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_asset_controller_dashboard_has_the_profile_card_the_menu_links_to(): void
+    public function test_asset_controller_profile_page_has_the_edit_forms(): void
     {
         $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
 
-        $this->actingAs($controller)->get(route('asset-controller.dashboard'))
+        $this->actingAs($controller)->get(route('account'))
             ->assertOk()
             ->assertSee('id="my-profile"', false)
             ->assertSee(route('asset-controller.profile.update'), false)
@@ -31,7 +32,7 @@ class AssetControllerProfileTest extends TestCase
 
         $this->actingAs($controller)
             ->put(route('asset-controller.profile.update'), ['name' => 'Renamed Controller', 'email' => 'controller-new@gmail.com'])
-            ->assertRedirect(route('asset-controller.dashboard'))
+            ->assertRedirect(route('account'))
             ->assertSessionHas('status', 'Profile updated.');
 
         $this->assertSame('Renamed Controller', $controller->fresh()->name);
