@@ -107,6 +107,24 @@ class UiRefreshTest extends TestCase
         }
     }
 
+    public function test_employee_request_and_return_forms_open_in_dialogs(): void
+    {
+        $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+
+        $this->actingAs($employee)->get(route('employee.dashboard'))
+            ->assertOk()
+            ->assertSee('<dialog class="ui-dialog', false)
+            ->assertSee('id="asset-request"', false)
+            ->assertSee('id="return-request"', false)
+            ->assertSee('data-dialog-open="asset-request"', false);
+
+        $this->actingAs($employee)->followingRedirects()
+            ->from(route('employee.dashboard'))
+            ->post(route('employee.requests.store'), ['_dialog' => 'asset-request', 'requested_asset' => '', 'business_reason' => 'short'])
+            ->assertOk()
+            ->assertSee('data-open-on-load', false);
+    }
+
     private function createUserWithRole(string $slug): User
     {
         $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => ucfirst(str_replace('_', ' ', $slug))]);
