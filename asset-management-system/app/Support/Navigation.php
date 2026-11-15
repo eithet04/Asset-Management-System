@@ -187,6 +187,7 @@ final class Navigation
             ],
             User::ROLE_FINANCE_OFFICER => [
                 ['label' => 'Workspace', 'items' => [
+                    ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'finance.dashboard'],
                     ['label' => 'Purchases', 'icon' => 'purchases', 'route' => 'operations.purchases'],
                     ['label' => 'Reports', 'icon' => 'reports', 'route' => 'operations.reports'],
                     ['label' => 'Notifications', 'icon' => 'notifications', 'route' => 'operations.notifications', 'badge' => 'notifications'],
