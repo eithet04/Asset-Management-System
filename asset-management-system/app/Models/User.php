@@ -60,7 +60,7 @@ class User extends Authenticatable
             self::ROLE_IT_TECHNICIAN => 'it.dashboard',
             self::ROLE_HR_ADMIN_STAFF => 'operations.people',
             self::ROLE_MANAGEMENT_VIEWER => 'viewer.dashboard',
-            self::ROLE_FINANCE_OFFICER => 'operations.purchases',
+            self::ROLE_FINANCE_OFFICER => 'finance.dashboard',
             default => null,
         };
     }

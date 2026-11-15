@@ -6,7 +6,9 @@ use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\DepartmentManagerController;
+use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\ItTechnicianDashboardController;
+use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ViewerDashboardController;
 use Illuminate\Http\RedirectResponse;
@@ -93,8 +95,11 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
 });
 
 Route::middleware(['auth', 'role:manager,department_manager'])->group(function (): void {
-    Route::get('/manager', [AssetOperationsController::class, 'index'])
-        ->defaults('section', 'assignments')->name('manager.dashboard');
+    Route::get('/manager', ManagerDashboardController::class)->name('manager.dashboard');
+});
+
+Route::middleware(['auth', 'role:finance_officer'])->group(function (): void {
+    Route::get('/finance', FinanceDashboardController::class)->name('finance.dashboard');
 });
 
 Route::middleware(['auth', 'role:department_manager'])->group(function (): void {

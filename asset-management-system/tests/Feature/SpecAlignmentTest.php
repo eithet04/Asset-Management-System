@@ -17,11 +17,16 @@ class SpecAlignmentTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_finance_officer_lands_on_purchases_and_sees_only_its_own_menu(): void
+    public function test_finance_officer_lands_on_its_dashboard_and_sees_only_its_own_menu(): void
     {
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
 
-        $this->assertSame('operations.purchases', $finance->dashboardRoute());
+        $this->assertSame('finance.dashboard', $finance->dashboardRoute());
+        $this->actingAs($finance)->get(route('finance.dashboard'))
+            ->assertOk()
+            ->assertSeeText('Purchases this month')
+            ->assertSeeText('Warranties expiring soon')
+            ->assertSee(route('operations.purchases'), false);
         $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
             ->assertSee('Record a purchase')
