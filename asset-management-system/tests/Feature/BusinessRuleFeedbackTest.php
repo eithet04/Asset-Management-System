@@ -81,7 +81,7 @@ class BusinessRuleFeedbackTest extends TestCase
         $this->assertSame('Asia/Yangon', config('app.timezone'));
     }
 
-    public function test_status_table_puts_each_control_in_its_own_column(): void
+    public function test_status_changes_happen_in_a_dialog_per_asset(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $category = Category::query()->create(['code' => 'PHONE', 'name' => 'Phone']);
@@ -94,10 +94,11 @@ class BusinessRuleFeedbackTest extends TestCase
 
         $this->actingAs($admin)->get(route('operations.status'))
             ->assertOk()
-            ->assertSee('id="status-form-'.$asset->id.'"', false)
-            ->assertSee('form="status-form-'.$asset->id.'" name="status"', false)
-            ->assertSee('form="status-form-'.$asset->id.'" name="condition"', false)
-            ->assertDontSee('colspan="3"', false);
+            ->assertSee('data-dialog-open="status-'.$asset->id.'"', false)
+            ->assertSee('id="status-'.$asset->id.'"', false)
+            ->assertSee('action="'.route('operations.status.update', $asset).'"', false)
+            ->assertSee('id="field-status-'.$asset->id.'-status"', false)
+            ->assertSee('id="field-status-'.$asset->id.'-condition"', false);
     }
 
     public function test_deactivate_is_hidden_on_your_own_row_and_on_inactive_users(): void

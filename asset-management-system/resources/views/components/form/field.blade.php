@@ -7,6 +7,10 @@
 
     For anything custom, put your own control in the slot; it is used instead.
     Extra attributes (required, maxlength, min, placeholder...) go on the control.
+
+    scope: inside an <x-dialog-form>, pass the dialog id. The field then only
+    refills typed input and shows errors when that dialog was the one submitted,
+    so one failed Edit doesn't leak into every other form on the page.
 --}}
 @props([
     'name',
@@ -17,13 +21,16 @@
     'placeholder' => null,
     'hint' => null,
     'id' => null,
+    'scope' => null,
+    'wide' => false,
 ])
 
 @php
-    $fieldId = $id ?? 'field-'.\Illuminate\Support\Str::slug(str_replace(['[', ']'], '-', $name));
+    $fieldId = $id ?? 'field-'.($scope ? $scope.'-' : '').\Illuminate\Support\Str::slug(str_replace(['[', ']'], '-', $name));
     $errorKey = trim(str_replace(['[', ']'], ['.', ''], $name), '.');
-    $hasError = $errors->has($errorKey);
-    $current = old($errorKey, $value);
+    $isSubmittedForm = old('_dialog') === $scope;
+    $hasError = $isSubmittedForm && $errors->has($errorKey);
+    $current = $isSubmittedForm ? old($errorKey, $value) : $value;
     $describedBy = trim(($hint ? $fieldId.'-hint ' : '').($hasError ? $fieldId.'-error' : ''));
     $controlAttributes = $attributes->merge([
         'id' => $fieldId,
@@ -34,7 +41,7 @@
     ]);
 @endphp
 
-<div @class(['ui-field', 'has-error' => $hasError])>
+<div @class(['ui-field', 'ui-field-full' => $wide, 'has-error' => $hasError])>
     <label class="ui-label" for="{{ $fieldId }}">
         {{ $label }}
         @if ($attributes->has('required'))

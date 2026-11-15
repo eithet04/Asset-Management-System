@@ -22,11 +22,11 @@ class AdminManagementTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
         foreach ([
-            'admin.locations' => ['Manage Locations', 'Add location', 'Add category'],
-            'admin.branches' => ['Manage Branches', 'Add branch', 'Add department'],
-            'admin.departments' => ['Manage Departments', 'Add department', 'Add branch'],
-            'admin.users' => ['Manage User roles', 'User roles & access', 'Add category'],
-            'admin.settings' => ['Manage Company settings', 'Update settings', 'Add category'],
+            'admin.locations' => ['Locations', 'Add location', 'Add category'],
+            'admin.branches' => ['Branches', 'Add branch', 'Add department'],
+            'admin.departments' => ['Departments', 'Add department', 'Add branch'],
+            'admin.users' => ['User roles', 'Add user', 'Add category'],
+            'admin.settings' => ['Company settings', 'Save settings', 'Add category'],
         ] as $route => [$heading, $expectedContent, $absentContent]) {
             $this->actingAs($admin)
                 ->get(route($route))
@@ -61,7 +61,7 @@ class AdminManagementTest extends TestCase
 
         $category = Category::query()->where('code', 'TABLET')->firstOrFail();
         $this->actingAs($admin)->get(route('operations.categories'))
-            ->assertOk()->assertSee('value="Tablet"', false)->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSee('value="Tablet"', false)->assertSeeText('Edit')->assertSeeText('Delete');
         $this->actingAs($admin)->put(route('admin.categories.update', $category), [
             'name' => 'Tablet computers',
             'is_active' => '0',
@@ -130,9 +130,9 @@ class AdminManagementTest extends TestCase
             ->assertDontSeeText('Parent location')
             ->assertDontSeeText('Description')
             ->assertSeeText('Manage branches')
-            ->assertSee('data-location-edit-row hidden', false)
-            ->assertSee('data-location-edit-cancel', false)
-            ->assertSeeText('Update')
+            ->assertSee('data-dialog-open="edit-location-', false)
+            ->assertSee('id="edit-location-', false)
+            ->assertSeeText('Edit')
             ->assertSeeText('Delete');
     }
 
@@ -173,7 +173,7 @@ class AdminManagementTest extends TestCase
         ])->assertRedirect(route('admin.departments'));
         $department = Department::query()->where('name', 'Finance')->firstOrFail();
         $this->actingAs($admin)->get(route('admin.departments'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
         $this->actingAs($admin)->put(route('admin.departments.update', $department), [
             'name' => 'Finance and Accounts',
             'description' => 'Finance team',
@@ -192,7 +192,7 @@ class AdminManagementTest extends TestCase
         ])->assertRedirect(route('admin.branches'));
         $branch = Branch::query()->where('name', 'Yangon Office')->firstOrFail();
         $this->actingAs($admin)->get(route('admin.branches'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
         $this->actingAs($admin)->put(route('admin.branches.update', $branch), [
             'name' => 'Yangon Main Office',
             'address' => 'City Center',
@@ -228,7 +228,7 @@ class AdminManagementTest extends TestCase
         $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
 
         $this->actingAs($admin)->get(route('admin.users'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Deactivate');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Deactivate');
         $this->actingAs($admin)->delete(route('admin.users.destroy', $employee))
             ->assertRedirect(route('admin.users'));
         $this->assertDatabaseHas('users', ['id' => $employee->id, 'is_active' => false]);

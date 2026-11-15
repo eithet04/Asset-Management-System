@@ -1,0 +1,109 @@
+@php
+    $categoryOptions = $categories->pluck('name', 'id')->all();
+    $locationOptions = $locations->pluck('name', 'id')->all();
+    $departmentOptions = $departments->pluck('name', 'id')->all();
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$descriptions['assets']">
+    <x-slot:actions>
+        @if ($role === 'admin')
+            <a class="ui-btn ui-btn-secondary" href="{{ route('admin.assets.export', array_filter($filters ?? [])) }}"><x-icon name="download" /> Export CSV</a>
+            <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="import-assets"><x-icon name="upload" /> Import CSV</button>
+        @endif
+        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="register-asset"><x-icon name="plus" /> Register asset</button>
+    </x-slot:actions>
+</x-page-header>
+
+<x-flash-messages />
+@if ($errors->import->any())
+    <x-alert tone="danger">
+        <strong>The CSV file could not be imported:</strong>
+        <ul>@foreach ($errors->import->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+    </x-alert>
+@endif
+
+<x-table caption="Assets">
+    <x-slot:toolbar>
+        <form class="ui-filters" method="GET" action="{{ route('operations.assets') }}">
+            <x-form.field name="q" label="Search" :value="$filters['q'] ?? ''" placeholder="Code, name, serial or category" type="search" id="filter-q" />
+            <x-form.field name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="All categories" :value="$filters['category_id'] ?? ''" id="filter-category" />
+            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="All departments" :value="$filters['department_id'] ?? ''" id="filter-department" />
+            <x-form.field name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="All locations" :value="$filters['location_id'] ?? ''" id="filter-location" />
+            <x-form.field name="condition" label="Condition" type="select" :options="$conditionOptions" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
+            <x-form.field name="status" label="Status" type="select" :options="$statusOptions" placeholder="All statuses" :value="$filters['status'] ?? ''" id="filter-status" />
+            <div class="ui-filters-actions">
+                <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
+                <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assets') }}">Clear</a>
+            </div>
+        </form>
+    </x-slot:toolbar>
+
+    <thead>
+        <tr><th>Asset</th><th>Category</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr>
+    </thead>
+    <tbody>
+        @forelse ($assets as $asset)
+            @php
+                $department = $asset->currentEmployee?->department?->name ?? $asset->assignments->sortByDesc('assigned_at')->first()?->department?->name;
+            @endphp
+            <tr>
+                <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}@if ($asset->serial_number) · SN {{ $asset->serial_number }}@endif</span></td>
+                <td>{{ $asset->category?->name ?? '—' }}</td>
+                <td><span class="ui-cell-main">{{ $formatName($asset->currentEmployee) ?? '—' }}</span>@if ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
+                <td>{{ $asset->location?->name ?? '—' }}</td>
+                <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
+                <td class="ui-col-actions">
+                    <div class="ui-actions">
+                        <a class="ui-btn ui-btn-ghost ui-btn-sm" href="{{ route('operations.history', ['asset_id' => $asset->id]) }}">History</a>
+                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-asset-{{ $asset->id }}">Edit</button>
+                    </div>
+                </td>
+            </tr>
+        @empty
+            <x-table.empty colspan="6" title="No assets match these filters." message="Try a different search, or clear the filters." />
+        @endforelse
+    </tbody>
+
+    <x-slot:footer>{{ $assets->links() }}</x-slot:footer>
+</x-table>
+
+{{-- Register --}}
+<x-dialog-form id="register-asset" title="Register a new asset" description="Leave the asset code blank and one is generated for you. Codes and serial numbers must be unique." :action="route('operations.assets.store')" submit="Register asset" size="lg">
+    <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
+    <x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" />
+    <x-form.field scope="register-asset" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
+    <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
+    <x-form.field scope="register-asset" name="purchase_date" label="Purchase date" type="date" :max="now()->toDateString()" />
+    <x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" />
+    <x-form.field scope="register-asset" name="warranty_expiry_date" label="Warranty expiry" type="date" />
+    <x-form.field scope="register-asset" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="No location" />
+    <x-form.field scope="register-asset" name="condition" label="Condition" type="select" :options="$conditionOptions" value="good" required />
+    <x-form.field scope="register-asset" name="status" label="Status" type="select" :options="\Illuminate\Support\Arr::except($statusOptions, ['assigned'])" value="available" required />
+    <x-form.field scope="register-asset" name="description" :wide="true" label="Description" type="textarea" rows="2" maxlength="10000" />
+    <x-form.field scope="register-asset" name="remarks" label="Remarks" maxlength="5000" />
+</x-dialog-form>
+
+{{-- Import (admin) --}}
+@if ($role === 'admin')
+    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Each row needs an asset code. Rows with errors are listed after the upload and nothing is imported." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
+        <x-form.field scope="import-assets" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required />
+    </x-dialog-form>
+@endif
+
+{{-- Edit, one dialog per row --}}
+@foreach ($assets as $asset)
+    @php($scope = 'edit-asset-'.$asset->id)
+    <x-dialog-form :id="$scope" title="Edit asset" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.assets.update', $asset)" method="PUT" size="lg">
+        <x-form.field :scope="$scope" name="asset_code" label="Asset code" :value="$asset->asset_code" required maxlength="255" />
+        <x-form.field :scope="$scope" name="name" label="Asset name" :value="$asset->name" required maxlength="255" />
+        <x-form.field :scope="$scope" name="category_id" label="Category" type="select" :options="$categoryOptions" :value="$asset->category_id" required />
+        <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />
+        <x-form.field :scope="$scope" name="purchase_date" label="Purchase date" type="date" :value="$asset->purchase_date?->format('Y-m-d')" />
+        <x-form.field :scope="$scope" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" :value="$asset->purchase_cost" />
+        <x-form.field :scope="$scope" name="warranty_expiry_date" label="Warranty expiry" type="date" :value="$asset->warranty_expiry_date?->format('Y-m-d')" />
+        <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" />
+        <x-form.field :scope="$scope" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="No location" :value="$asset->location_id" />
+        <x-form.field :scope="$scope" name="description" label="Description" :wide="true" type="textarea" rows="2" :value="$asset->description" />
+        <x-form.field :scope="$scope" name="remarks" :wide="true" label="Reason for the change" maxlength="5000" hint="Required when you change the condition. Saved in the asset history." />
+    </x-dialog-form>
+@endforeach

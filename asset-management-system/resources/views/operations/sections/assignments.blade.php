@@ -1,0 +1,64 @@
+@php
+    $isDepartmentManager = $role === 'department_manager';
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$descriptions['assignments']">
+    <x-slot:actions>
+        <a class="ui-btn ui-btn-secondary" href="#returns"><x-icon name="returns" /> Returns</a>
+        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="assign-asset"><x-icon name="plus" /> Assign asset</button>
+    </x-slot:actions>
+</x-page-header>
+
+<x-flash-messages />
+
+<x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history">
+    <x-table caption="Assignment history">
+        <thead><tr><th>Asset</th><th>Employee</th><th>Assigned</th><th>Returned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+            @forelse ($assignments as $assignment)
+                <tr>
+                    <td><span class="ui-cell-main">{{ $assignment->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $assignment->asset?->asset_code }}</span></td>
+                    <td><span class="ui-cell-main">{{ $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->department?->name ?? 'No department' }}</span></td>
+                    <td><span class="ui-cell-main">{{ $assignment->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $assignment->assignedBy?->name ?? '—' }}</span></td>
+                    <td>@if ($assignment->closed_at){{ $assignment->closed_at->format('M j, Y') }}@else<x-badge tone="primary">Active</x-badge>@endif</td>
+                    <td class="ui-col-actions">
+                        <div class="ui-actions">
+                            <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-assignment-{{ $assignment->id }}">Edit</button>
+                            @unless ($assignment->assetReturn)
+                                <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" confirm="Permanently delete this assignment?" />
+                            @endunless
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <x-table.empty colspan="5" title="No assignments recorded yet." message="Assign an available asset to an employee to get started." />
+            @endforelse
+        </tbody>
+        <x-slot:footer>{{ $assignments->links() }}</x-slot:footer>
+    </x-table>
+</x-card>
+
+@include('operations.sections.returns', ['embedded' => true])
+
+<x-dialog-form id="assign-asset" title="Assign an available asset" description="Only assets marked Available can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
+    <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" :wide="true" required
+        :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' — '.$asset->name])->all()" placeholder="Select an available asset" />
+    <x-form.field scope="assign-asset" name="employee_id" label="Employee" type="select" :wide="true" required
+        :options="$employees->mapWithKeys(fn ($employee) => [$employee->id => $formatName($employee).($employee->department ? ' — '.$employee->department->name : '')])->all()" placeholder="Select an employee" />
+    @if ($isDepartmentManager)
+        <input type="hidden" name="department_id" value="{{ $departments->first()?->id }}">
+        <div class="ui-field"><span class="ui-label">Department</span><p class="ui-note">{{ $departments->first()?->name }}</p></div>
+    @else
+        <x-form.field scope="assign-asset" name="department_id" label="Department" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="Use employee department" />
+    @endif
+    <x-form.field scope="assign-asset" name="assigned_at" label="Assignment date" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
+    <x-form.field scope="assign-asset" name="remarks" label="Remarks" maxlength="5000" :wide="true" />
+</x-dialog-form>
+
+@foreach ($assignments as $assignment)
+    @php($scope = 'edit-assignment-'.$assignment->id)
+    <x-dialog-form :id="$scope" title="Edit assignment" :description="$assignment->asset?->asset_code.' · '.$formatName($assignment->employee)" :action="route('operations.records.update', ['type' => 'assignment', 'record' => $assignment->id])" method="PUT" size="sm">
+        <x-form.field :scope="$scope" name="assigned_at" label="Assigned date" type="datetime-local" :value="$assignment->assigned_at?->format('Y-m-d\TH:i')" required :wide="true" />
+        <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$assignment->remarks" maxlength="5000" :wide="true" />
+    </x-dialog-form>
+@endforeach

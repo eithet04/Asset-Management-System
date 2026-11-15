@@ -85,6 +85,16 @@ document.querySelectorAll('dialog.ui-dialog').forEach((dialog) => {
 
 document.querySelectorAll('dialog[data-open-on-load]').forEach(openDialog);
 
+// A link to #some-dialog-id (e.g. "Register asset" from another page) opens that dialog.
+function openDialogFromHash() {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const target = id ? document.getElementById(id) : null;
+    if (target instanceof HTMLDialogElement && target.classList.contains('ui-dialog')) openDialog(target);
+}
+
+openDialogFromHash();
+window.addEventListener('hashchange', openDialogFromHash);
+
 /* Confirmation: <form data-confirm="..."> or <button data-confirm="..."> */
 
 const confirmDialog = document.querySelector('[data-confirm-dialog]');

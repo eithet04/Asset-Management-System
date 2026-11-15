@@ -1,42 +1,75 @@
-<x-layouts.app title="Dashboard" :section="$department->name.' department'" content-class="manager-dashboard">
-            <div class="page-content manager-page">
-                <section class="page-heading"><div><p class="eyebrow">DEPARTMENT WORKSPACE</p><h1>{{ $department->name }}</h1><p class="page-subtitle">Department assets, employee allocations, and requests in one place.</p></div></section>
-                @include('components.flash-messages')
-                <section class="stats-grid manager-stats" aria-label="Department asset summary">
-                    <article class="manager-stat manager-stat-blue"><p class="stat-label">Total Department Assets</p><strong class="stat-value">{{ $assets->count() }}</strong></article>
-                    <article class="manager-stat"><p class="stat-label">Available Assets</p><strong class="stat-value">{{ $assets->where('status', 'available')->count() }}</strong></article>
-                    <article class="manager-stat"><p class="stat-label">Assigned Assets</p><strong class="stat-value">{{ $assets->where('status', 'assigned')->count() }}</strong></article>
-                    <article class="manager-stat"><p class="stat-label">Under Maintenance</p><strong class="stat-value">{{ $assets->where('status', 'under_maintenance')->count() }}</strong></article>
-                    <article class="manager-stat"><p class="stat-label">Damaged Assets</p><strong class="stat-value">{{ $assets->where('status', 'damaged')->count() }}</strong></article>
-                    <a class="manager-stat" href="{{ route('operations.requests') }}"><p class="stat-label">Pending Asset Requests</p><strong class="stat-value">{{ $pendingRequestCount }}</strong></a>
-                </section>
+@php
+    $user = auth()->user();
+@endphp
 
-                <section class="management-section department-dashboard-section">
-                    <div class="management-section-heading"><div><h2>Department Assets</h2><p>Assets assigned to this department and assets returned to its pool.</p></div><a class="button button-secondary" href="{{ route('operations.status') }}">View department assets</a></div>
-                    <div class="management-table-wrap"><table class="management-table"><thead><tr><th>Asset Code</th><th>Asset Name</th><th>Category</th><th>Current Holder</th><th>Location</th><th>Condition</th><th>Status</th></tr></thead><tbody>
-                        @forelse ($assets->take(8) as $asset)
-                            <tr><td>{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : 'Available' }}</td><td>{{ $asset->location?->name ?? '—' }}</td><td>{{ ucfirst($asset->condition) }}</td><td>{{ ucfirst(str_replace('_', ' ', $asset->status)) }}</td></tr>
-                        @empty
-                            <tr><td colspan="7">No assets are currently recorded for this department.</td></tr>
-                        @endforelse
-                    </tbody></table></div>
-                </section>
+<x-layouts.app title="Dashboard" :section="$department->name.' department'">
+    <div class="ui-page">
+        <x-page-header :title="$department->name" description="Department assets, employee allocations and requests in one place.">
+            <x-slot:actions>
+                <a class="ui-btn ui-btn-secondary" href="{{ route('operations.status') }}">All department assets</a>
+                <a class="ui-btn ui-btn-primary" href="{{ route('operations.requests') }}">Review requests</a>
+            </x-slot:actions>
+        </x-page-header>
 
-                <section class="management-section department-dashboard-section">
-                    <div class="management-section-heading"><div><h2>Recent Asset Requests</h2><p>{{ $pendingRequestCount }} pending request(s) from your department.</p></div><a class="button button-secondary" href="{{ route('operations.requests') }}">Review requests</a></div>
-                    <div class="management-table-wrap"><table class="management-table"><thead><tr><th>Employee</th><th>Requested Item and Reason</th><th>Status</th><th>Review Details</th></tr></thead><tbody>
-                        @forelse ($recentRequests as $assetRequest)
-                            <tr><td>{{ $assetRequest->requester?->name }}<br><span class="management-note">{{ $assetRequest->requester?->email }}</span></td><td>{{ $assetRequest->category?->name ?? 'Any category' }}<br>{{ $assetRequest->business_reason }}</td><td>{{ ucfirst($assetRequest->status) }}</td><td>{{ $assetRequest->reviewedBy?->name ?? 'Awaiting review' }}<br>{{ $assetRequest->reviewer_remarks ?? '—' }}</td></tr>
-                        @empty
-                            <tr><td colspan="4">There are no department requests yet.</td></tr>
-                        @endforelse
-                    </tbody></table></div>
-                </section>
+        <x-flash-messages />
 
-                <section class="management-section department-dashboard-section" id="profile">
-                    <div class="management-section-heading"><div><h2>My Profile</h2><p>Your account and department details.</p></div></div>
-                    <div class="inventory-card employee-profile-card"><div class="employee-profile-identity"><span class="employee-profile-avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span><div class="employee-profile-name"><h3>{{ auth()->user()->name }}</h3><p>Department Manager</p></div></div><div class="employee-profile-details"><div class="employee-profile-detail"><span>Email address</span><strong>{{ auth()->user()->email }}</strong></div><div class="employee-profile-detail"><span>Department</span><strong>{{ $profileEmployee?->department?->name ?? $department->name }}</strong></div></div></div>
-                </section>
-                <footer class="page-footer"><span>© {{ now()->year }} Axora</span><span>Department workspace · {{ $department->name }}</span></footer>
+        <section class="ui-stat-grid" aria-label="Department asset summary">
+            <x-stat-card label="Total department assets" :value="$assets->count()" icon="assets" />
+            <x-stat-card label="Available" :value="$assets->where('status', 'available')->count()" icon="check-circle" tone="success" />
+            <x-stat-card label="Assigned" :value="$assets->where('status', 'assigned')->count()" icon="assignments" tone="info" />
+            <x-stat-card label="Under maintenance" :value="$assets->where('status', 'under_maintenance')->count()" icon="maintenance" tone="warning" />
+            <x-stat-card label="Damaged" :value="$assets->where('status', 'damaged')->count()" icon="alert" tone="danger" />
+            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" :href="route('operations.requests')" hint="Open the review list" />
+        </section>
+
+        <x-card title="Department assets" description="Assets assigned to this department and assets returned to its pool.">
+            <x-slot:actions><a class="ui-link" href="{{ route('operations.status') }}">View all</a></x-slot:actions>
+            <x-table caption="Department assets">
+                <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Location</th><th>Status</th></tr></thead>
+                <tbody>
+                    @forelse ($assets->take(8) as $asset)
+                        <tr>
+                            <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
+                            <td>{{ $asset->category?->name ?? '—' }}</td>
+                            <td>{{ $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : 'Available' }}</td>
+                            <td>{{ $asset->location?->name ?? '—' }}</td>
+                            <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="5" title="No assets are currently recorded for this department." />
+                    @endforelse
+                </tbody>
+            </x-table>
+        </x-card>
+
+        <x-card title="Recent asset requests" :description="$pendingRequestCount.' pending request(s) from your department.'">
+            <x-slot:actions><a class="ui-link" href="{{ route('operations.requests') }}">Review requests</a></x-slot:actions>
+            <x-table caption="Recent asset requests">
+                <thead><tr><th>Employee</th><th>Request</th><th>Status</th><th>Review</th></tr></thead>
+                <tbody>
+                    @forelse ($recentRequests as $assetRequest)
+                        <tr>
+                            <td><span class="ui-cell-main">{{ $assetRequest->requester?->name }}</span><span class="ui-cell-sub">{{ $assetRequest->requester?->email }}</span></td>
+                            <td><span class="ui-cell-main">{{ $assetRequest->category?->name ?? 'Any category' }}</span><span class="ui-cell-sub ui-clamp">{{ $assetRequest->business_reason }}</span></td>
+                            <td><x-badge :status="$assetRequest->status" /></td>
+                            <td><span class="ui-cell-main">{{ $assetRequest->reviewedBy?->name ?? 'Awaiting review' }}</span>@if ($assetRequest->reviewer_remarks)<span class="ui-cell-sub ui-clamp">{{ $assetRequest->reviewer_remarks }}</span>@endif</td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="4" title="There are no department requests yet." icon="requests" />
+                    @endforelse
+                </tbody>
+            </x-table>
+        </x-card>
+
+        <x-card title="My profile" description="Your account and department details." id="profile">
+            <div class="ui-profile">
+                <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                <div><span class="ui-cell-main">{{ $user->name }}</span><span class="ui-cell-sub">Department Manager</span></div>
             </div>
+            <dl class="ui-details">
+                <div><dt>Email address</dt><dd>{{ $user->email }}</dd></div>
+                <div><dt>Department</dt><dd>{{ $profileEmployee?->department?->name ?? $department->name }}</dd></div>
+            </dl>
+        </x-card>
+    </div>
 </x-layouts.app>

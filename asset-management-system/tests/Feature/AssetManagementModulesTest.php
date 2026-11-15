@@ -39,7 +39,7 @@ class AssetManagementModulesTest extends TestCase
 
         $purchase = AssetPurchaseRecord::query()->firstOrFail();
         $this->actingAs($manager)->get(route('operations.purchases'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
         Storage::disk('local')->assertExists($purchase->invoice_path);
         $this->assertDatabaseHas('assets', ['id' => $asset->id, 'purchase_cost' => '899.50']);
         $this->actingAs($manager)->get(route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->id]))->assertOk();
@@ -64,7 +64,7 @@ class AssetManagementModulesTest extends TestCase
         ])->assertRedirect(route('operations.warranties'));
         $warranty = AssetWarranty::query()->firstOrFail();
         $this->actingAs($manager)->get(route('operations.warranties'))
-            ->assertOk()->assertSeeText('Update')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
         Storage::disk('local')->assertExists($warranty->document_path);
 
         $this->actingAs($manager)->post(route('operations.warranties.claims.store', $warranty), [
