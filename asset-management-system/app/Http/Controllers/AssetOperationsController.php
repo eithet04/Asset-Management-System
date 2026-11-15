@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Assets\GenerateAssetCode;
 use App\Actions\Assets\RegisterAsset;
 use App\Models\Asset;
 use App\Models\AssetActivity;
@@ -232,7 +233,7 @@ class AssetOperationsController extends Controller
         ]);
     }
 
-    public function assetRegistry(Request $request): View
+    public function assetRegistry(Request $request, GenerateAssetCode $generateAssetCode): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
@@ -265,6 +266,7 @@ class AssetOperationsController extends Controller
             'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
             'filters' => $filters,
+            'nextAssetCode' => $generateAssetCode->next(),
         ]);
     }
 
@@ -280,7 +282,7 @@ class AssetOperationsController extends Controller
     {
         $this->authorizeAssetRegistry($request->user());
         $validated = $request->validate([
-            'asset_code' => ['required', 'string', 'max:255', 'unique:assets,asset_code'],
+            'asset_code' => ['nullable', 'string', 'max:255', 'unique:assets,asset_code'],
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
@@ -1035,6 +1037,8 @@ class AssetOperationsController extends Controller
                 $this->deleteRequestRecord($request, $record);
                 break;
             case 'purchase':
+                abort_if($request->user()->role?->slug === User::ROLE_FINANCE_OFFICER, 403,
+                    'Purchase records are kept for financial reporting. Ask an administrator to delete one.');
                 $this->deletePurchaseRecord($record);
                 break;
             case 'warranty':
@@ -1336,7 +1340,9 @@ class AssetOperationsController extends Controller
     public function downloadAttachment(Request $request, string $type, int $id)
     {
         $role = $request->user()->role?->slug;
-        if ($type !== 'maintenance') {
+        if ($type === 'invoice') {
+            abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_FINANCE_OFFICER], true), 403);
+        } elseif ($type !== 'maintenance') {
             abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER], true), 403);
         }
         $path = match ($type) {
@@ -1661,6 +1667,7 @@ class AssetOperationsController extends Controller
             User::ROLE_IT_TECHNICIAN => ['maintenance', 'history', 'notifications'],
             User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],
+            User::ROLE_FINANCE_OFFICER => ['purchases', 'reports', 'notifications'],
             default => [],
         };
         abort_unless(in_array($section, $allowedSections, true), 403);
@@ -1680,6 +1687,7 @@ class AssetOperationsController extends Controller
         $allowedSections = match ($role) {
             User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'notifications'],
             User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'requests'],
+            User::ROLE_FINANCE_OFFICER => ['purchases'],
             User::ROLE_IT_TECHNICIAN => [],
             default => [],
         };

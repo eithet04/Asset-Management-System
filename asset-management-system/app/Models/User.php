@@ -32,6 +32,8 @@ class User extends Authenticatable
 
     public const ROLE_MANAGEMENT_VIEWER = 'management_viewer';
 
+    public const ROLE_FINANCE_OFFICER = 'finance_officer';
+
     public const ROLES = [
         self::ROLE_ADMIN,
         self::ROLE_MANAGER,
@@ -41,6 +43,7 @@ class User extends Authenticatable
         self::ROLE_IT_TECHNICIAN,
         self::ROLE_DEPARTMENT_MANAGER,
         self::ROLE_MANAGEMENT_VIEWER,
+        self::ROLE_FINANCE_OFFICER,
     ];
 
     /** @use HasFactory<UserFactory> */
@@ -57,6 +60,7 @@ class User extends Authenticatable
             self::ROLE_IT_TECHNICIAN => 'it.dashboard',
             self::ROLE_HR_ADMIN_STAFF => 'operations.people',
             self::ROLE_MANAGEMENT_VIEWER => 'viewer.dashboard',
+            self::ROLE_FINANCE_OFFICER => 'operations.purchases',
             default => null,
         };
     }

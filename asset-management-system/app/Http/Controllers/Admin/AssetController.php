@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Assets\GenerateAssetCode;
 use App\Actions\Assets\ImportAssetsFromCsv;
 use App\Actions\Assets\RegisterAsset;
 use App\Http\Controllers\Controller;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AssetController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, GenerateAssetCode $generateAssetCode): View
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
@@ -44,6 +45,7 @@ class AssetController extends Controller
 
         return view('admin.dashboard', [
             'assets' => $assets,
+            'nextAssetCode' => $generateAssetCode->next(),
             'categories' => Category::query()
                 ->where('is_active', true)
                 ->when(old('category_id'), fn ($query, $id) => $query->orWhereKey($id))
@@ -73,7 +75,7 @@ class AssetController extends Controller
     public function store(Request $request, RegisterAsset $registerAsset): RedirectResponse
     {
         $validated = $request->validate([
-            'asset_code' => ['required', 'string', 'max:255', 'unique:assets,asset_code'],
+            'asset_code' => ['nullable', 'string', 'max:255', 'unique:assets,asset_code'],
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],

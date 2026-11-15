@@ -151,6 +151,20 @@
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 1 1-4 0 2 2 0 014 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         <span>Employee assets</span>
                     </a>
+                @elseif (auth()->user()->role?->slug === 'finance_officer')
+                    <div class="sidebar-section-label">WORKSPACE</div>
+                    <a class="nav-link {{ $section === 'purchases' ? 'active' : '' }}" href="{{ route('operations.purchases') }}">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span>Purchases</span>
+                    </a>
+                    <a class="nav-link {{ $section === 'reports' ? 'active' : '' }}" href="{{ route('operations.reports') }}">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span>Reports</span>
+                    </a>
+                    <a class="nav-link {{ $section === 'notifications' ? 'active' : '' }}" href="{{ route('operations.notifications') }}">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span>Notifications</span>
+                    </a>
                 @elseif (auth()->user()->role?->slug === 'management_viewer')
                     <div class="sidebar-section-label">WORKSPACE</div>
                     <a class="nav-link {{ $section === 'reports' ? 'active' : '' }}" href="{{ route('operations.reports') }}">
@@ -312,9 +326,9 @@
 
                 @if ($section === 'assets')
                     <section class="management-section" id="register-asset">
-                        <div class="management-section-heading"><div><h2>Register a new asset</h2><p>Categories are maintained by the System Admin. Asset codes and serial numbers must be unique.</p></div></div>
+                        <div class="management-section-heading"><div><h2>Register a new asset</h2><p>Categories are maintained by the System Admin. Leave the asset code blank and one is generated for you. Asset codes and serial numbers must be unique.</p></div></div>
                         <form class="management-create-form" method="POST" action="{{ route('operations.assets.store') }}">@csrf
-                            <label class="form-field">Asset code<input name="asset_code" value="{{ old('asset_code') }}" required maxlength="255"></label>
+                            <label class="form-field">Asset code<input name="asset_code" value="{{ old('asset_code') }}" maxlength="255" placeholder="Auto: {{ $nextAssetCode }}" title="Leave blank to use {{ $nextAssetCode }}, or type your own code"></label>
                             <label class="form-field">Asset name<input name="name" value="{{ old('name') }}" required maxlength="255"></label>
                             <label class="form-field">Category<select name="category_id" required><option value="">Select category</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
                             <label class="form-field">Serial number<input name="serial_number" value="{{ old('serial_number') }}" maxlength="255"></label>
@@ -643,7 +657,7 @@
                                         <label class="form-field">Cost<input type="number" name="purchase_cost" min="0" step="0.01" value="{{ $purchase->purchase_cost }}" required></label>
                                         <label class="form-field">Received date<input type="date" name="received_at" value="{{ $purchase->received_at?->format('Y-m-d') }}" required></label>
                                         <button class="button button-secondary" type="submit">Save update</button></form></details>
-                                        <form method="POST" action="{{ route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id]) }}" onsubmit="return confirm('Permanently delete this purchase record and its invoice?')">@csrf @method('DELETE')<button class="button button-secondary" type="submit">Delete</button></form></td></tr>
+                                        @if (auth()->user()->role?->slug !== 'finance_officer')<form method="POST" action="{{ route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id]) }}" onsubmit="return confirm('Permanently delete this purchase record and its invoice?')">@csrf @method('DELETE')<button class="button button-secondary" type="submit">Delete</button></form>@endif</td></tr>
                             @empty<tr><td colspan="8">No purchase records have been added.</td></tr>@endforelse</tbody>
                         </table></div>{{ $purchaseRecords->links() }}
                     </section>

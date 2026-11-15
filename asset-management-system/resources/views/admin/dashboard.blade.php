@@ -331,7 +331,7 @@
                 @error('name')<p class="form-error">{{ $message }}</p>@enderror
                 <div class="form-row">
                     <label class="form-field">Category<select name="category_id" required><option value="">Select category</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
-                    <label class="form-field">Asset code<input name="asset_code" value="{{ old('asset_code') }}" required maxlength="255" placeholder="e.g. AST-1006"></label>
+                    <label class="form-field">Asset code<input name="asset_code" value="{{ old('asset_code') }}" maxlength="255" placeholder="Auto: {{ $nextAssetCode }}" title="Leave blank to use {{ $nextAssetCode }}, or type your own code"></label>
                 </div>
                 @error('category_id')<p class="form-error">{{ $message }}</p>@enderror
                 @error('asset_code')<p class="form-error">{{ $message }}</p>@enderror

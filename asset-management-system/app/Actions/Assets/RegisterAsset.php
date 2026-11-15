@@ -8,9 +8,11 @@ use App\Models\AssetStatusHistory;
 
 class RegisterAsset
 {
+    public function __construct(private GenerateAssetCode $generateAssetCode) {}
+
     /**
      * @param array{
-     *     asset_code: string,
+     *     asset_code?: string|null,
      *     name: string,
      *     category_id: int|string,
      *     location_id?: int|string|null,
@@ -24,6 +26,10 @@ class RegisterAsset
      */
     public function handle(array $attributes, int $userId): Asset
     {
+        if (blank($attributes['asset_code'] ?? null)) {
+            $attributes['asset_code'] = $this->generateAssetCode->next();
+        }
+
         $asset = Asset::query()->create([
             ...$attributes,
             'created_by' => $userId,
