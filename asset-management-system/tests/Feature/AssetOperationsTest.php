@@ -409,12 +409,12 @@ class AssetOperationsTest extends TestCase
         foreach (['assignments', 'returns', 'transfers', 'status', 'requests', 'reports', 'history'] as $page) {
             $this->actingAs($manager)->get(route("operations.{$page}"))
                 ->assertOk()
-                ->assertSee('class="main-nav"', false);
+                ->assertSee('class="app-nav"', false);
         }
         $this->actingAs($employeeUser)->get(route('employee.dashboard'))->assertOk()
             ->assertSeeText('0 units');
         $this->actingAs($employeeUser)->get(route('employee.requests'))->assertOk()
-            ->assertSee('class="main-nav"', false);
+            ->assertSee('class="app-nav"', false);
 
         $this->actingAs($manager)->post(route('operations.transfers.store'), [
             'asset_id' => $asset->id,
@@ -449,21 +449,21 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($admin)->get(route('operations.assignments'))
             ->assertOk()
-            ->assertSeeText('WORKSPACE')
-            ->assertSeeText('ASSET OPERATIONS')
-            ->assertSeeText('MANAGE')
+            ->assertSee('<p class="app-nav-label">Workspace</p>', false)
+            ->assertSee('<p class="app-nav-label">Asset operations</p>', false)
+            ->assertSee('<p class="app-nav-label">Manage</p>', false)
             ->assertSee(route('admin.categories'), false)
             ->assertSee(route('admin.settings'), false);
 
         $this->actingAs($manager)->get(route('operations.assignments'))
             ->assertOk()
-            ->assertSeeText('WORKSPACE')
-            ->assertSeeText('ASSET OPERATIONS')
-            ->assertDontSeeText('MANAGE');
+            ->assertSee('<p class="app-nav-label">Workspace</p>', false)
+            ->assertSee('<p class="app-nav-label">Asset operations</p>', false)
+            ->assertDontSee('<p class="app-nav-label">Manage</p>', false);
 
         $this->actingAs($employee)->get(route('employee.requests'))
             ->assertOk()
-            ->assertSeeText('MY WORKSPACE')
+            ->assertSee('<p class="app-nav-label">My workspace</p>', false)
             ->assertSee(route('employee.dashboard'), false);
     }
 

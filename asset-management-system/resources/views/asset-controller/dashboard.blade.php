@@ -1,43 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111a2b">
-    <title>Asset Controller Dashboard · Axora</title>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body>
-<div class="admin-shell">
-    <aside class="sidebar" id="sidebar">
-        <a class="brand" href="{{ route('asset-controller.dashboard') }}"><span class="brand-mark" aria-hidden="true">A</span><span class="brand-copy"><strong>Ax<span>ora</span></strong><small>ASSET OPERATIONS</small></span></a>
-        <nav class="main-nav" aria-label="Asset Controller navigation">
-            <div class="sidebar-section-label">WORKSPACE</div>
-            <a class="nav-link active" href="{{ route('asset-controller.dashboard') }}"><span>Dashboard</span></a>
-            <div class="sidebar-section-label sidebar-section-spaced">ASSET MANAGEMENT</div>
-            <a class="nav-link" href="{{ route('operations.assets') }}"><span>All assets</span></a>
-            <a class="nav-link" href="{{ route('operations.assets') }}#register-asset"><span>Register new asset</span></a>
-            <a class="nav-link" href="{{ route('operations.categories') }}"><span>Asset categories</span></a>
-            <div class="sidebar-section-label sidebar-section-spaced">DAILY OPERATIONS</div>
-            <a class="nav-link" href="{{ route('operations.assignments') }}"><span>Assign asset</span></a>
-            <a class="nav-link" href="{{ route('operations.assignments') }}#assignment-history"><span>Assignment history</span></a>
-            <a class="nav-link" href="{{ route('operations.returns') }}"><span>Process return</span></a>
-            <a class="nav-link" href="{{ route('operations.returns') }}#return-history"><span>Return history</span></a>
-            <a class="nav-link" href="{{ route('operations.transfers') }}"><span>Transfer asset</span></a>
-            <a class="nav-link" href="{{ route('operations.transfers') }}#transfer-history"><span>Transfer history</span></a>
-            <a class="nav-link" href="{{ route('operations.status') }}"><span>Status &amp; condition</span></a>
-            <a class="nav-link" href="{{ route('operations.history') }}"><span>Asset history</span></a>
-            <a class="nav-link" href="{{ route('operations.reports') }}"><span>Reports</span></a>
-            <a class="nav-link" href="{{ route('operations.notifications') }}"><span>Notifications</span></a>
-            <a class="nav-link" href="#my-profile"><span>My profile</span></a>
-        </nav>
-        <div class="sidebar-bottom" id="my-profile">
-            <div class="sidebar-user"><span class="user-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span><div class="user-details"><strong>{{ auth()->user()->name }}</strong><small>Asset Controller</small></div></div>
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="logout-button" type="submit">Sign out</button></form>
-        </div>
-    </aside>
-    <main class="main-panel">
-        <header class="topbar"><div class="topbar-left"><button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar">☰</button><div class="breadcrumbs"><span>Asset operations</span><span class="breadcrumb-slash">/</span><strong>Dashboard</strong></div></div><div class="topbar-right"><div class="topbar-actions">@include('components.theme-toggle')<span class="user-name">{{ auth()->user()->name }}</span></div></div></header>
+<x-layouts.app title="Dashboard" section="Asset operations">
         <div class="page-content management-page asset-controller-dashboard">
             <section class="page-heading"><div><p class="eyebrow">DAILY OPERATIONS</p><h1>Asset Controller Dashboard</h1><p class="page-subtitle">A live overview of the company asset register and recent work.</p></div><a class="button button-primary" href="{{ route('operations.assets') }}#register-asset">Register asset</a></section>
             @include('components.flash-messages')
@@ -67,7 +28,4 @@
                 {{ $activities->links() }}
             </section>
         </div>
-    </main>
-</div>
-</body>
-</html>
+</x-layouts.app>

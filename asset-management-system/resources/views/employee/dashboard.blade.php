@@ -1,30 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111a2b">
-    <title>My workspace · Axora</title>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body>
-    <div class="admin-shell employee-dashboard">
-        <aside class="sidebar" id="sidebar">
-            <a class="brand" href="{{ route('employee.dashboard') }}"><span class="brand-mark" aria-hidden="true">A</span><span class="brand-copy"><strong>Ax<span>ora</span></strong><small>EMPLOYEE WORKSPACE</small></span></a>
-            <nav class="main-nav" aria-label="Employee navigation">
-                <div class="sidebar-section-label">WORKSPACE</div>
-                <a class="nav-link active" href="{{ route('employee.dashboard') }}">Dashboard</a>
-                <a class="nav-link" href="#my-assets">My Assets</a>
-                <a class="nav-link" href="#asset-request">Asset Request</a>
-                <a class="nav-link" href="{{ route('employee.requests') }}">My Requests</a>
-                <a class="nav-link" href="#return-request">Return Request</a>
-                <a class="nav-link" href="{{ route('employee.notifications') }}">Notifications @if ($unreadNotificationCount) ({{ $unreadNotificationCount }}) @endif</a>
-                <a class="nav-link" href="#my-profile">My Profile</a>
-            </nav>
-            <div class="sidebar-bottom"><div class="sidebar-user"><span class="user-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span><div class="user-details"><strong>{{ auth()->user()->name }}</strong><small>Employee</small></div></div><form method="POST" action="{{ route('logout') }}">@csrf<button class="logout-button" type="submit">Sign out</button></form></div>
-        </aside>
-        <main class="main-panel">
-            <header class="topbar"><div class="topbar-left"><button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar">☰</button><div class="breadcrumbs"><span>Workspace</span><span class="breadcrumb-slash">/</span><strong>Dashboard</strong></div></div><div class="topbar-right">@include('components.theme-toggle')<div class="user-profile-trigger"><div class="user-info"><span class="user-name">{{ auth()->user()->name }}</span><span class="user-role">Employee</span></div><span class="user-avatar topbar-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span></div></div></header>
+<x-layouts.app title="Dashboard" section="My workspace" content-class="employee-dashboard">
             <div class="page-content employee-page">
                 <section class="page-heading"><div><p class="eyebrow">EMPLOYEE SELF-SERVICE</p><h1>Welcome back, {{ auth()->user()->name }}</h1><p class="page-subtitle">Your assigned equipment and requests at a glance.</p></div><a class="button button-primary" href="#asset-request">Request an asset</a></section>
                 @include('components.flash-messages')
@@ -64,9 +38,6 @@
                 </section>
                 <footer class="page-footer"><span>© {{ now()->year }} Axora</span><span>Your workspace · Private to your account</span></footer>
             </div>
-        </main>
-    </div>
     <script>
     </script>
-</body>
-</html>
+</x-layouts.app>

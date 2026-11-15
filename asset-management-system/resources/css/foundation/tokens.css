@@ -1,0 +1,146 @@
+/*
+ * Axora design tokens.
+ *
+ * One place for colours, type sizes, corner radius, spacing and shadows.
+ * Values in @theme also become Tailwind utilities (bg-surface, text-muted,
+ * rounded-lg, text-sm, shadow-md...). Dark mode overrides the same names
+ * under html[data-theme="dark"], so nothing else has to know about themes.
+ */
+
+@theme static {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    /* Surfaces */
+    --color-canvas: #f4f6f9;
+    --color-surface: #ffffff;
+    --color-surface-muted: #f8f9fb;
+    --color-surface-hover: #f1f4f8;
+    --color-border: #e2e7ee;
+    --color-border-strong: #cdd5e0;
+
+    /* Text */
+    --color-ink: #131c2b;
+    --color-muted: #586679;
+    --color-subtle: #8592a4;
+
+    /* Brand */
+    --color-primary: #2456d3;
+    --color-primary-hover: #1c46b3;
+    --color-primary-soft: #e9effc;
+    --color-primary-ink: #1b45ad;
+    --color-on-primary: #ffffff;
+
+    /* Status */
+    --color-success: #15803d;
+    --color-success-soft: #e7f5ec;
+    --color-warning: #b45309;
+    --color-warning-soft: #fcf2e3;
+    --color-danger: #c42b2b;
+    --color-danger-soft: #fceaea;
+    --color-info: #0e7490;
+    --color-info-soft: #e4f3f7;
+    --color-neutral: #4b5869;
+    --color-neutral-soft: #eef1f5;
+
+    /* Sidebar (dark in both themes) */
+    --color-sidebar: #0f1726;
+    --color-sidebar-border: #1d2738;
+    --color-sidebar-ink: #a9b4c5;
+    --color-sidebar-ink-strong: #f3f6fb;
+    --color-sidebar-label: #66758b;
+    --color-sidebar-hover: #182234;
+    --color-sidebar-active: #1d2a40;
+    --color-sidebar-accent: #6f9bff;
+
+    /* Type scale */
+    --text-xs: 0.75rem;
+    --text-xs--line-height: 1rem;
+    --text-sm: 0.8125rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base: 0.875rem;
+    --text-base--line-height: 1.375rem;
+    --text-md: 0.9375rem;
+    --text-md--line-height: 1.5rem;
+    --text-lg: 1.125rem;
+    --text-lg--line-height: 1.625rem;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.875rem;
+    --text-2xl: 1.75rem;
+    --text-2xl--line-height: 2.25rem;
+
+    /* Corner radius */
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-full: 999px;
+
+    /* Shadows */
+    --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
+    --shadow-md: 0 2px 8px rgb(16 24 40 / 0.07), 0 1px 2px rgb(16 24 40 / 0.04);
+    --shadow-lg: 0 16px 40px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.06);
+}
+
+:root {
+    /* Spacing: 4px steps */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+
+    /* Layout */
+    --sidebar-width: 256px;
+    --topbar-height: 64px;
+    --content-max-width: 1440px;
+
+    --focus-ring: 0 0 0 3px rgb(36 86 211 / 0.25);
+    --overlay: rgb(10 15 25 / 0.5);
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-canvas: #0b111b;
+    --color-surface: #121a27;
+    --color-surface-muted: #162030;
+    --color-surface-hover: #1a2537;
+    --color-border: #233046;
+    --color-border-strong: #2f3e57;
+
+    --color-ink: #e6ebf3;
+    --color-muted: #a1aec0;
+    --color-subtle: #75849a;
+
+    --color-primary: #4d7cf0;
+    --color-primary-hover: #6890f4;
+    --color-primary-soft: #1a2a4a;
+    --color-primary-ink: #9bb8ff;
+
+    --color-success: #4ccb7f;
+    --color-success-soft: #13301f;
+    --color-warning: #f0a952;
+    --color-warning-soft: #352512;
+    --color-danger: #f17575;
+    --color-danger-soft: #3a1818;
+    --color-info: #4fc3dc;
+    --color-info-soft: #0f2d36;
+    --color-neutral: #aab6c6;
+    --color-neutral-soft: #1d2738;
+
+    --color-sidebar: #0a101a;
+    --color-sidebar-border: #182132;
+    --color-sidebar-hover: #131c2b;
+    --color-sidebar-active: #18243a;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-md: 0 2px 8px rgb(0 0 0 / 0.35);
+    --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.5);
+
+    --focus-ring: 0 0 0 3px rgb(77 124 240 / 0.35);
+    --overlay: rgb(0 0 0 / 0.6);
+}

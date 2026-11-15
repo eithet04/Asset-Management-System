@@ -35,7 +35,7 @@ class AdminManagementTest extends TestCase
                 ->assertOk()
                 ->assertSeeText($heading)
                 ->assertSeeText($expectedContent)
-                ->assertSeeText('MANAGE')
+                ->assertSee('<p class="app-nav-label">Manage</p>', false)
                 ->assertDontSeeText($absentContent);
         }
     }

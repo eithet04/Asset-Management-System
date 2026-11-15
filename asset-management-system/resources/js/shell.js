@@ -1,0 +1,131 @@
+/**
+ * Behaviour for the shared page shell and components:
+ * the mobile sidebar, dialogs, the confirmation dialog and sidebar scroll memory.
+ */
+
+const sidebar = document.querySelector('#app-sidebar');
+const backdrop = document.querySelector('.app-backdrop');
+const menuButton = document.querySelector('[data-sidebar-open]');
+const nav = document.querySelector('[data-app-nav]');
+const navScrollKey = 'axora-nav-scroll';
+
+/* Mobile sidebar */
+
+function openSidebar() {
+    sidebar.classList.add('is-open');
+    backdrop.hidden = false;
+    menuButton?.setAttribute('aria-expanded', 'true');
+    sidebar.querySelector('.app-nav-link, button')?.focus();
+}
+
+function closeSidebar({ returnFocus = true } = {}) {
+    if (!sidebar?.classList.contains('is-open')) return;
+    sidebar.classList.remove('is-open');
+    backdrop.hidden = true;
+    menuButton?.setAttribute('aria-expanded', 'false');
+    if (returnFocus) menuButton?.focus();
+}
+
+if (sidebar) {
+    menuButton?.addEventListener('click', openSidebar);
+    document.querySelectorAll('[data-sidebar-close]').forEach((element) => {
+        element.addEventListener('click', () => closeSidebar());
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeSidebar();
+    });
+    sidebar.querySelectorAll('.app-nav-link').forEach((link) => {
+        link.addEventListener('click', () => closeSidebar({ returnFocus: false }));
+    });
+    window.matchMedia('(min-width: 961px)').addEventListener('change', (event) => {
+        if (event.matches) closeSidebar({ returnFocus: false });
+    });
+}
+
+/* Keep the sidebar scrolled to the same place when moving between pages */
+
+if (nav) {
+    try {
+        const saved = sessionStorage.getItem(navScrollKey);
+        if (saved !== null) nav.scrollTop = Number(saved);
+        window.addEventListener('pagehide', () => sessionStorage.setItem(navScrollKey, String(nav.scrollTop)));
+    } catch {
+        // Storage can be unavailable (private mode); the sidebar just starts at the top.
+    }
+}
+
+/* Dialogs: <x-dialog id="..."> opened by data-dialog-open="..." */
+
+function openDialog(dialog) {
+    if (dialog && !dialog.open) dialog.showModal();
+}
+
+document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+
+    const opener = event.target.closest('[data-dialog-open]');
+    if (opener) {
+        event.preventDefault();
+        openDialog(document.getElementById(opener.dataset.dialogOpen));
+        return;
+    }
+
+    const closer = event.target.closest('[data-dialog-close]');
+    if (closer) {
+        closer.closest('dialog')?.close();
+    }
+});
+
+document.querySelectorAll('dialog.ui-dialog').forEach((dialog) => {
+    // A click on the dark area outside the panel closes the dialog.
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close('cancel');
+    });
+});
+
+document.querySelectorAll('dialog[data-open-on-load]').forEach(openDialog);
+
+/* Confirmation: <form data-confirm="..."> or <button data-confirm="..."> */
+
+const confirmDialog = document.querySelector('[data-confirm-dialog]');
+
+if (confirmDialog) {
+    const title = confirmDialog.querySelector('[data-confirm-title]');
+    const message = confirmDialog.querySelector('[data-confirm-message]');
+    const confirmButton = confirmDialog.querySelector('[data-confirm-button]');
+    let pending = null;
+
+    function askToConfirm(source, form, submitter) {
+        title.textContent = source.dataset.confirmTitle || 'Are you sure?';
+        message.textContent = source.dataset.confirm;
+        confirmButton.textContent = source.dataset.confirmButton || 'Confirm';
+        confirmDialog.dataset.tone = source.dataset.confirmTone || 'danger';
+        pending = { form, submitter };
+        confirmDialog.returnValue = '';
+        confirmDialog.showModal();
+    }
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.method === 'dialog') return;
+
+        const submitter = event.submitter;
+        const source = submitter?.dataset.confirm ? submitter : form.dataset.confirm ? form : null;
+        if (!source || form.dataset.confirmed === 'true') return;
+
+        // Stop other submit handlers (e.g. "Loading…" buttons) until the user confirms.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        askToConfirm(source, form, submitter);
+    }, true);
+
+    confirmDialog.addEventListener('close', () => {
+        if (confirmDialog.returnValue === 'confirm' && pending) {
+            const { form, submitter } = pending;
+            form.dataset.confirmed = 'true';
+            form.requestSubmit(submitter && form.contains(submitter) ? submitter : undefined);
+            delete form.dataset.confirmed;
+        }
+        pending = null;
+    });
+}

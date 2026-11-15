@@ -1,3 +1,5 @@
+import './shell';
+
 const searchInput = document.querySelector('#asset-search');
 const statusFilter = document.querySelector('#status-filter');
 const tableBody = document.querySelector('#asset-table-body');

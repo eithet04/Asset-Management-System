@@ -1,31 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111a2b">
-    <title>{{ $department->name }} Department · Axora</title>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body>
-    <div class="admin-shell manager-dashboard">
-        <aside class="sidebar" id="sidebar">
-            <a class="brand" href="{{ route('department.dashboard') }}"><span class="brand-mark" aria-hidden="true">A</span><span class="brand-copy"><strong>Ax<span>ora</span></strong><small>DEPARTMENT WORKSPACE</small></span></a>
-            <nav class="main-nav" aria-label="Department manager navigation">
-                <div class="sidebar-section-label">WORKSPACE</div>
-                <a class="nav-link active" href="{{ route('department.dashboard') }}" aria-current="page"><span>Dashboard</span></a>
-                <a class="nav-link" href="{{ route('operations.status') }}"><span>Department Assets</span></a>
-                <a class="nav-link" href="{{ route('operations.people') }}"><span>Employee Assets</span></a>
-                <a class="nav-link" href="{{ route('operations.requests') }}"><span>Asset Requests</span>@if ($pendingRequestCount > 0)<span class="nav-count">{{ $pendingRequestCount }}</span>@endif</a>
-                <a class="nav-link" href="{{ route('operations.transfers') }}"><span>Asset Transfers</span></a>
-                <a class="nav-link" href="{{ route('operations.reports') }}"><span>Reports</span></a>
-                <a class="nav-link" href="{{ route('operations.notifications') }}"><span>Notifications</span>@if ($unreadNotificationCount > 0)<span class="nav-count">{{ $unreadNotificationCount }}</span>@endif</a>
-                <a class="nav-link" href="#profile"><span>My Profile</span></a>
-            </nav>
-            <div class="sidebar-bottom"><div class="sidebar-user"><span class="user-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span><div class="user-details"><strong>{{ auth()->user()->name }}</strong><small>Department Manager</small></div></div><form method="POST" action="{{ route('logout') }}">@csrf<button class="logout-button" type="submit">Sign out</button></form></div>
-        </aside>
-        <main class="main-panel">
-            <header class="topbar"><div class="topbar-left"><button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar">☰</button><div class="breadcrumbs"><span>{{ $department->name }}</span><span class="breadcrumb-slash">/</span><strong>Dashboard</strong></div></div><div class="topbar-right">@include('components.theme-toggle')<div class="user-profile-trigger"><div class="user-info"><span class="user-name">{{ auth()->user()->name }}</span><span class="user-role">Department Manager</span></div><span class="user-avatar topbar-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span></div></div></header>
+<x-layouts.app title="Dashboard" :section="$department->name.' department'" content-class="manager-dashboard">
             <div class="page-content manager-page">
                 <section class="page-heading"><div><p class="eyebrow">DEPARTMENT WORKSPACE</p><h1>{{ $department->name }}</h1><p class="page-subtitle">Department assets, employee allocations, and requests in one place.</p></div></section>
                 @include('components.flash-messages')
@@ -66,7 +39,4 @@
                 </section>
                 <footer class="page-footer"><span>© {{ now()->year }} Axora</span><span>Department workspace · {{ $department->name }}</span></footer>
             </div>
-        </main>
-    </div>
-</body>
-</html>
+</x-layouts.app>

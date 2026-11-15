@@ -37,7 +37,7 @@
                 @csrf
                 <label class="form-field">Updated condition<select name="condition" required>@foreach (['good', 'fair', 'poor'] as $condition)<option value="{{ $condition }}" @selected(old('condition', $asset->condition) === $condition)>{{ ucfirst($condition) }}</option>@endforeach</select></label>
                 <label class="form-field it-notes-field">Technical notes / reason<textarea name="technical_notes" rows="3" maxlength="5000" required>{{ old('technical_notes') }}</textarea></label>
-                <button class="button button-primary" type="submit" onclick="return confirm('Record this technical inspection?')">Save inspection</button>
+                <button class="button button-primary" type="submit" data-confirm="Record this technical inspection?" data-confirm-title="Record inspection?" data-confirm-button="Record inspection" data-confirm-tone="primary">Save inspection</button>
             </form>
         </div>
     </section>
