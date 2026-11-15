@@ -36,15 +36,19 @@
     <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
     <title>{{ $title }} · Axora</title>
     <script>try { if (localStorage.getItem('axora-theme') === 'dark') { document.documentElement.dataset.theme = 'dark'; } } catch (error) {}</script>
-    {{-- PREVIEW: floating sidebar / smooth motion, switched on per browser (see resources/css/foundation/preview.css) --}}
+    {{-- PREVIEW: floating sidebar / smooth motion / glass, switched on per browser (see resources/css/foundation/preview.css and glass.css) --}}
     <script>
         try {
             const root = document.documentElement;
             const params = new URLSearchParams(window.location.search);
-            [['sidebar', 'float', 'classic'], ['motion', 'smooth', 'off']].forEach(([name, on, off]) => {
+            [
+                ['sidebar', 'axora-preview-sidebar', 'float', 'classic'],
+                ['motion', 'axora-preview-motion', 'smooth', 'off'],
+                ['look', 'axora-look', 'glass', 'classic'],
+            ].forEach(([name, key, on, off]) => {
                 const asked = params.get(name);
-                if (asked === on || asked === off) localStorage.setItem('axora-preview-' + name, asked);
-                if (localStorage.getItem('axora-preview-' + name) === on) root.dataset[name] = on;
+                if (asked === on || asked === off) localStorage.setItem(key, asked);
+                if (localStorage.getItem(key) === on) root.dataset[name] = on;
             });
             if (root.dataset.motion === 'smooth' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 const style = document.createElement('style');
