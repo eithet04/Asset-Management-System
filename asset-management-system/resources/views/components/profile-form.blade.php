@@ -7,9 +7,10 @@
     'avatarUrl' => null,
     'profileAction',
     'passwordAction',
+    'title' => 'My profile',
 ])
 
-<x-card title="My profile" description="Update your own contact details. Your role and permissions are managed by an administrator." id="my-profile">
+<x-card :title="$title" description="Update your own contact details. Your role and permissions are managed by an administrator." id="my-profile">
     <form method="POST" action="{{ $profileAction }}" enctype="multipart/form-data">
         @csrf
         @method('PUT')

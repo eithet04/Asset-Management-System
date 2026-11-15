@@ -5,7 +5,7 @@
         <x-flash-messages />
 
         @if ($profileAction)
-            <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="$profileAction" :password-action="$passwordAction" />
+            <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="$profileAction" :password-action="$passwordAction" title="Contact details and password" />
         @else
             <x-card title="Account details" description="An administrator manages your account. Ask them if something here is wrong." class="ui-card-narrow" id="my-profile">
                 <div class="ui-profile">
