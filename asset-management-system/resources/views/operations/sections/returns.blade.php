@@ -8,7 +8,7 @@
     <x-flash-messages />
 @endunless
 
-<x-card title="Record an asset return" description="Close an active assignment and set the asset’s next status." id="returns">
+<x-card title="Record a return" description="Close an active assignment and set the asset’s next status." id="returns" data-tab-panel role="tabpanel" aria-labelledby="tab-returns">
     <x-table caption="Active assignments">
         <thead><tr><th>Asset</th><th>Holder</th><th>Assigned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
@@ -26,9 +26,10 @@
             @endforelse
         </tbody>
     </x-table>
+</x-card>
 
-    <h3 class="ui-section-title" id="return-history">Recent returns</h3>
-    <x-table caption="Recent returns">
+<x-card title="Return history" description="Every recorded return, newest first." id="return-history" data-tab-panel role="tabpanel" aria-labelledby="tab-return-history">
+    <x-table caption="Return history">
         <thead><tr><th>Asset</th><th>Previous holder</th><th>Returned</th><th>Condition</th><th>Next status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
             @forelse ($returns as $return)

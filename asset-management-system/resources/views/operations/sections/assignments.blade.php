@@ -4,14 +4,17 @@
 
 <x-page-header :title="$pageTitle" :description="$descriptions['assignments']">
     <x-slot:actions>
-        <a class="ui-btn ui-btn-secondary" href="#returns"><x-icon name="returns" /> Returns</a>
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="assign-asset"><x-icon name="plus" /> Assign asset</button>
     </x-slot:actions>
 </x-page-header>
 
 <x-flash-messages />
 
-<x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history">
+<x-tabs label="Assignments and returns" class="ui-tabs-page"
+    :tabs="['assignment-history' => 'Assignments', 'returns' => 'Record a return', 'return-history' => 'Return history']"
+    :counts="['returns' => $openAssignments->count()]" />
+
+<x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
     <x-table caption="Assignment history">
         <thead><tr><th>Asset</th><th>Employee</th><th>Assigned</th><th>Returned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
@@ -25,7 +28,7 @@
                         <div class="ui-actions">
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-assignment-{{ $assignment->id }}">Edit</button>
                             @unless ($assignment->assetReturn)
-                                <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" confirm="Permanently delete this assignment?" />
+                                <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" label="Undo" title="Undo this assignment?" confirm="Use this only to fix a mistake. The record is removed and the asset goes back to Available. To take an asset back from someone, use Record a return instead." />
                             @endunless
                         </div>
                     </td>
