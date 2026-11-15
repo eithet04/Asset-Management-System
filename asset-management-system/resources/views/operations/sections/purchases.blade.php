@@ -30,7 +30,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="6" title="No purchase records have been added." message="Use Record purchase to add the first one." />
+            <x-table.empty colspan="6" title="No purchase records have been added." message="Record what was bought, from whom and for how much."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="record-purchase"><x-icon name="plus" /> Record purchase</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $purchaseRecords->links() }}</x-slot:footer>

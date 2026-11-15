@@ -24,18 +24,19 @@
 
 <x-table caption="Assets">
     <x-slot:toolbar>
-        <form class="ui-filters" method="GET" action="{{ route('operations.assets') }}">
+        @php
+            $moreActive = collect(['department_id', 'location_id', 'condition'])->filter(fn ($key) => filled($filters[$key] ?? null))->count();
+        @endphp
+        <x-filter-bar :action="route('operations.assets')" :more-active="$moreActive" :active="collect($filters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty()" id="asset-filters">
             <x-form.field name="q" label="Search" :value="$filters['q'] ?? ''" placeholder="Code, name, serial or category" type="search" id="filter-q" />
             <x-form.field name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="All categories" :value="$filters['category_id'] ?? ''" id="filter-category" />
-            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="All departments" :value="$filters['department_id'] ?? ''" id="filter-department" />
-            <x-form.field name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="All locations" :value="$filters['location_id'] ?? ''" id="filter-location" />
-            <x-form.field name="condition" label="Condition" type="select" :options="$conditionOptions" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
             <x-form.field name="status" label="Status" type="select" :options="$statusOptions" placeholder="All statuses" :value="$filters['status'] ?? ''" id="filter-status" />
-            <div class="ui-filters-actions">
-                <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
-                <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assets') }}">Clear</a>
-            </div>
-        </form>
+            <x-slot:more>
+                <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="All departments" :value="$filters['department_id'] ?? ''" id="filter-department" />
+                <x-form.field name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="All locations" :value="$filters['location_id'] ?? ''" id="filter-location" />
+                <x-form.field name="condition" label="Condition" type="select" :options="$conditionOptions" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
+            </x-slot:more>
+        </x-filter-bar>
     </x-slot:toolbar>
 
     <thead>

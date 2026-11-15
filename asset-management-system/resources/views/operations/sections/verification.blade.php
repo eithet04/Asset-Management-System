@@ -32,7 +32,7 @@
                 <tr><td colspan="6" class="ui-muted">No findings in the {{ $session->verified_at?->format('M j, Y') }} check.</td></tr>
             @endforelse
         @empty
-            <x-table.empty colspan="6" title="No asset verifications recorded." />
+            <x-table.empty colspan="6" title="No asset verifications recorded." message="Record a physical check to confirm assets are where the register says."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $verificationSessions->links() }}</x-slot:footer>

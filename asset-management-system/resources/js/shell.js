@@ -164,3 +164,39 @@ document.querySelectorAll('.ui-table').forEach((table) => {
 
     table.dataset.stack = '';
 });
+
+/* Filter bars (<x-filter-bar>): choices apply at once, extra filters fold away */
+
+document.querySelectorAll('[data-filters]').forEach((form) => {
+    form.classList.add('is-live');
+
+    form.addEventListener('change', (event) => {
+        if (event.target instanceof HTMLSelectElement) form.requestSubmit();
+    });
+
+    // The small "x" inside a search box clears it; show the full list again straight away.
+    form.querySelectorAll('input[type="search"]').forEach((input) => {
+        input.addEventListener('search', () => {
+            if (input.value === '') form.requestSubmit();
+        });
+    });
+
+    // Leave unused filters out of the address, so links stay short and readable.
+    form.addEventListener('submit', () => {
+        form.querySelectorAll('input[name], select[name]').forEach((field) => {
+            if (field.value === '') field.disabled = true;
+        });
+    });
+    window.addEventListener('pageshow', () => {
+        form.querySelectorAll(':disabled').forEach((field) => { field.disabled = false; });
+    });
+
+    const toggle = form.querySelector('[data-filters-toggle]');
+    const more = form.querySelector('[data-filters-more]');
+    toggle?.addEventListener('click', () => {
+        const open = more.hidden;
+        more.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) more.querySelector('select, input')?.focus();
+    });
+});

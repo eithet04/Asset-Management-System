@@ -47,7 +47,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="6" title="No maintenance requests yet." />
+            <x-table.empty colspan="6" title="No maintenance requests yet." message="Report a problem with an asset to start a repair request."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="new-maintenance"><x-icon name="plus" /> New request</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $maintenanceRecords->links() }}</x-slot:footer>

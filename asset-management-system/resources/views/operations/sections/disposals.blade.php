@@ -35,7 +35,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="5" title="No disposal requests recorded." />
+            <x-table.empty colspan="5" title="No disposal requests recorded." message="Request a disposal when an asset is retired; it needs approval first."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="request-disposal"><x-icon name="plus" /> Request disposal</button></x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $disposals->links() }}</x-slot:footer>

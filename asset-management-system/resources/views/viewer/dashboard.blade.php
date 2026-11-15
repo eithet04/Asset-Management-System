@@ -17,7 +17,9 @@
             <x-stat-card label="Total assets" :value="number_format($statusCounts->sum())" icon="assets" hint="Across the company inventory" />
             <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Ready for assignment" />
             <x-stat-card label="Assigned" :value="number_format((int) $statusCounts->get('assigned', 0))" icon="assignments" tone="info" hint="Currently in use" />
-            @php($attention = (int) $statusCounts->get('under_maintenance', 0) + (int) $statusCounts->get('damaged', 0))
+            @php
+                $attention = (int) $statusCounts->get('under_maintenance', 0) + (int) $statusCounts->get('damaged', 0);
+            @endphp
             <x-stat-card label="Needs attention" :value="number_format($attention)" icon="alert" :tone="$attention > 0 ? 'danger' : 'neutral'" :hint="number_format((int) $statusCounts->get('under_maintenance', 0)).' in repair · '.number_format((int) $statusCounts->get('damaged', 0)).' damaged'" />
         </section>
 
@@ -29,18 +31,19 @@
     <x-card title="Asset overview" :description="number_format($assets->total()).' assets you can view.'" id="asset-overview">
         <x-table caption="Asset overview">
             <x-slot:toolbar>
-                <form class="ui-filters" method="GET" action="{{ route('viewer.dashboard') }}">
+                @php
+                    $moreActive = collect(['department', 'location', 'condition'])->filter(fn ($key) => filled($filters[$key] ?? null))->count();
+                @endphp
+                <x-filter-bar :action="route('viewer.dashboard')" :more-active="$moreActive" :active="collect($filters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty()" id="viewer-asset-filters">
                     <x-form.field name="search" label="Search" type="search" :value="$filters['search'] ?? ''" placeholder="Asset code or name" id="filter-search" />
                     <x-form.field name="category" label="Category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="All categories" :value="$filters['category'] ?? ''" id="filter-category" />
-                    <x-form.field name="department" label="Department" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="All departments" :value="$filters['department'] ?? ''" id="filter-department" />
-                    <x-form.field name="location" label="Location" type="select" :options="$locations->pluck('name', 'id')->all()" placeholder="All locations" :value="$filters['location'] ?? ''" id="filter-location" />
                     <x-form.field name="status" label="Status" type="select" :options="$statusOptions" placeholder="All statuses" :value="$filters['status'] ?? ''" id="filter-status" />
-                    <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
-                    <div class="ui-filters-actions">
-                        <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
-                        <a class="ui-btn ui-btn-ghost" href="{{ route('viewer.dashboard') }}">Clear</a>
-                    </div>
-                </form>
+                    <x-slot:more>
+                        <x-form.field name="department" label="Department" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="All departments" :value="$filters['department'] ?? ''" id="filter-department" />
+                        <x-form.field name="location" label="Location" type="select" :options="$locations->pluck('name', 'id')->all()" placeholder="All locations" :value="$filters['location'] ?? ''" id="filter-location" />
+                        <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
+                    </x-slot:more>
+                </x-filter-bar>
             </x-slot:toolbar>
             <thead><tr><th>Asset</th><th>Category</th><th>Department</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Details</span></th></tr></thead>
             <tbody>

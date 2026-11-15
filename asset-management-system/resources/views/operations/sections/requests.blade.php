@@ -35,7 +35,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="5" title="No asset requests have been submitted." />
+            <x-table.empty colspan="5" title="No asset requests have been submitted." message="When employees ask for equipment, their requests appear here for review." icon="requests" />
         @endforelse
     </tbody>
     <x-slot:footer>{{ $requests->links() }}</x-slot:footer>
