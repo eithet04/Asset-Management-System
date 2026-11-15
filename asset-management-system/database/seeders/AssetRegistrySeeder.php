@@ -7,13 +7,17 @@ use App\Models\Category;
 use App\Models\Location;
 use Illuminate\Database\Seeder;
 
+/**
+ * Demo assets for local testing. Uses the same category codes as CategorySeeder
+ * (MOBILE, not MOBILE-PHONE), so the demo data doesn't create a second phone category.
+ */
 class AssetRegistrySeeder extends Seeder
 {
     public function run(): void
     {
         $categoryNames = [
             'LAPTOP' => 'Laptop',
-            'MOBILE-PHONE' => 'Mobile Phone',
+            'MOBILE' => 'Mobile phone',
             'TABLET' => 'Tablet',
         ];
 
@@ -62,20 +66,20 @@ class AssetRegistrySeeder extends Seeder
             ],
             [
                 'asset_code' => 'DEMO-AST-1005', 'name' => 'Demo Mobile Phone 01',
-                'category_code' => 'MOBILE-PHONE', 'serial_number' => 'DEMO-SN-0005',
+                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0005',
                 'purchase_date' => null, 'purchase_cost' => null, 'warranty_expiry_date' => null,
                 'condition' => 'good', 'status' => 'disposed',
             ],
             [
                 'asset_code' => 'DEMO-AST-1006', 'name' => 'Demo Mobile Phone 02',
-                'category_code' => 'MOBILE-PHONE', 'serial_number' => 'DEMO-SN-0006',
+                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0006',
                 'purchase_date' => '2024-02-04', 'purchase_cost' => '450.00',
                 'warranty_expiry_date' => '2026-02-04', 'condition' => 'poor',
                 'status' => 'available',
             ],
             [
                 'asset_code' => 'DEMO-AST-1007', 'name' => 'Demo Mobile Phone 03',
-                'category_code' => 'MOBILE-PHONE', 'serial_number' => 'DEMO-SN-0007',
+                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0007',
                 'purchase_date' => '2024-03-04', 'purchase_cost' => '520.00',
                 'warranty_expiry_date' => '2026-03-04', 'condition' => 'fair',
                 'status' => 'available',

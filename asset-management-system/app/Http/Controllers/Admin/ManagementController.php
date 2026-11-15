@@ -17,6 +17,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use App\Support\MyanmarPhoneNumber;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,7 +86,7 @@ class ManagementController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:categories,name'],
+            'name' => ['required', 'string', 'max:255', 'unique:categories,name', $this->categoryNameIsNew()],
         ]);
 
         Category::query()->create([
@@ -99,7 +100,7 @@ class ManagementController extends Controller
     public function updateCategory(Request $request, Category $category): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('categories', 'name')->ignore($category->id)],
+            'name' => ['required', 'string', 'max:255', Rule::unique('categories', 'name')->ignore($category->id), $this->categoryNameIsNew($category)],
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -640,6 +641,24 @@ class ManagementController extends Controller
         CompanySetting::query()->updateOrCreate(['id' => 1], $validated);
 
         return $this->backTo('settings', 'Company settings saved.');
+    }
+
+    /**
+     * Category names must differ by more than capital letters ("Mobile phone" vs "Mobile Phone"),
+     * so the same kind of asset doesn't end up in two lists.
+     */
+    private function categoryNameIsNew(?Category $ignore = null): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($ignore): void {
+            $exists = Category::query()
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim((string) $value))])
+                ->when($ignore, fn ($query) => $query->whereKeyNot($ignore->getKey()))
+                ->exists();
+
+            if ($exists) {
+                $fail('A category with this name already exists.');
+            }
+        };
     }
 
     private function backTo(string $section, string $message): RedirectResponse

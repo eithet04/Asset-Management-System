@@ -153,6 +153,18 @@ class UiRefreshTest extends TestCase
             ->assertSee('<span class="app-bell-dot" aria-hidden="true">1</span>', false);
     }
 
+    public function test_category_names_that_differ_only_by_capitals_are_refused(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        Category::query()->create(['name' => 'Mobile Phone', 'code' => 'MOB', 'is_active' => true]);
+
+        $this->actingAs($admin)->from(route('admin.categories'))
+            ->post(route('admin.categories.store'), ['name' => 'mobile phone'])
+            ->assertSessionHasErrors(['name' => 'A category with this name already exists.']);
+
+        $this->assertSame(1, Category::query()->count());
+    }
+
     private function createUserWithRole(string $slug): User
     {
         $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => ucfirst(str_replace('_', ' ', $slug))]);
