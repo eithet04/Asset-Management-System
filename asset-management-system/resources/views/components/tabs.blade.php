@@ -14,7 +14,7 @@
     'counts' => [],
 ])
 
-<div {{ $attributes->merge(['class' => 'ui-tabs']) }} role="tablist" aria-label="{{ $label }}" data-tabs>
+<div {{ $attributes->merge(['class' => 'ui-tabbar']) }} role="tablist" aria-label="{{ $label }}" data-tabs>
     @foreach ($tabs as $panelId => $tabLabel)
         <a class="ui-tab" href="#{{ $panelId }}" role="tab" id="tab-{{ $panelId }}" aria-controls="{{ $panelId }}" data-tab="{{ $panelId }}" @if ($loop->first) aria-selected="true" @else aria-selected="false" @endif>
             {{ $tabLabel }}
