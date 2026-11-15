@@ -6,7 +6,7 @@
 <aside class="app-sidebar" id="app-sidebar" aria-label="Main navigation">
     <div class="app-sidebar-head">
         <a class="app-brand" href="{{ route('home') }}" aria-label="Axora home">
-            <span class="app-brand-mark"><x-icon name="assets" /></span>
+            <x-logo />
             <span class="app-brand-name">Axora</span>
         </a>
         <button class="app-icon-button app-sidebar-close" type="button" data-sidebar-close aria-label="Close menu">
