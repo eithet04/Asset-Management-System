@@ -82,7 +82,7 @@ class DesignFoundationTest extends TestCase
             ->assertSee('data-nav-group="purchasing" open>', false)
             ->assertSee('data-nav-group="assets">', false)
             ->assertSee('data-nav-group="administration">', false)
-            ->assertSeeInOrder(['app-breadcrumb', 'Purchasing', 'Purchase management'], false);
+            ->assertSeeInOrder(['app-breadcrumb', 'Purchasing', 'Purchases'], false);
 
         $html = $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->getContent();
         $this->assertStringNotContainsString('" open>', $html, 'No group should be open on a top-level page.');

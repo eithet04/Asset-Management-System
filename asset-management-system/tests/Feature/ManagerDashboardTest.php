@@ -22,7 +22,7 @@ class ManagerDashboardTest extends TestCase
         $response->assertSeeText('Pending requests');
         $response->assertSeeText('Open maintenance');
         $response->assertSeeText('Assets by status');
-        $response->assertSeeText('Request approvals');
+        $response->assertSeeText('Asset requests');
         $response->assertSee(route('operations.assignments').'#assign-asset', false);
         $response->assertDontSeeText('Admin view');
     }

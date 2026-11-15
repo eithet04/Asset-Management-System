@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
+use App\Support\ActivityText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
@@ -124,11 +125,8 @@ class ItTechnicianDashboardController extends Controller
             ? $asset->statusHistories()->with('changedBy')->latest('changed_at')->limit(30)->get()
             : collect();
         $historyRows = $activities->map(function (AssetActivity $activity): array {
-            $details = collect($activity->details ?? [])
-                ->filter(fn ($value) => is_scalar($value))
-                ->values()
-                ->implode(' · ');
-            $description = $activity->description;
+            $details = implode(' · ', ActivityText::details($activity->details));
+            $description = ActivityText::description($activity->description);
             if ($activity->details['technical_notes'] ?? null) {
                 $description .= ' Technical notes: '.$activity->details['technical_notes'];
             }

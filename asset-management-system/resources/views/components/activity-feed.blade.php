@@ -9,7 +9,7 @@
             <li>
                 <span class="ui-feed-dot" aria-hidden="true"></span>
                 <div>
-                    <span class="ui-cell-main">{{ $activity->description ?: str($activity->action_type)->replace('_', ' ')->title() }}</span>
+                    <span class="ui-cell-main">{{ \App\Support\ActivityText::description($activity->description) ?: str($activity->action_type)->replace('_', ' ')->title() }}</span>
                     <span class="ui-cell-sub"><span class="ui-code">{{ $activity->asset?->asset_code ?? 'Asset activity' }}</span> · {{ $activity->user?->name ?? 'System' }}</span>
                 </div>
                 <time datetime="{{ $activity->occurred_at?->toIso8601String() }}" title="{{ $activity->occurred_at?->format('M j, Y H:i') }}">{{ $activity->occurred_at?->diffForHumans() ?? 'Unknown time' }}</time>

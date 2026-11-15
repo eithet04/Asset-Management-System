@@ -36,9 +36,9 @@ class ManagementController extends Controller
             'locations' => 'Locations',
             'branches' => 'Branches',
             'departments' => 'Departments',
-            'users' => 'User roles',
+            'users' => 'Users',
             'maintenance' => 'Maintenance',
-            'settings' => 'Company settings',
+            'settings' => 'Settings',
         ];
 
         abort_unless(isset($pageTitles[$section]), 404);
@@ -633,7 +633,7 @@ class ManagementController extends Controller
             'company_name' => ['required', 'string', 'max:255'],
             'contact_email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
-            'timezone' => ['required', 'timezone'],
+            'timezone' => ['sometimes', 'timezone'],
             'currency' => ['required', 'string', 'size:3', 'alpha'],
         ]);
 

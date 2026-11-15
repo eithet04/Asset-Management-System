@@ -59,7 +59,7 @@
 
         @foreach ($activities as $activity)
             <x-dialog :id="'activity-'.$activity->id" title="Activity details" :description="($activity->asset?->asset_code ?? '').' · '.$activity->occurred_at?->format('M j, Y H:i')">
-                <p>{{ $activity->description }}</p>
+                <p>{{ \App\Support\ActivityText::description($activity->description) }}</p>
                 @if ($activity->details)
                     <dl class="ui-details">
                         @foreach ($activity->details as $key => $value)

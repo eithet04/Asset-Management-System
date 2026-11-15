@@ -55,7 +55,7 @@
                 @forelse ($rows as $row)
                     <tr>
                         <td><span class="ui-cell-main">#{{ $row->id }}</span><span class="ui-cell-sub">{{ $row->reported_at?->format('M j, Y') }} · {{ $row->createdBy?->name ?? '—' }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->asset?->name }} <span class="ui-code">{{ $row->asset?->asset_code }}</span></span><span class="ui-cell-sub">{{ $row->description }}</span></td>
+                        <td><span class="ui-cell-main">{{ $row->asset?->name }} <span class="ui-code">{{ $row->asset?->asset_code }}</span></span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($row->description) }}</span></td>
                         <td>{{ $row->assignedTo?->name ?? 'Unassigned' }}</td>
                         <td><x-badge :status="$row->status" /></td>
                         <td class="ui-col-num">{{ $row->cost ?? '—' }}</td>

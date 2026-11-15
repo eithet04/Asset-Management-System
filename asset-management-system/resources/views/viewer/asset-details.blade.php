@@ -46,7 +46,7 @@
                     @foreach ($asset->activities as $activity)
                         <li>
                             <span class="ui-feed-dot" aria-hidden="true"></span>
-                            <div><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ $activity->description ?: 'Asset activity recorded.' }}</span></div>
+                            <div><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($activity->description) ?: 'Asset activity recorded.' }}</span></div>
                             <time>{{ $activity->occurred_at?->format('M j, Y · g:i A') }}</time>
                         </li>
                     @endforeach

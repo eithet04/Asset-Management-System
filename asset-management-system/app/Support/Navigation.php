@@ -114,7 +114,7 @@ final class Navigation
         $dailyOperations = self::group('Daily operations', 'assignments', [
             self::link('Assignments & returns', 'assignments', 'operations.assignments'),
             self::link('Transfers', 'transfers', 'operations.transfers'),
-            self::link('Request approvals', 'requests', 'operations.requests'),
+            self::link('Asset requests', 'requests', 'operations.requests'),
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
         $purchasing = self::group('Purchasing', 'purchases', [
@@ -144,7 +144,7 @@ final class Navigation
                     self::link('Locations', 'locations', 'admin.locations'),
                     self::link('Branches', 'branches', 'admin.branches'),
                     self::link('Departments', 'departments', 'admin.departments'),
-                    self::link('User roles', 'users', 'admin.users'),
+                    self::link('Users', 'users', 'admin.users'),
                     self::link('Settings', 'settings', 'admin.settings'),
                 ]),
             ],
