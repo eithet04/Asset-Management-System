@@ -284,6 +284,8 @@ class AssetOperationsController extends Controller
         $validated = $request->validate([
             'asset_code' => ['nullable', 'string', 'max:255', 'unique:assets,asset_code'],
             'name' => ['required', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'model' => ['nullable', 'string', 'max:255'],
             'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
@@ -316,6 +318,8 @@ class AssetOperationsController extends Controller
         $validated = $request->validate([
             'asset_code' => ['required', 'string', 'max:255', Rule::unique('assets', 'asset_code')->ignore($asset->id)],
             'name' => ['required', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'model' => ['nullable', 'string', 'max:255'],
             'category_id' => ['required', Rule::exists('categories', 'id')],
             'location_id' => ['nullable', Rule::exists('locations', 'id')],
             'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],

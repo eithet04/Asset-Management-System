@@ -48,7 +48,7 @@
             @endphp
             <tr>
                 <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}@if ($asset->serial_number) · SN {{ $asset->serial_number }}@endif</span></td>
-                <td>{{ $asset->category?->name ?? '—' }}</td>
+                <td><span class="ui-cell-main">{{ $asset->category?->name ?? '—' }}</span>@if ($asset->brand || $asset->model)<span class="ui-cell-sub">{{ collect([$asset->brand, $asset->model])->filter()->implode(' ') }}</span>@endif</td>
                 <td><span class="ui-cell-main">{{ $formatName($asset->currentEmployee) ?? '—' }}</span>@if ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
                 <td>{{ $asset->location?->name ?? '—' }}</td>
                 <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
@@ -72,6 +72,8 @@
     <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
     <x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" />
     <x-form.field scope="register-asset" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
+    <x-form.field scope="register-asset" name="brand" label="Brand" maxlength="255" placeholder="e.g. Dell" />
+    <x-form.field scope="register-asset" name="model" label="Model" maxlength="255" placeholder="e.g. Latitude 5440" />
     <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
     <x-form.field scope="register-asset" name="purchase_date" label="Purchase date" type="date" :max="now()->toDateString()" />
     <x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" />
@@ -97,6 +99,8 @@
         <x-form.field :scope="$scope" name="asset_code" label="Asset code" :value="$asset->asset_code" required maxlength="255" />
         <x-form.field :scope="$scope" name="name" label="Asset name" :value="$asset->name" required maxlength="255" />
         <x-form.field :scope="$scope" name="category_id" label="Category" type="select" :options="$categoryOptions" :value="$asset->category_id" required />
+        <x-form.field :scope="$scope" name="brand" label="Brand" :value="$asset->brand" maxlength="255" />
+        <x-form.field :scope="$scope" name="model" label="Model" :value="$asset->model" maxlength="255" />
         <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />
         <x-form.field :scope="$scope" name="purchase_date" label="Purchase date" type="date" :value="$asset->purchase_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" :value="$asset->purchase_cost" />
