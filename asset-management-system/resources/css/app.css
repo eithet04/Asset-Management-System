@@ -2,6 +2,7 @@
 @import './foundation/tokens.css';
 @import './foundation/layout.css';
 @import './foundation/components.css';
+@import './foundation/auth.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
