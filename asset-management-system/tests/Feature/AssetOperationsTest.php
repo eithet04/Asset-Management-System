@@ -265,7 +265,7 @@ class AssetOperationsTest extends TestCase
 
         $assignment = AssetAssignment::query()->where('asset_id', $asset->id)->firstOrFail();
         $this->actingAs($manager)->get(route('operations.assignments'))
-            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSeeText('Undo');
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
             'status' => 'assigned',
@@ -325,7 +325,7 @@ class AssetOperationsTest extends TestCase
         $this->actingAs($manager)->get(route('operations.returns'))
             ->assertRedirect(route('operations.assignments').'#returns');
         $this->actingAs($manager)->get(route('operations.assignments'))
-            ->assertOk()->assertSeeText('Recent returns')->assertSeeText('Edit')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Return history')->assertSeeText('Edit')->assertSeeText('Delete');
     }
 
     public function test_employee_request_can_be_approved_and_fulfilled_in_one_step(): void

@@ -200,3 +200,50 @@ document.querySelectorAll('[data-filters]').forEach((form) => {
         if (open) more.querySelector('select, input')?.focus();
     });
 });
+
+/* Tabs (<x-tabs>): show one panel at a time; the address remembers the open tab */
+
+document.querySelectorAll('[data-tabs]').forEach((tablist) => {
+    const tabs = [...tablist.querySelectorAll('[data-tab]')];
+    const panels = tabs.map((tab) => document.getElementById(tab.dataset.tab)).filter(Boolean);
+    if (panels.length === 0) return;
+
+    function select(id, { focus = false } = {}) {
+        const current = tabs.find((tab) => tab.dataset.tab === id) ?? tabs[0];
+        tabs.forEach((tab) => {
+            const selected = tab === current;
+            tab.setAttribute('aria-selected', String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+        });
+        panels.forEach((panel) => { panel.hidden = panel.id !== current.dataset.tab; });
+        if (focus) current.focus();
+    }
+
+    tablist.addEventListener('click', (event) => {
+        const tab = event.target instanceof Element ? event.target.closest('[data-tab]') : null;
+        if (!tab) return;
+        event.preventDefault();
+        select(tab.dataset.tab);
+        history.replaceState(null, '', `#${tab.dataset.tab}`);
+    });
+
+    // Arrow keys move between tabs, as screen-reader users expect.
+    tablist.addEventListener('keydown', (event) => {
+        const index = tabs.indexOf(document.activeElement);
+        if (index === -1 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        select(next.dataset.tab, { focus: true });
+        history.replaceState(null, '', `#${next.dataset.tab}`);
+    });
+
+    // A link to a panel (#returns), or to a dialog inside one, opens that tab.
+    function selectFromHash() {
+        const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+        const panel = target?.closest('[data-tab-panel]');
+        select(panel ? panel.id : tabs[0].dataset.tab);
+    }
+
+    selectFromHash();
+    window.addEventListener('hashchange', selectFromHash);
+});
