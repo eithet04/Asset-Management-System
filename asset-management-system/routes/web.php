@@ -142,7 +142,7 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->name('employee.notifications.read-all');
 });
 
-Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer'])->prefix('operations')->name('operations.')->group(function (): void {
+Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer'])->prefix('operations')->name('operations.')->group(function (): void {
     foreach (['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);

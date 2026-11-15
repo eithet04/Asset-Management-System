@@ -40,6 +40,7 @@ class AssignUserRole extends Command
             User::ROLE_IT_TECHNICIAN => 'IT Staff / Technician',
             User::ROLE_DEPARTMENT_MANAGER => 'Department Manager',
             User::ROLE_MANAGEMENT_VIEWER => 'Management / Viewer',
+            User::ROLE_FINANCE_OFFICER => 'Finance Officer',
         };
         $roleModel = Role::query()->firstOrCreate(['slug' => $role], ['name' => $roleName]);
 

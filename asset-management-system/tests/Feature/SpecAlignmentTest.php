@@ -1,0 +1,147 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Asset;
+use App\Models\AssetPurchaseRecord;
+use App\Models\Category;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Phase 2 spec alignment: the Finance Officer role and auto-generated asset codes.
+ */
+class SpecAlignmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_finance_officer_lands_on_purchases_and_sees_only_its_own_menu(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+
+        $this->assertSame('operations.purchases', $finance->dashboardRoute());
+        $this->actingAs($finance)->get(route('operations.purchases'))
+            ->assertOk()
+            ->assertSee('Record a purchase')
+            ->assertSee(route('operations.reports'), false)
+            ->assertDontSee(route('operations.assignments'), false);
+    }
+
+    public function test_finance_officer_can_create_and_edit_purchases_but_not_delete_them(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+        $asset = $this->createAsset('AST-FIN');
+
+        $this->actingAs($finance)->post(route('operations.purchases.store'), [
+            'asset_id' => $asset->id,
+            'supplier' => 'Acme Supplies',
+            'purchase_order_reference' => 'PO-100',
+            'purchase_cost' => '1200.50',
+            'received_at' => today()->toDateString(),
+        ])->assertRedirect(route('operations.purchases'));
+
+        $purchase = AssetPurchaseRecord::query()->sole();
+        $this->assertSame($finance->id, $purchase->recorded_by_user_id);
+
+        $this->put(route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id]), [
+            'supplier' => 'Acme Supplies Ltd',
+            'purchase_order_reference' => 'PO-100',
+            'purchase_cost' => '1100',
+            'received_at' => today()->toDateString(),
+        ])->assertRedirect(route('operations.purchases'));
+        $this->assertSame('Acme Supplies Ltd', $purchase->fresh()->supplier);
+
+        $this->get(route('operations.purchases'))->assertDontSee('Permanently delete this purchase record');
+        $this->delete(route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id]))
+            ->assertForbidden();
+        $this->assertModelExists($purchase);
+    }
+
+    public function test_finance_officer_cannot_reach_asset_operations_outside_purchasing(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+        $this->actingAs($finance);
+
+        foreach (['assignments', 'returns', 'transfers', 'status', 'warranties', 'verification', 'disposals', 'maintenance', 'people'] as $section) {
+            $this->get(route("operations.{$section}"))->assertForbidden();
+        }
+        $this->get(route('operations.reports'))->assertOk();
+        $this->get(route('operations.assets'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+    }
+
+    public function test_asset_controller_still_cannot_manage_purchases(): void
+    {
+        $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
+
+        $this->actingAs($controller)->get(route('operations.purchases'))->assertForbidden();
+    }
+
+    public function test_a_blank_asset_code_is_generated_and_a_typed_one_is_kept(): void
+    {
+        $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        $this->createAsset('AST-1041', $category);
+        $this->createAsset('DEMO-AST-9999', $category);
+
+        $this->actingAs($controller)->get(route('operations.assets'))->assertSee('AST-1042');
+
+        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => '']))
+            ->assertRedirect(route('operations.assets'));
+        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-1042']);
+
+        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => 'MY-OWN-CODE']))
+            ->assertRedirect(route('operations.assets'));
+        $this->assertDatabaseHas('assets', ['asset_code' => 'MY-OWN-CODE']);
+
+        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => 'MY-OWN-CODE']))
+            ->assertSessionHasErrors('asset_code');
+    }
+
+    public function test_admin_registration_generates_the_first_code_when_none_exist(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+
+        $this->actingAs($admin)->post(route('admin.assets.store'), $this->assetForm($category))
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-1001', 'name' => 'Spec laptop']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function assetForm(Category $category, array $overrides = []): array
+    {
+        return [
+            'name' => 'Spec laptop',
+            'category_id' => $category->id,
+            'condition' => 'good',
+            'status' => 'available',
+            ...$overrides,
+        ];
+    }
+
+    private function createAsset(string $code, ?Category $category = null): Asset
+    {
+        $category ??= Category::query()->create(['code' => 'GEN', 'name' => 'General']);
+
+        return Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => $code,
+            'name' => 'Asset '.$code,
+            'status' => 'available',
+        ]);
+    }
+
+    private function createUserWithRole(string $slug): User
+    {
+        $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => ucfirst($slug)]);
+
+        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+    }
+}
