@@ -27,7 +27,7 @@
 @endphp
 
 <!DOCTYPE html>
-<html lang="en" data-look="glass">{{-- Glass look: resources/css/foundation/glass.css --}}
+<html lang="en" data-look="glass" data-motion="smooth">{{-- Looks: resources/css/foundation/glass.css and motion.css --}}
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,19 +43,12 @@
             const params = new URLSearchParams(window.location.search);
             [
                 ['sidebar', 'axora-preview-sidebar', 'float', 'classic'],
-                ['motion', 'axora-preview-motion', 'smooth', 'off'],
                 ['look', 'axora-look', 'glass', 'classic'],
             ].forEach(([name, key, on, off]) => {
                 const asked = params.get(name);
                 if (asked === on || asked === off) localStorage.setItem(key, asked);
                 if (localStorage.getItem(key) === on) root.dataset[name] = on;
             });
-            if (root.dataset.motion === 'smooth' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                const style = document.createElement('style');
-                style.id = 'axora-page-transitions';
-                style.textContent = '@view-transition { navigation: auto; }';
-                document.head.appendChild(style);
-            }
             // Safety net: a page fade that hasn't finished within a second is skipped, so a page can never stall.
             ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (event) => {
                 const transition = event.viewTransition;

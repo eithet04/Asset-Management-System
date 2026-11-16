@@ -263,3 +263,24 @@ if (userMenu) {
         }
     });
 }
+
+/* Success messages fade away after a few seconds (not while hovered or focused, never with reduced motion) */
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+document.querySelectorAll('.ui-alert.ui-tone-success').forEach((alert) => {
+    let timer;
+    const leave = () => {
+        if (document.documentElement.dataset.motion !== 'smooth' || reducedMotion.matches) return;
+        alert.classList.add('is-leaving');
+        alert.addEventListener('transitionend', () => alert.remove(), { once: true });
+    };
+    const start = () => { timer = window.setTimeout(leave, 6000); };
+    const stop = () => window.clearTimeout(timer);
+
+    alert.addEventListener('mouseenter', stop);
+    alert.addEventListener('mouseleave', start);
+    alert.addEventListener('focusin', stop);
+    alert.addEventListener('focusout', start);
+    start();
+});
