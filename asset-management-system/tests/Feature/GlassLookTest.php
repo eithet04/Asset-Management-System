@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Phase 7: the glass look is the app's look on every signed-in page.
+ * Phase 7: the glass look and smooth motion are on for every signed-in page.
  */
 class GlassLookTest extends TestCase
 {
@@ -21,6 +21,6 @@ class GlassLookTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('<html lang="en" data-look="glass"', false);
+            ->assertSee('<html lang="en" data-look="glass" data-motion="smooth"', false);
     }
 }

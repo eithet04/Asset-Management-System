@@ -1,0 +1,157 @@
+/*
+ * Smooth motion: page cross-fades, sliding menu groups, messages that slide in,
+ * dialogs that fade out, buttons that answer a press.
+ * Chosen by the user on 2026-11-16 (Phase 7). On for every signed-in page through
+ * <html data-motion="smooth"> in components/layouts/app.blade.php.
+ * Everything sits inside (prefers-reduced-motion: no-preference), so people who
+ * turned animations off on their device get none of it.
+ *
+ * To turn it off: remove data-motion="smooth" from the <html> tag
+ * (or delete this file and its @import in app.css).
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+    /* Page changes: sidebar and top bar stay put, the page content fades and rises a little.
+       Works in Chrome, Edge and Safari 18.2+; other browsers change pages as before. */
+    @view-transition {
+        navigation: auto;
+    }
+
+    html[data-motion='smooth'] .app-sidebar { view-transition-name: app-sidebar; }
+    html[data-motion='smooth'] .app-topbar { view-transition-name: app-topbar; }
+    html[data-motion='smooth'] .app-content { view-transition-name: app-content; }
+
+    ::view-transition-old(app-sidebar),
+    ::view-transition-old(app-topbar) {
+        display: none;
+    }
+
+    ::view-transition-new(app-sidebar),
+    ::view-transition-new(app-topbar),
+    ::view-transition-group(app-sidebar),
+    ::view-transition-group(app-topbar) {
+        animation: none;
+    }
+
+    ::view-transition-old(app-content) {
+        animation: motion-fade-out 0.12s ease-in both;
+    }
+
+    ::view-transition-new(app-content) {
+        animation: motion-rise-in 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+
+    /* Menu groups slide open and closed */
+    html[data-motion='smooth'] {
+        interpolate-size: allow-keywords;
+    }
+
+    html[data-motion='smooth'] .app-nav-group::details-content {
+        height: 0;
+        overflow: clip;
+        transition: height 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), content-visibility 0.24s allow-discrete;
+    }
+
+    html[data-motion='smooth'] .app-nav-group[open]::details-content {
+        height: auto;
+    }
+
+    /* Success and error messages slide in */
+    html[data-motion='smooth'] .ui-alert {
+        animation: motion-drop-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    html[data-motion='smooth'] .ui-alert.is-leaving {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    /* Dialogs fade out as well as in, and the dark backdrop fades */
+    html[data-motion='smooth'] .ui-dialog {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+        transition: opacity 0.18s ease, transform 0.18s ease, overlay 0.18s allow-discrete, display 0.18s allow-discrete;
+    }
+
+    html[data-motion='smooth'] .ui-dialog[open] {
+        opacity: 1;
+        transform: none;
+        animation: none;
+    }
+
+    @starting-style {
+        html[data-motion='smooth'] .ui-dialog[open] {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+        }
+    }
+
+    html[data-motion='smooth'] .ui-dialog::backdrop {
+        opacity: 0;
+        transition: opacity 0.18s ease, overlay 0.18s allow-discrete, display 0.18s allow-discrete;
+    }
+
+    html[data-motion='smooth'] .ui-dialog[open]::backdrop {
+        opacity: 1;
+    }
+
+    @starting-style {
+        html[data-motion='smooth'] .ui-dialog[open]::backdrop {
+            opacity: 0;
+        }
+    }
+
+    /* Buttons answer a press; clickable number cards lift */
+    html[data-motion='smooth'] .ui-btn {
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+    }
+
+    html[data-motion='smooth'] .ui-btn:active:not(:disabled) {
+        transform: translateY(1px) scale(0.99);
+    }
+
+    html[data-motion='smooth'] a.ui-stat {
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    html[data-motion='smooth'] a.ui-stat:hover {
+        transform: translateY(-2px);
+    }
+
+    html[data-motion='smooth'] .ui-table tbody td {
+        transition: background-color 0.12s ease;
+    }
+
+    /* A tab's panel eases in when you switch to it */
+    html[data-motion='smooth'] [data-tab-panel]:not([hidden]) {
+        animation: motion-rise-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+
+    /* Phone menu: a softer slide and a fading backdrop */
+    @media (max-width: 960px) {
+        html[data-motion='smooth'] .app-sidebar {
+            transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.3s;
+        }
+
+        html[data-motion='smooth'] .app-backdrop:not([hidden]) {
+            animation: motion-fade-in 0.25s ease both;
+        }
+    }
+}
+
+@keyframes motion-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes motion-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes motion-rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes motion-drop-in {
+    from { opacity: 0; transform: translateY(-8px); }
+}
