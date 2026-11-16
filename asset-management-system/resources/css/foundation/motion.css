@@ -6,8 +6,8 @@
  * Everything sits inside (prefers-reduced-motion: no-preference), so people who
  * turned animations off on their device get none of it.
  *
- * To turn it off: remove data-motion="smooth" from the <html> tag
- * (or delete this file and its @import in app.css).
+ * To turn it off: delete this file's @import in resources/css/app.css
+ * (removing data-motion="smooth" alone still leaves the plain page cross-fade).
  */
 
 @media (prefers-reduced-motion: no-preference) {
