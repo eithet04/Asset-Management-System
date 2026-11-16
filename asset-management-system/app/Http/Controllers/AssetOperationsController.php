@@ -34,7 +34,6 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AssetOperationsController extends Controller
 {
@@ -46,7 +45,7 @@ class AssetOperationsController extends Controller
 
     private const DEPARTMENT_REPORT_TYPES = ['employee_allocation', 'department_summary'];
 
-    public function index(Request $request, string $section): View|StreamedResponse
+    public function index(Request $request, string $section): View
     {
         $this->authorizeSection($request->user(), $section);
 
@@ -69,7 +68,7 @@ class AssetOperationsController extends Controller
         ];
         abort_unless(isset($titles[$section]), 404);
 
-        if ($section === 'reports' && $request->query('download') === '1') {
+        if ($section === 'reports' && in_array($request->query('download'), ['1', 'pdf'], true)) {
             return $this->downloadReport($request);
         }
         $reportType = $section === 'reports' ? $this->resolveReportType($request) : 'assets';
@@ -1836,7 +1835,7 @@ class AssetOperationsController extends Controller
         ];
     }
 
-    private function downloadReport(Request $request): StreamedResponse
+    private function downloadReport(Request $request): View
     {
         $type = $this->resolveReportType($request);
         $user = $request->user();
@@ -1849,17 +1848,12 @@ class AssetOperationsController extends Controller
             abort_unless($this->isDepartmentManager($user), 403);
             $summary = $this->departmentSummary($user);
 
-            return response()->streamDownload(function () use ($summary): void {
-                $stream = fopen('php://output', 'w');
-                if ($stream === false) {
-                    throw new \RuntimeException('Unable to open the report output stream.');
-                }
-                fputcsv($stream, ['Department asset summary', 'Count'], ',', '"', '');
-                foreach ($summary as $metric => $value) {
-                    fputcsv($stream, [$metric, $value], ',', '"', '');
-                }
-                fclose($stream);
-            }, 'department-asset-summary-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+            return view('operations.reports-pdf', [
+                'title' => 'Department asset summary',
+                'headers' => ['Metric', 'Count'],
+                'rows' => collect($summary)->except('department')->map(fn ($value, $metric) => [$metric, $value])->values(),
+                'generatedAt' => now(),
+            ]);
         }
         $query = match ($type) {
             'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy'])
@@ -1878,14 +1872,7 @@ class AssetOperationsController extends Controller
             'available' => $this->availableAssets($user),
             default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code'),
         };
-        $filename = "assetflow-{$type}-".now()->format('Ymd-His').'.csv';
-
-        return response()->streamDownload(function () use ($query, $type): void {
-            $stream = fopen('php://output', 'w');
-            if ($stream === false) {
-                throw new \RuntimeException('Unable to open the report output stream.');
-            }
-            $headers = match ($type) {
+        $headers = match ($type) {
                 'assignments' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
                 'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
                 'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
@@ -1894,10 +1881,7 @@ class AssetOperationsController extends Controller
                 'category' => ['Category', 'Assets'],
                 default => ['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition'],
             };
-            fputcsv($stream, $headers, ',', '"', '');
-            $query->chunk(500, function ($rows) use ($stream, $type): void {
-                foreach ($rows as $row) {
-                    fputcsv($stream, match ($type) {
+        $rows = $query->get()->map(fn ($row) => match ($type) {
                         'assignments' => [
                             $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
                             $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
@@ -1917,11 +1901,14 @@ class AssetOperationsController extends Controller
                             trim(($row->currentEmployee?->first_name ?? '').' '.($row->currentEmployee?->last_name ?? '')),
                             $row->status, $row->condition,
                         ],
-                    }, ',', '"', '');
-                }
             });
-            fclose($stream);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+
+        return view('operations.reports-pdf', [
+            'title' => \Illuminate\Support\Str::headline($type).' report',
+            'headers' => $headers,
+            'rows' => $rows,
+            'generatedAt' => now(),
+        ]);
     }
 
     private function resolveReportType(Request $request): string

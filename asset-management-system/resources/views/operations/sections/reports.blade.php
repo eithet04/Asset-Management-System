@@ -6,7 +6,7 @@
 
 <x-page-header :title="$pageTitle" :description="$descriptions['reports']">
     <x-slot:actions>
-        <a class="ui-btn ui-btn-secondary" href="{{ route('operations.reports', ['type' => $reportType, 'download' => 1]) }}"><x-icon name="download" /> Download CSV</a>
+        <a class="ui-btn ui-btn-secondary" href="{{ route('operations.reports', ['type' => $reportType, 'download' => 'pdf']) }}" target="_blank" rel="noopener"><x-icon name="download" /> Export PDF</a>
     </x-slot:actions>
 </x-page-header>
 

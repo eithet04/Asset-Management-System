@@ -4,7 +4,7 @@
 @section('content')
     <x-page-header title="IT Reports" description="Search, filter, print or export IT inventory and activity.">
         <x-slot:actions>
-            <a class="ui-btn ui-btn-secondary" href="{{ route('it.reports.export', request()->query()) }}"><x-icon name="download" /> Export CSV</a>
+            <a class="ui-btn ui-btn-secondary" href="{{ route('it.reports.export', request()->query()) }}" target="_blank" rel="noopener"><x-icon name="download" /> Export PDF</a>
             <button class="ui-btn ui-btn-secondary" type="button" onclick="window.print()"><x-icon name="printer" /> Print report</button>
         </x-slot:actions>
     </x-page-header>

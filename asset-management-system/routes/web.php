@@ -39,6 +39,7 @@ Route::post('/logout', [AuthenticationController::class, 'destroy'])
 Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::get('/admin', [AssetController::class, 'index'])->name('admin.dashboard');
     Route::get('/admin/assets/export', [AssetController::class, 'export'])->name('admin.assets.export');
+    Route::get('/admin/assets/export/pdf', [AssetController::class, 'exportPdf'])->name('admin.assets.export.pdf');
     Route::post('/admin/assets/import', [AssetController::class, 'import'])->name('admin.assets.import');
     Route::post('/admin/assets', [AssetController::class, 'store'])->name('admin.assets.store');
     Route::put('/admin/assets/{asset}', [AssetController::class, 'update'])->name('admin.assets.update');
