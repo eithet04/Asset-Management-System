@@ -1,16 +1,14 @@
 /*
- * PREVIEW: a mild "glass" look, off by default.
- *
- * Turn it on by adding ?look=glass to any page address, and off again with
- * ?look=classic (the choice is remembered in this browser only). Everything
- * here is scoped to html[data-look="glass"], so the normal look is untouched.
+ * The glass look: soft, see-through panels over a light colour wash.
+ * Chosen by the user on 2026-11-16 (Phase 7). It is on for every signed-in page
+ * through <html data-look="glass"> in components/layouts/app.blade.php.
  *
  * Glass is used only for the frame and for things that float: sidebar,
  * top bar, stat cards and dialogs. Tables, forms and inputs stay solid so
  * text is easy to read.
  *
- * To remove the preview: delete this file, its @import in app.css, and the
- * look switch in components/layouts/app.blade.php.
+ * To go back to the plain look: remove data-look="glass" from the <html> tag
+ * (or delete this file and its @import in app.css).
  */
 
 html[data-look='glass'] {
