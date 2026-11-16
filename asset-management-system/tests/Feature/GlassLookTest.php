@@ -21,6 +21,8 @@ class GlassLookTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('<html lang="en" data-look="glass" data-motion="smooth"', false);
+            ->assertSee('<html lang="en" data-look="glass" data-motion="smooth"', false)
+            ->assertDontSee('data-preview-switch', false)
+            ->assertDontSee('data-sidebar=', false);
     }
 }

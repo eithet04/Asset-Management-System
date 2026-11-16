@@ -36,19 +36,9 @@
     <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
     <title>{{ $title }} · Axora</title>
     <script>try { if (localStorage.getItem('axora-theme') === 'dark') { document.documentElement.dataset.theme = 'dark'; } } catch (error) {}</script>
-    {{-- PREVIEW: floating sidebar / smooth motion / glass, switched on per browser (see resources/css/foundation/preview.css and glass.css) --}}
+    {{-- Page fades (motion.css): one that hasn't finished within a second is skipped, so a page can never stall. --}}
     <script>
         try {
-            const root = document.documentElement;
-            const params = new URLSearchParams(window.location.search);
-            [
-                ['sidebar', 'axora-preview-sidebar', 'float', 'classic'],
-                ['look', 'axora-look', 'glass', 'classic'],
-            ].forEach(([name, key, on, off]) => {
-                const asked = params.get(name);
-                if (asked === on || asked === off) localStorage.setItem(key, asked);
-                if (localStorage.getItem(key) === on) root.dataset[name] = on;
-            });
             // Safety net: a page fade that hasn't finished within a second is skipped, so a page can never stall.
             ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (event) => {
                 const transition = event.viewTransition;
@@ -135,6 +125,5 @@
     </div>
 
     <x-confirm-dialog />
-    <x-preview-switch />{{-- PREVIEW --}}
 </body>
 </html>
