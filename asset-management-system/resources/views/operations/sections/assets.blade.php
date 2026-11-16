@@ -7,7 +7,7 @@
 <x-page-header :title="$pageTitle" :description="$descriptions['assets']">
     <x-slot:actions>
         @if ($role === 'admin')
-            <a class="ui-btn ui-btn-secondary" href="{{ route('admin.assets.export', array_filter($filters ?? [])) }}"><x-icon name="download" /> Export CSV</a>
+            <a class="ui-btn ui-btn-secondary" href="{{ route('admin.assets.export.pdf', array_filter($filters ?? [])) }}" target="_blank" rel="noopener"><x-icon name="download" /> Export PDF</a>
             <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="import-assets"><x-icon name="upload" /> Import CSV</button>
         @endif
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="register-asset"><x-icon name="plus" /> Register asset</button>
@@ -88,7 +88,7 @@
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')
-    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Use the same columns as Export CSV. Brand and Model are optional. Each row needs an asset code. If any row has an error, nothing is imported and the errors are listed." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
+    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Import Asset, Asset code, Category, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model are optional. Each row needs an asset code." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
         <x-form.field scope="import-assets" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required />
     </x-dialog-form>
 @endif

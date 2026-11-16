@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ItTechnicianDashboardController extends Controller
 {
@@ -231,21 +230,20 @@ class ItTechnicianDashboardController extends Controller
         ]);
     }
 
-    public function exportReport(Request $request): StreamedResponse
+    public function exportReport(Request $request): View
     {
         Gate::authorize('viewAny', Asset::class);
         $filters = $this->validateReportFilters($request);
         $type = $filters['type'] ?? 'register';
         $rows = $this->reportQuery($type, $filters, $request->user())->get();
 
-        return response()->streamDownload(function () use ($rows, $type): void {
-            $output = fopen('php://output', 'w');
-            fputcsv($output, $this->reportHeaders($type), ',', '"', '\\');
-            foreach ($rows as $row) {
-                fputcsv($output, $this->reportValues($type, $row), ',', '"', '\\');
-            }
-            fclose($output);
-        }, "it-{$type}-report.csv", ['Content-Type' => 'text/csv']);
+        return view('it-technician.reports-pdf', [
+            'title' => (self::REPORT_TYPES[$type] ?? ucfirst($type)).' report',
+            'headers' => $this->reportHeaders($type),
+            'rows' => $rows->map(fn ($row) => $this->reportValues($type, $row)),
+            'filters' => $filters,
+            'generatedAt' => now(),
+        ]);
     }
 
     private function assetQuery(array $filters): Builder

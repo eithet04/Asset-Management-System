@@ -169,6 +169,34 @@ class AssetController extends Controller
         }, 'asset-registry.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    public function exportPdf(Request $request): View
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'condition' => ['nullable', Rule::in(['good', 'fair', 'poor'])],
+            'status' => ['nullable', Rule::in([
+                'available',
+                'assigned',
+                'under_maintenance',
+                'damaged',
+                'disposed',
+            ])],
+        ]);
+        $assets = $this->applyAssetFilters(
+            Asset::query()->with(['category', 'location']),
+            $validated,
+        )->orderBy('asset_code')->get();
+
+        return view('admin.assets-pdf', [
+            'assets' => $assets,
+            'filters' => $validated,
+            'generatedAt' => now(),
+        ]);
+    }
+
     public function update(Request $request, Asset $asset): RedirectResponse
     {
         $validated = $request->validate([
@@ -214,7 +242,7 @@ class AssetController extends Controller
     }
 
     /**
-     * @param  array{q?: string|null, status?: string|null}  $filters
+     * @param  array{q?: string|null, category_id?: int|null, department_id?: int|null, location_id?: int|null, condition?: string|null, status?: string|null}  $filters
      */
     private function applyAssetFilters(Builder $query, array $filters): Builder
     {
@@ -227,6 +255,10 @@ class AssetController extends Controller
                         ->orWhereHas('category', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"));
                 });
             })
+            ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query->where('category_id', $id))
+            ->when($filters['department_id'] ?? null, fn (Builder $query, int $id) => $query->forDepartment($id))
+            ->when($filters['location_id'] ?? null, fn (Builder $query, int $id) => $query->where('location_id', $id))
+            ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
     }
 
