@@ -8,21 +8,19 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Preview: the optional glass look is switched on per browser (Preview button or ?look=glass).
+ * Phase 7: the glass look is the app's look on every signed-in page.
  */
-class GlassPreviewTest extends TestCase
+class GlassLookTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_pages_carry_the_look_switch_but_start_in_the_normal_look(): void
+    public function test_signed_in_pages_use_the_glass_look(): void
     {
         $role = Role::query()->firstOrCreate(['slug' => User::ROLE_ADMIN], ['name' => 'Administrator']);
         $admin = User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
 
         $this->actingAs($admin)->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('data-key="axora-look"', false)
-            ->assertSee("['look', 'axora-look', 'glass', 'classic']", false)
-            ->assertDontSee('data-look=', false);
+            ->assertSee('<html lang="en" data-look="glass"', false);
     }
 }
