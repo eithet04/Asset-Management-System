@@ -29,9 +29,19 @@ php artisan serve
 ```
 
 The `.env.example` uses PostgreSQL. Create the database and set its connection
-values in the ignored `.env` file before migrating. The seeder creates
-application roles, starter categories, and synthetic demo registry records only
-in local and testing environments; it does not create a shared demo user.
+values in the ignored `.env` file before migrating. `php artisan migrate --seed`
+creates application roles, starter categories, and the shared asset registry
+snapshot in `database/seeders/asset-registry.json`; it does not create user
+accounts or demo assets. Refresh the snapshot from the configured database
+before sharing asset changes:
+
+```powershell
+php artisan assets:export-seed-data
+```
+
+Review and commit the updated JSON file. After pulling, teammates run
+`php artisan migrate --seed` to add or update snapshot assets in their database.
+The seeder matches assets by asset code and does not delete other records.
 Register with a Gmail address and Myanmar mobile number, then promote the
 account to an administrator:
 
@@ -107,8 +117,9 @@ records:
    hosts; do not expose the database to the public internet.
 3. Deploy or pull the application code, then run
    `php artisan migrate --seed --force` against that shared database with
-   `APP_ENV=production`. Standard roles and categories are seeded, but
-   synthetic demo registry records are skipped.
+   `APP_ENV=production`. Standard roles, categories, and the committed asset
+   snapshot are seeded. User accounts are created separately and are never
+   included in the asset snapshot.
 4. Each teammate signs in with their own account. Do not copy `.env` or
    production database credentials into Git.
 

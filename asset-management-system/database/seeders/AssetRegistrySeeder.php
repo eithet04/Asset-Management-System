@@ -4,158 +4,119 @@ namespace Database\Seeders;
 
 use App\Models\Asset;
 use App\Models\Category;
+use App\Models\Department;
+use App\Models\Employee;
 use App\Models\Location;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 /**
- * Demo assets for local testing. Uses the same category codes as CategorySeeder
- * (MOBILE, not MOBILE-PHONE), so the demo data doesn't create a second phone category.
+ * Seeds the shared asset registry snapshot exported from the owner's database.
+ * Rows are keyed by stable codes so running the seeder more than once updates
+ * the snapshot records instead of creating duplicates.
  */
 class AssetRegistrySeeder extends Seeder
 {
     public function run(): void
     {
-        $categoryNames = [
-            'LAPTOP' => 'Laptop',
-            'MOBILE' => 'Mobile phone',
-            'TABLET' => 'Tablet',
-        ];
+        $path = database_path('seeders/asset-registry.json');
+        $contents = is_file($path) ? file_get_contents($path) : false;
 
-        foreach ($categoryNames as $code => $name) {
-            Category::query()->firstOrCreate(
-                ['code' => $code],
-                ['name' => $name, 'is_active' => true],
-            );
+        if ($contents === false) {
+            throw new RuntimeException('The shared asset snapshot file is missing.');
         }
 
-        $categories = Category::query()
-            ->whereIn('code', array_keys($categoryNames))
-            ->get()
-            ->keyBy('code');
+        $data = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+        $categoryIds = [];
+        foreach ($data['categories'] as $row) {
+            $category = Category::query()->where('code', $row['code'])->first()
+                ?? Category::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($row['name'])])->first();
 
-        Location::query()->firstOrCreate(
-            ['name' => 'Demo Main Office'],
-            ['is_active' => true],
-        );
+            if (! $category) {
+                $category = new Category;
+            }
 
-        $assets = [
-            [
-                'asset_code' => 'DEMO-AST-1001', 'name' => 'Demo Laptop 01',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0001',
-                'purchase_date' => '2024-01-15', 'purchase_cost' => '1250.00',
-                'warranty_expiry_date' => '2026-01-15', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1002', 'name' => 'Demo Laptop 02',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0002',
-                'purchase_date' => null, 'purchase_cost' => null, 'warranty_expiry_date' => null,
-                'condition' => 'good', 'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1003', 'name' => 'Demo Laptop 03',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0003',
-                'purchase_date' => null, 'purchase_cost' => null, 'warranty_expiry_date' => null,
-                'condition' => 'good', 'status' => 'damaged',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1004', 'name' => 'Demo Tablet 01',
-                'category_code' => 'TABLET', 'serial_number' => 'DEMO-SN-0004',
-                'purchase_date' => null, 'purchase_cost' => null, 'warranty_expiry_date' => null,
-                'condition' => 'good', 'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1005', 'name' => 'Demo Mobile Phone 01',
-                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0005',
-                'purchase_date' => null, 'purchase_cost' => null, 'warranty_expiry_date' => null,
-                'condition' => 'good', 'status' => 'disposed',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1006', 'name' => 'Demo Mobile Phone 02',
-                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0006',
-                'purchase_date' => '2024-02-04', 'purchase_cost' => '450.00',
-                'warranty_expiry_date' => '2026-02-04', 'condition' => 'poor',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1007', 'name' => 'Demo Mobile Phone 03',
-                'category_code' => 'MOBILE', 'serial_number' => 'DEMO-SN-0007',
-                'purchase_date' => '2024-03-04', 'purchase_cost' => '520.00',
-                'warranty_expiry_date' => '2026-03-04', 'condition' => 'fair',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1008', 'name' => 'Demo Laptop 04',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0008',
-                'purchase_date' => '2024-04-05', 'purchase_cost' => '1120.00',
-                'warranty_expiry_date' => '2026-04-05', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1009', 'name' => 'Demo Tablet 02',
-                'category_code' => 'TABLET', 'serial_number' => 'DEMO-SN-0009',
-                'purchase_date' => '2024-05-06', 'purchase_cost' => '325.00',
-                'warranty_expiry_date' => '2026-05-06', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1010', 'name' => 'Demo Tablet 03',
-                'category_code' => 'TABLET', 'serial_number' => 'DEMO-SN-0010',
-                'purchase_date' => '2024-06-07', 'purchase_cost' => '375.00',
-                'warranty_expiry_date' => '2026-06-07', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1011', 'name' => 'Demo Tablet 04',
-                'category_code' => 'TABLET', 'serial_number' => 'DEMO-SN-0011',
-                'purchase_date' => '2024-07-08', 'purchase_cost' => '390.00',
-                'warranty_expiry_date' => '2026-07-08', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1012', 'name' => 'Demo Laptop 05',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0012',
-                'purchase_date' => '2024-08-09', 'purchase_cost' => '1350.00',
-                'warranty_expiry_date' => '2026-08-09', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1013', 'name' => 'Demo Laptop 06',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0013',
-                'purchase_date' => '2024-09-10', 'purchase_cost' => '1425.00',
-                'warranty_expiry_date' => '2026-09-10', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1014', 'name' => 'Demo Laptop 07',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0014',
-                'purchase_date' => '2024-10-11', 'purchase_cost' => '980.00',
-                'warranty_expiry_date' => '2026-10-11', 'condition' => 'good',
-                'status' => 'available',
-            ],
-            [
-                'asset_code' => 'DEMO-AST-1015', 'name' => 'Demo Laptop 08',
-                'category_code' => 'LAPTOP', 'serial_number' => 'DEMO-SN-0015',
-                'purchase_date' => '2024-11-12', 'purchase_cost' => '1045.00',
-                'warranty_expiry_date' => '2026-11-12', 'condition' => 'good',
-                'status' => 'available',
-            ],
-        ];
+            $category->fill([
+                'code' => $category->exists ? $category->code : $row['code'],
+                'name' => $row['name'],
+                'description' => $row['description'],
+                'is_active' => $row['is_active'],
+            ])->save();
 
-        foreach ($assets as $assetData) {
-            Asset::query()->firstOrCreate(
-                ['asset_code' => $assetData['asset_code']],
+            $categoryIds[$row['code']] = $category->id;
+        }
+
+        $locationIds = [];
+        foreach ($data['locations'] as $row) {
+            $location = filled($row['code'] ?? null)
+                ? Location::query()->where('code', $row['code'])->first()
+                : null;
+            $location ??= Location::query()->where('name', $row['name'])->first();
+            $location ??= new Location;
+
+            $location->fill([
+                'code' => $location->exists ? $location->code : $row['code'],
+                'name' => $row['name'],
+                'location_type' => $row['location_type'],
+                'description' => $row['description'],
+                'is_active' => $row['is_active'],
+            ])->save();
+
+            $locationIds[$this->locationKey($row)] = $location->id;
+        }
+
+        $employeeIds = [];
+        foreach ($data['employees'] as $row) {
+            $departmentId = null;
+            if ($row['department']) {
+                $department = Department::query()->updateOrCreate(
+                    ['code' => $row['department']['code']],
+                    ['name' => $row['department']['name'], 'is_active' => true],
+                );
+                $departmentId = $department->id;
+            }
+
+            $employee = Employee::query()->firstOrNew(['employee_code' => $row['employee_code']]);
+            $employee->fill([
+                'department_id' => $departmentId,
+                'first_name' => $row['first_name'],
+                'last_name' => $row['last_name'],
+                'employment_status' => $row['employment_status'],
+            ])->save();
+
+            $employeeIds[$row['employee_code']] = $employee->id;
+        }
+
+        foreach ($data['assets'] as $row) {
+            $locationKey = $row['location_code']
+                ? 'code:'.$row['location_code']
+                : ($row['location_name'] ? 'name:'.$row['location_name'] : null);
+
+            Asset::query()->updateOrCreate(
+                ['asset_code' => $row['asset_code']],
                 [
-                    'category_id' => $categories[$assetData['category_code']]->id,
-                    'name' => $assetData['name'],
-                    'serial_number' => $assetData['serial_number'],
-                    'purchase_date' => $assetData['purchase_date'],
-                    'purchase_cost' => $assetData['purchase_cost'],
-                    'warranty_expiry_date' => $assetData['warranty_expiry_date'],
-                    'condition' => $assetData['condition'],
-                    'status' => $assetData['status'],
+                    'category_id' => $categoryIds[$row['category_code']],
+                    'location_id' => $locationKey ? ($locationIds[$locationKey] ?? null) : null,
+                    'current_employee_id' => $row['current_employee_code']
+                        ? ($employeeIds[$row['current_employee_code']] ?? null)
+                        : null,
+                    'name' => $row['name'],
+                    'brand' => $row['brand'],
+                    'model' => $row['model'],
+                    'serial_number' => $row['serial_number'],
+                    'purchase_date' => $row['purchase_date'],
+                    'purchase_cost' => $row['purchase_cost'],
+                    'warranty_expiry_date' => $row['warranty_expiry_date'],
+                    'condition' => $row['condition'],
+                    'status' => $row['status'],
+                    'description' => $row['description'],
                 ],
             );
         }
+    }
+
+    private function locationKey(array $row): string
+    {
+        return filled($row['code'] ?? null) ? 'code:'.$row['code'] : 'name:'.$row['name'];
     }
 }
