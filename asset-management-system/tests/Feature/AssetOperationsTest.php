@@ -373,19 +373,17 @@ class AssetOperationsTest extends TestCase
         $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_review')->count());
     }
 
-    public function test_employees_cannot_access_manager_operations_and_reports_export_csv(): void
+    public function test_employees_cannot_access_manager_operations_and_reports_export_pdf(): void
     {
         $employee = $this->userWithRole(User::ROLE_EMPLOYEE);
         $manager = $this->userWithRole(User::ROLE_MANAGER);
 
         $this->actingAs($employee)->get(route('operations.assignments'))->assertForbidden();
-        $response = $this->actingAs($manager)->get(route('operations.reports', ['type' => 'assets', 'download' => 1]))
+        $this->actingAs($manager)->get(route('operations.reports', ['type' => 'assets', 'download' => 1]))
             ->assertOk()
-            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $this->assertStringContainsString(
-            '"Asset code",Asset,Category,Location,Holder,Status,Condition',
-            $response->streamedContent(),
-        );
+            ->assertViewIs('operations.reports-pdf')
+            ->assertSeeText('Assets report')
+            ->assertSeeTextInOrder(['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition']);
     }
 
     public function test_operations_pages_render_and_manager_can_transfer_and_update_status(): void

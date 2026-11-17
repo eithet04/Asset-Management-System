@@ -42,7 +42,7 @@ class AdminDashboardTest extends TestCase
             ->assertSeeText('Purchase cost')
             ->assertSeeText('Warranty expiry')
             ->assertSeeText('Condition')
-            ->assertSeeText('Export CSV')
+            ->assertSeeText('Export PDF')
             ->assertSeeText('Import CSV');
     }
 
