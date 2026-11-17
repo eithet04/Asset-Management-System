@@ -39,9 +39,9 @@
     @foreach ($assets as $asset)
         @php($scope = 'status-'.$asset->id)
         <x-dialog-form :id="$scope" title="Change status or condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', $asset)" method="PUT" size="sm">
-            <x-form.field :scope="$scope" name="status" label="Status" type="select" :options="$statusOptions" :value="$asset->status" required />
+            <x-form.field :scope="$scope" name="status" label="Status" type="select" :options="$asset->status === 'under_maintenance' ? $statusOptions : array_merge($statusOptions, ['under_maintenance' => 'Under maintenance: send to IT for repair'])" :value="$asset->status" required />
             <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" required />
-            <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing?" :wide="true" />
+            <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing?" :wide="true" hint="When you send it for repair, describe the problem for IT." />
         </x-dialog-form>
     @endforeach
 @endif

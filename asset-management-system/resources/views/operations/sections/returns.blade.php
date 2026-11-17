@@ -1,6 +1,11 @@
 {{-- Returns. Shown on its own, or under Assignments ($embedded = true). --}}
 @php
-    $returnStatusOptions = \Illuminate\Support\Arr::only($statusOptions, ['available', 'under_maintenance', 'damaged']);
+    // What happens to the asset after the return (see the status rules in docs/CHANGELOG.md, Phase 8).
+    $returnStatusOptions = [
+        'available' => 'Available: ready to assign again',
+        'damaged' => 'Damaged: keep it here, I will check it',
+        'under_maintenance' => 'Send to IT for repair (Under maintenance)',
+    ];
     // Assets an employee has asked to return come first, oldest request first.
     $openAssignments = $openAssignments->sortBy(fn ($assignment) => $assignment->pendingReturnRequest
         ? '0-'.$assignment->pendingReturnRequest->created_at?->format('YmdHis')
@@ -78,8 +83,8 @@
         @endif
         <x-form.field :scope="$scope" name="returned_at" label="Returned" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
         <x-form.field :scope="$scope" name="returned_condition" label="Condition" type="select" :options="$conditionOptions" required />
-        <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$returnStatusOptions" required />
-        <x-form.field :scope="$scope" name="remarks" label="Remarks" maxlength="5000" :wide="true" />
+        <x-form.field :scope="$scope" name="next_status" label="What happens next" type="select" :options="$returnStatusOptions" placeholder="Choose what happens next" required :wide="true" />
+        <x-form.field :scope="$scope" name="remarks" label="Remarks" maxlength="5000" :wide="true" hint="When you send it to IT, this becomes the problem description. If left empty, the employee's reason is used." />
     </x-dialog-form>
 @endforeach
 
