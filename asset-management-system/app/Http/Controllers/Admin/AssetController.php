@@ -84,7 +84,8 @@ class AssetController extends Controller
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date'],
             'condition' => ['required', Rule::in(['good', 'fair', 'poor'])],
-            'status' => ['required', Rule::in(['available', 'under_maintenance', 'damaged', 'disposed'])],
+            // A new asset starts Available, or Damaged if it arrived broken. Repairs and disposal have their own steps.
+            'status' => ['required', Rule::in(['available', 'damaged'])],
         ]);
 
         DB::transaction(function () use ($validated, $request, $registerAsset): void {

@@ -297,6 +297,9 @@ class ManagementController extends Controller
 
                 abort_if($activeAdmins <= 1, 422, 'At least one active administrator account must remain.');
             }
+            if ($previousIsActive && ! $isActive) {
+                $this->ensureHoldsNoAssets($user);
+            }
 
             $userFields = [
                 'role_id' => $validated['role_id'],
@@ -393,11 +396,30 @@ class ManagementController extends Controller
 
                 abort_if($activeAdmins <= 1, 422, 'At least one active administrator account must remain.');
             }
+            if ($user->is_active) {
+                $this->ensureHoldsNoAssets($user);
+            }
 
             $user->update(['is_active' => false]);
         });
 
         return $this->backTo('users', 'User account deactivated.');
+    }
+
+    /**
+     * A person who still holds company assets cannot be deactivated: the
+     * assets would stay assigned to someone who can no longer sign in.
+     */
+    private function ensureHoldsNoAssets(User $user): void
+    {
+        $heldAssetCodes = Asset::query()
+            ->whereHas('currentEmployee', fn ($query) => $query->where('user_id', $user->id))
+            ->orderBy('asset_code')->pluck('asset_code');
+
+        abort_if($heldAssetCodes->isNotEmpty(), 422,
+            "{$user->name} still holds {$heldAssetCodes->count()} ".Str::plural('asset', $heldAssetCodes->count())
+            .' ('.$heldAssetCodes->take(5)->implode(', ').($heldAssetCodes->count() > 5 ? ', ...' : '')
+            .'). Record their return or transfer the assets first, then deactivate the account.');
     }
 
     public function storeMaintenance(Request $request): RedirectResponse
