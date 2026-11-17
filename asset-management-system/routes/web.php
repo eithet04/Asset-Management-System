@@ -154,6 +154,8 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->name('employee.requests.store');
     Route::post('/employee/return-requests', [AssetOperationsController::class, 'storeEmployeeReturnRequest'])
         ->name('employee.returns.store');
+    Route::post('/employee/return-requests/{returnRequest}/cancel', [AssetOperationsController::class, 'cancelEmployeeReturnRequest'])
+        ->name('employee.returns.cancel');
     Route::put('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])
         ->name('employee.requests.update');
     Route::delete('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'destroyOwnRequest'])
@@ -206,5 +208,5 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');
     Route::get('/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
-        ->whereIn('type', ['invoice', 'warranty', 'maintenance'])->name('attachments.download');
+        ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('attachments.download');
 });

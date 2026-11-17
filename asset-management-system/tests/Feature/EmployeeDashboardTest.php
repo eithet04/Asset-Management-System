@@ -137,6 +137,7 @@ class EmployeeDashboardTest extends TestCase
 
         $this->actingAs($employee)->post(route('employee.returns.store'), [
             'assignment_id' => $ownAssignment->id,
+            'reason_type' => 'no_longer_needed',
             'return_reason' => 'My role changed and I no longer need this phone.',
         ])->assertRedirect(route('employee.dashboard'));
         $this->assertSame(1, $employee->notifications()->where('data->kind', 'asset_return_request')->count());
@@ -145,6 +146,7 @@ class EmployeeDashboardTest extends TestCase
 
         $this->actingAs($employee)->post(route('employee.returns.store'), [
             'assignment_id' => $otherAssignment->id,
+            'reason_type' => 'no_longer_needed',
             'return_reason' => 'I want to return this phone.',
         ])->assertNotFound();
     }

@@ -1,6 +1,10 @@
 {{-- Returns. Shown on its own, or under Assignments ($embedded = true). --}}
 @php
     $returnStatusOptions = \Illuminate\Support\Arr::only($statusOptions, ['available', 'under_maintenance', 'damaged']);
+    // Assets an employee has asked to return come first, oldest request first.
+    $openAssignments = $openAssignments->sortBy(fn ($assignment) => $assignment->pendingReturnRequest
+        ? '0-'.$assignment->pendingReturnRequest->created_at?->format('YmdHis')
+        : '1')->values();
 @endphp
 
 @unless ($embedded ?? false)
@@ -10,19 +14,28 @@
 
 <x-card title="Record a return" description="Close an active assignment and set the asset’s next status." id="returns" data-tab-panel role="tabpanel" aria-labelledby="tab-returns">
     <x-table caption="Active assignments">
-        <thead><tr><th>Asset</th><th>Holder</th><th>Assigned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Asset</th><th>Holder</th><th>Assigned</th><th>Return request</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
             @forelse ($openAssignments as $assignment)
                 <tr>
                     <td><span class="ui-cell-main">{{ $assignment->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $assignment->asset?->asset_code }}</span></td>
                     <td><span class="ui-cell-main">{{ $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->department?->name ?? 'No department' }}</span></td>
                     <td>{{ $assignment->assigned_at?->format('M j, Y') }}</td>
+                    <td>
+                        @if ($returnRequest = $assignment->pendingReturnRequest)
+                            <x-badge :tone="$returnRequest->reportsAProblem() ? 'danger' : 'warning'">{{ $returnRequest->reasonLabel() }}</x-badge>
+                            <span class="ui-cell-sub ui-clamp" title="{{ $returnRequest->reason }}">{{ $returnRequest->reason }}</span>
+                            <span class="ui-cell-sub">Asked {{ $returnRequest->created_at?->format('M j, Y') }}@if ($returnRequest->photo_path) · <a class="ui-link" href="{{ route('operations.attachments.download', ['type' => 'return-request', 'id' => $returnRequest->id]) }}">View photo</a>@endif</span>
+                        @else
+                            <span class="ui-cell-sub">—</span>
+                        @endif
+                    </td>
                     <td class="ui-col-actions">
-                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="return-{{ $assignment->id }}">Record return</button>
+                        <button class="ui-btn {{ $assignment->pendingReturnRequest ? 'ui-btn-primary' : 'ui-btn-secondary' }} ui-btn-sm" type="button" data-dialog-open="return-{{ $assignment->id }}">{{ $assignment->pendingReturnRequest ? 'Receive return' : 'Record return' }}</button>
                     </td>
                 </tr>
             @empty
-                <x-table.empty colspan="4" title="There are no active assignments to return." />
+                <x-table.empty colspan="5" title="There are no active assignments to return." />
             @endforelse
         </tbody>
     </x-table>
@@ -57,6 +70,12 @@
 @foreach ($openAssignments as $assignment)
     @php($scope = 'return-'.$assignment->id)
     <x-dialog-form :id="$scope" title="Record return" :description="$assignment->asset?->asset_code.' · '.$assignment->asset?->name.' from '.$formatName($assignment->employee)" :action="route('operations.returns.store', $assignment)" submit="Record return">
+        @if ($returnRequest = $assignment->pendingReturnRequest)
+            <div class="ui-field ui-field-full">
+                <span class="ui-label">Employee says</span>
+                <p class="ui-note"><strong>{{ $returnRequest->reasonLabel() }}</strong>: {{ $returnRequest->reason }}</p>
+            </div>
+        @endif
         <x-form.field :scope="$scope" name="returned_at" label="Returned" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
         <x-form.field :scope="$scope" name="returned_condition" label="Condition" type="select" :options="$conditionOptions" required />
         <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$returnStatusOptions" required />
