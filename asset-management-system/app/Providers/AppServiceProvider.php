@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Support\Sms\LogSmsSender;
+use App\Support\Sms\SmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -15,7 +17,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Which SMS gateway sends text messages. Only "log" exists until a gateway is chosen.
+        $this->app->bind(SmsSender::class, fn () => match (config('services.sms.driver')) {
+            default => new LogSmsSender,
+        });
     }
 
     /**
@@ -30,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('login-id:'.$request->ip().'|'.strtolower((string) $request->input('identifier'))),
         ]);
         RateLimiter::for('verification-email', fn (Request $request) => Limit::perMinute(5)->by('verification:'.$request->ip()));
+        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(10)->by('two-factor:'.$request->ip()));
+        RateLimiter::for('two-factor-resend', fn (Request $request) => Limit::perMinute(3)->by('two-factor-resend:'.$request->ip()));
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(5)->by('password-reset:'.$request->ip()));
     }
 }

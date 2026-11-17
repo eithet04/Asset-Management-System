@@ -114,4 +114,22 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Two-factor sign-in
+    |--------------------------------------------------------------------------
+    |
+    | After the password is accepted, a 6-digit code is sent: by email when the
+    | person signed in with their Gmail address, by SMS when they used their
+    | phone number. Set TWO_FACTOR_ENABLED=false in .env to switch it off.
+    |
+    */
+
+    'two_factor' => [
+        'enabled' => (bool) env('TWO_FACTOR_ENABLED', true),
+        'code_lifetime_minutes' => 10,
+        'max_attempts' => 5,
+        'resend_after_seconds' => 60,
+    ],
+
 ];
