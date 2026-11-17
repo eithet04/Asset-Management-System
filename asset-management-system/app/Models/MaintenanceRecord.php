@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'created_by_user_id',
     'description',
     'status',
+    'outcome',
     'reported_at',
     'completed_at',
     'cost',
@@ -21,6 +22,25 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class MaintenanceRecord extends Model
 {
     use SoftDeletes;
+
+    /**
+     * How a completed repair ended, and what it does to the asset.
+     *
+     * @var array<string, string>
+     */
+    public const OUTCOMES = [
+        'repaired' => 'Repaired: asset can be used again',
+        'not_repairable' => 'Cannot be repaired: asset becomes Damaged',
+    ];
+
+    public function outcomeLabel(): ?string
+    {
+        return match ($this->outcome) {
+            'repaired' => 'Repaired',
+            'not_repairable' => 'Cannot be repaired',
+            default => null,
+        };
+    }
 
     protected function casts(): array
     {

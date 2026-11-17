@@ -176,6 +176,7 @@ class ItTechnicianDashboardTest extends TestCase
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'completed',
+            'outcome' => 'repaired',
             'assigned_to_user_id' => $technician->id,
             'technical_notes' => 'Keyboard cleaned and tested.',
             'completed_at' => now()->format('Y-m-d\TH:i'),
