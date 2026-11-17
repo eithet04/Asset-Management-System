@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\Auth\SendLoginCode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\CompanySetting;
@@ -11,9 +12,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
+use Throwable;
 
 class AuthenticationController extends Controller
 {
+    public function __construct(private SendLoginCode $sendLoginCode) {}
+
     public function dashboard(Request $request): View|RedirectResponse
     {
         return $this->redirectAuthenticatedUser($request) ?? $this->loginView();
@@ -50,10 +54,38 @@ class AuthenticationController extends Controller
                 ->onlyInput('identifier');
         }
 
+        if (config('auth.two_factor.enabled')) {
+            return $this->startTwoFactor($request, $user, str_contains($identifier, '@') ? 'mail' : 'sms');
+        }
+
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         return redirect()->route($user->dashboardRoute());
+    }
+
+    /**
+     * The password was right: send a sign-in code to the email or phone the
+     * person typed, then ask for it. They are signed in only after the code.
+     *
+     * @param  'mail'|'sms'  $channel
+     */
+    private function startTwoFactor(LoginRequest $request, User $user, string $channel): RedirectResponse
+    {
+        try {
+            $this->sendLoginCode->handle($request->session(), $user, $channel, $request->boolean('remember'));
+        } catch (Throwable $exception) {
+            report($exception);
+            $request->session()->forget(SendLoginCode::SESSION_KEY);
+
+            return back()
+                ->withErrors(['identifier' => $channel === 'sms'
+                    ? 'We could not send a code to your phone right now. Try again, or sign in with your Gmail address.'
+                    : 'We could not send a code to your email right now. Please try again in a moment.'])
+                ->onlyInput('identifier');
+        }
+
+        return to_route('login.verify');
     }
 
     public function destroy(Request $request): RedirectResponse

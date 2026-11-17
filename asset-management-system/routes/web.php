@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\DepartmentManagerController;
 use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\ItTechnicianDashboardController;
@@ -22,6 +23,18 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login', [AuthenticationController::class, 'storeLogin'])
         ->middleware('throttle:login')
         ->name('login.store');
+    // Two-factor sign-in: the code sent by email or SMS after the password (see TwoFactorController).
+    Route::get('/login/verify', [TwoFactorController::class, 'show'])->name('login.verify');
+    Route::post('/login/verify', [TwoFactorController::class, 'verify'])
+        ->middleware('throttle:two-factor')
+        ->name('login.verify.store');
+    Route::post('/login/verify/resend', [TwoFactorController::class, 'resend'])
+        ->middleware('throttle:two-factor-resend')
+        ->name('login.verify.resend');
+    Route::post('/login/verify/email', [TwoFactorController::class, 'sendToEmail'])
+        ->middleware('throttle:two-factor-resend')
+        ->name('login.verify.email');
+    Route::post('/login/verify/cancel', [TwoFactorController::class, 'cancel'])->name('login.verify.cancel');
     Route::get('/forgot-password', [PasswordResetController::class, 'requestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
         ->middleware('throttle:password-reset')
