@@ -287,6 +287,52 @@ class BrokenAssetFlowTest extends TestCase
         $this->assertSame('20.00', $record->fresh()->cost);
     }
 
+    public function test_a_new_asset_can_only_start_available_or_damaged(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
+        $form = ['name' => 'New laptop', 'category_id' => $category->id, 'condition' => 'good'];
+
+        foreach (['under_maintenance', 'disposed'] as $status) {
+            $this->actingAs($controller)->post(route('operations.assets.store'), [...$form, 'status' => $status])
+                ->assertSessionHasErrors('status');
+        }
+        $this->actingAs($controller)->post(route('operations.assets.store'), [...$form, 'status' => 'damaged'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['damaged'], Asset::query()->pluck('status')->all());
+    }
+
+    public function test_a_disposed_asset_cannot_be_brought_back_from_the_status_page(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $asset = $this->laptop(['status' => 'disposed']);
+
+        $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
+            'status' => 'available', 'condition' => 'good', 'remarks' => 'Found it again.',
+        ])->assertSessionHas('error');
+
+        $this->assertSame('disposed', $asset->fresh()->status);
+    }
+
+    public function test_a_user_who_still_holds_assets_cannot_be_deactivated(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        [$employeeUser, $assignment] = $this->assignedLaptop();
+
+        $this->actingAs($admin)->from(route('admin.users'))
+            ->delete(route('admin.users.destroy', $employeeUser))
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, $assignment->asset->asset_code));
+        $this->actingAs($admin)->from(route('admin.users'))
+            ->put(route('admin.users.update', $employeeUser), ['role_id' => $employeeUser->role_id, 'is_active' => '0'])
+            ->assertSessionHas('error');
+        $this->assertTrue($employeeUser->fresh()->is_active);
+
+        $assignment->asset->update(['current_employee_id' => null, 'status' => 'available']);
+        $this->actingAs($admin)->delete(route('admin.users.destroy', $employeeUser));
+        $this->assertFalse($employeeUser->fresh()->is_active);
+    }
+
     protected function openRepair(Asset $asset): MaintenanceRecord
     {
         return MaintenanceRecord::query()->create([

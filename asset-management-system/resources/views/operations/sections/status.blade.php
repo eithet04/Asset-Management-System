@@ -25,7 +25,7 @@
                 <td><x-badge :status="$asset->status" /></td>
                 <td><x-badge :status="$asset->condition" /></td>
                 @if ($canEditStatus)
-                    <td class="ui-col-actions"><button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Change</button></td>
+                    <td class="ui-col-actions">@unless ($asset->status === 'disposed')<button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Change</button>@endunless</td>
                 @endif
             </tr>
         @empty

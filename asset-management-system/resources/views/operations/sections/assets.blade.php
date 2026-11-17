@@ -81,7 +81,7 @@
     <x-form.field scope="register-asset" name="warranty_expiry_date" label="Warranty expiry" type="date" />
     <x-form.field scope="register-asset" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="No location" />
     <x-form.field scope="register-asset" name="condition" label="Condition" type="select" :options="$conditionOptions" value="good" required />
-    <x-form.field scope="register-asset" name="status" label="Status" type="select" :options="\Illuminate\Support\Arr::except($statusOptions, ['assigned'])" value="available" required />
+    <x-form.field scope="register-asset" name="status" label="Status" type="select" :options="['available' => 'Available', 'damaged' => 'Damaged (arrived broken)']" value="available" required />
     <x-form.field scope="register-asset" name="description" :wide="true" label="Description" type="textarea" rows="2" maxlength="10000" />
     <x-form.field scope="register-asset" name="remarks" label="Remarks" maxlength="5000" />
 </x-dialog-form>

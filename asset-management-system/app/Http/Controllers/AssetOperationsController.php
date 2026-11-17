@@ -315,7 +315,8 @@ class AssetOperationsController extends Controller
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
-            'status' => ['required', Rule::in(['available', 'under_maintenance', 'damaged', 'disposed'])],
+            // A new asset starts Available, or Damaged if it arrived broken. Repairs and disposal have their own steps.
+            'status' => ['required', Rule::in(['available', 'damaged'])],
             'description' => ['nullable', 'string', 'max:10000'],
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -765,6 +766,8 @@ class AssetOperationsController extends Controller
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
             abort_if($validated['status'] === 'disposed' && $asset->status !== 'disposed', 422,
                 'Submit a disposal request and receive approval before disposing an asset.');
+            abort_if($asset->status === 'disposed' && $validated['status'] !== 'disposed', 422,
+                'This asset has been disposed. Disposal is final, so its status cannot change.');
             abort_if($validated['status'] === 'assigned' && ! $asset->current_employee_id, 422,
                 'Assign this asset to an employee before setting its status to assigned.');
             abort_if($validated['status'] === 'available' && $asset->current_employee_id, 422,
