@@ -233,6 +233,7 @@ class AssetManagementModulesTest extends TestCase
         Storage::disk('local')->assertExists($record->attachment_path);
         $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
             'status' => 'completed',
+            'outcome' => 'repaired',
             'assigned_to_user_id' => $admin->id,
             'cost' => '125.00',
             'completed_at' => now()->format('Y-m-d\TH:i'),

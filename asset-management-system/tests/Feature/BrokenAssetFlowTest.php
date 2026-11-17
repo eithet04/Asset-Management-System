@@ -219,6 +219,84 @@ class BrokenAssetFlowTest extends TestCase
         $this->assertNotNull($return->fresh());
     }
 
+    public function test_a_repair_that_fails_leaves_the_asset_damaged_not_available(): void
+    {
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $asset = $this->laptop(['status' => 'under_maintenance', 'condition' => 'fair']);
+        $record = $this->openRepair($asset);
+
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'completed',
+            'outcome' => 'not_repairable',
+            'technical_notes' => 'Motherboard is dead, no spare parts.',
+        ])->assertSessionHasNoErrors();
+
+        $asset->refresh();
+        $this->assertSame('damaged', $asset->status);
+        $this->assertSame('poor', $asset->condition);
+        $this->assertSame('not_repairable', $record->fresh()->outcome);
+    }
+
+    public function test_a_successful_repair_can_set_the_condition_and_returns_the_asset_to_its_holder(): void
+    {
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        [, $assignment] = $this->assignedLaptop();
+        $asset = $assignment->asset;
+        $asset->update(['status' => 'under_maintenance', 'condition' => 'poor']);
+        $record = $this->openRepair($asset);
+
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'completed',
+            'outcome' => 'repaired',
+            'condition' => 'good',
+            'technical_notes' => 'Replaced the battery.',
+        ])->assertSessionHasNoErrors();
+
+        $asset->refresh();
+        $this->assertSame('assigned', $asset->status);
+        $this->assertSame('good', $asset->condition);
+    }
+
+    public function test_completing_a_repair_needs_an_outcome(): void
+    {
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $asset = $this->laptop(['status' => 'under_maintenance']);
+        $record = $this->openRepair($asset);
+
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'completed',
+            'technical_notes' => 'Done.',
+        ])->assertSessionHasErrors('outcome');
+
+        $this->assertSame('under_maintenance', $asset->fresh()->status);
+    }
+
+    public function test_re_saving_a_completed_repair_does_not_change_the_asset_again(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $asset = $this->laptop(['status' => 'under_maintenance']);
+        $record = $this->openRepair($asset);
+        $this->actingAs($admin)->put(route('operations.maintenance.update', $record), ['status' => 'completed', 'outcome' => 'repaired']);
+        $asset->update(['status' => 'damaged']);
+
+        $this->actingAs($admin)->put(route('operations.maintenance.update', $record), [
+            'status' => 'completed', 'outcome' => 'repaired', 'cost' => '20',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('20.00', $record->fresh()->cost);
+    }
+
+    protected function openRepair(Asset $asset): MaintenanceRecord
+    {
+        return MaintenanceRecord::query()->create([
+            'asset_id' => $asset->id,
+            'description' => 'Does not turn on.',
+            'status' => 'in_progress',
+            'reported_at' => now(),
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

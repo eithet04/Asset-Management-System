@@ -419,6 +419,7 @@ class AdminManagementTest extends TestCase
 
         $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
             'status' => 'completed',
+            'outcome' => 'repaired',
             'assigned_to_user_id' => $admin->id,
             'cost' => '35.50',
         ])->assertRedirect(route('admin.maintenance'));

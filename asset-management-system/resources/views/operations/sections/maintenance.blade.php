@@ -35,7 +35,11 @@
                     @endif
                 </td>
                 <td>{{ $record->assignedTo?->name ?? 'Unassigned' }}</td>
-                <td><x-badge :status="$record->status" />@if ($record->completed_at)<span class="ui-cell-sub">{{ $record->completed_at->format('M j, Y') }}</span>@endif</td>
+                <td>
+                    <x-badge :status="$record->status" />
+                    @if ($record->outcome)<x-badge :tone="$record->outcome === 'repaired' ? 'success' : 'danger'">{{ $record->outcomeLabel() }}</x-badge>@endif
+                    @if ($record->completed_at)<span class="ui-cell-sub">{{ $record->completed_at->format('M j, Y') }}</span>@endif
+                </td>
                 <td class="ui-col-num">{{ $record->cost !== null ? number_format((float) $record->cost, 2) : '—' }}</td>
                 <td class="ui-col-actions">
                     <div class="ui-actions">
@@ -75,6 +79,8 @@
             <x-form.field :scope="$scope" name="assigned_to_user_id" label="Technician" type="select" :options="$technicianOptions" placeholder="Unassigned" :value="$record->assigned_to_user_id" />
         @endif
         <x-form.field :scope="$scope" name="status" label="Repair status" type="select" :options="$maintenanceStatusOptions" :value="$record->status" />
+        <x-form.field :scope="$scope" name="outcome" label="Outcome (when completed)" type="select" :options="\App\Models\MaintenanceRecord::OUTCOMES" :value="$record->outcome" placeholder="Choose when the work is done" hint="Needed when the status is Completed." />
+        <x-form.field :scope="$scope" name="condition" label="Condition after repair" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="Leave as it is" />
         <x-form.field :scope="$scope" name="cost" label="Cost" type="number" min="0" step="0.01" :value="$record->cost" />
         <x-form.field :scope="$scope" name="completed_at" label="Completion date" type="datetime-local" :value="$record->completed_at?->format('Y-m-d\TH:i') ?? now()->format('Y-m-d\TH:i')" />
         @if ($isTechnician)

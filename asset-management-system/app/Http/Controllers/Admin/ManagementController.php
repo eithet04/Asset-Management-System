@@ -502,8 +502,10 @@ class ManagementController extends Controller
             'assigned_to_user_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
             'cost' => ['nullable', 'numeric', 'min:0'],
             'completed_at' => ['nullable', 'date'],
+            'outcome' => ['nullable', 'required_if:status,completed', Rule::in(array_keys(MaintenanceRecord::OUTCOMES))],
+            'condition' => ['nullable', Rule::in(['good', 'fair', 'poor'])],
             'technical_notes' => [$role === User::ROLE_IT_TECHNICIAN ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
-        ]);
+        ], ['outcome.required_if' => 'Choose whether the asset was repaired or cannot be repaired.']);
         if ($role === User::ROLE_IT_TECHNICIAN) {
             abort_unless(empty($validated['assigned_to_user_id']) || (int) $validated['assigned_to_user_id'] === $request->user()->id, 403);
             $validated['assigned_to_user_id'] = $request->user()->id;
@@ -540,26 +542,42 @@ class ManagementController extends Controller
             );
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
+            $wasCompleted = $record->status === 'completed';
+            $outcome = $validated['status'] === 'completed' ? $validated['outcome'] : null;
             $record->update([
                 'assigned_to_user_id' => $validated['assigned_to_user_id'] ?? null,
                 'cost' => $validated['cost'] ?? null,
                 'status' => $validated['status'],
+                'outcome' => $outcome,
                 'completed_at' => $validated['status'] === 'completed'
                     ? ($validated['completed_at'] ?? $record->completed_at ?? now())
                     : null,
             ]);
 
-            if (in_array($validated['status'], ['requested', 'in_progress'], true)) {
-                $newAssetStatus = 'under_maintenance';
-            } elseif ($validated['status'] === 'completed') {
-                $newAssetStatus = $asset->current_employee_id === null ? 'available' : 'assigned';
-            } else {
-                $newAssetStatus = $asset->current_employee_id === null ? 'available' : 'assigned';
-            }
+            /*
+             * Asset status after a repair (Phase 8):
+             * open (requested / in progress) -> Under maintenance
+             * completed + repaired           -> Available, or Assigned if someone still holds it
+             * completed + cannot be repaired -> Damaged (the Asset Controller can then request disposal)
+             * Re-saving a repair that was already completed leaves the asset alone, and a disposed asset never changes.
+             */
+            $newAssetStatus = match (true) {
+                $asset->status === 'disposed', $wasCompleted && $validated['status'] === 'completed' => $asset->status,
+                in_array($validated['status'], ['requested', 'in_progress'], true) => 'under_maintenance',
+                $outcome === 'not_repairable' => 'damaged',
+                default => $asset->current_employee_id === null ? 'available' : 'assigned',
+            };
+            $newCondition = match (true) {
+                $validated['status'] !== 'completed' || $newAssetStatus === 'disposed' => $asset->condition,
+                filled($validated['condition'] ?? null) => $validated['condition'],
+                $outcome === 'not_repairable' => 'poor',
+                default => $asset->condition,
+            };
 
-            if ($asset->status !== $newAssetStatus) {
+            if ($asset->status !== $newAssetStatus || $asset->condition !== $newCondition) {
                 $asset->update([
                     'status' => $newAssetStatus,
+                    'condition' => $newCondition,
                     'updated_by' => $request->user()->id,
                 ]);
 
@@ -571,7 +589,7 @@ class ManagementController extends Controller
                     'old_condition' => $oldCondition,
                     'new_condition' => $asset->condition,
                     'changed_at' => now(),
-                    'remarks' => "Maintenance record #{$record->id} updated.",
+                    'remarks' => "Maintenance record #{$record->id} ".($outcome ? strtolower((string) $record->outcomeLabel()) : 'updated').'.',
                 ]);
             }
 
@@ -579,17 +597,22 @@ class ManagementController extends Controller
                 'asset_id' => $asset->id,
                 'user_id' => $request->user()->id,
                 'action_type' => 'maintenance_'.$validated['status'],
-                'description' => "Maintenance record #{$record->id} marked {$validated['status']}.",
+                'description' => "Maintenance record #{$record->id} marked {$validated['status']}".($outcome ? ': '.strtolower((string) $record->outcomeLabel()) : '').'.',
                 'details' => [
                     'maintenance_record_id' => $record->id,
+                    'outcome' => $outcome,
                     'technical_notes' => $validated['technical_notes'] ?? null,
                 ],
                 'occurred_at' => now(),
             ]);
             $this->notifyMaintenanceParticipants(
                 $record,
-                'Maintenance request updated',
-                "Maintenance for {$asset->asset_code} is now {$record->status}.",
+                $outcome === 'not_repairable' ? 'Asset cannot be repaired' : 'Maintenance request updated',
+                match ($outcome) {
+                    'not_repairable' => "{$asset->asset_code} cannot be repaired and is now Damaged. It can now be put forward for disposal.",
+                    'repaired' => "{$asset->asset_code} was repaired and is now ".str_replace('_', ' ', $asset->status).'.',
+                    default => "Maintenance for {$asset->asset_code} is now ".str_replace('_', ' ', $record->status).'.',
+                },
             );
         });
 
