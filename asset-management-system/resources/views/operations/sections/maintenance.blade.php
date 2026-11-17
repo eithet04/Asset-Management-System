@@ -30,7 +30,7 @@
                 <td>
                     <span class="ui-cell-main">{{ $record->asset?->name }} <span class="ui-code">{{ $record->asset?->asset_code }}</span></span>
                     <span class="ui-cell-sub ui-clamp" title="{{ $record->description }}">{{ $record->description }}</span>
-                    @if ($record->attachment_path && (! $isTechnician || $record->assigned_to_user_id === auth()->id()))
+                    @if ($record->attachment_path && (! $isTechnician || in_array($record->assigned_to_user_id, [null, auth()->id()], true)))
                         <a class="ui-link ui-cell-sub" href="{{ route('operations.attachments.download', ['type' => 'maintenance', 'id' => $record->id]) }}">View photo</a>
                     @endif
                 </td>
