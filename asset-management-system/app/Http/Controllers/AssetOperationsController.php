@@ -1860,7 +1860,7 @@ class AssetOperationsController extends Controller
     {
         $record = MaintenanceRecord::query()->findOrFail($id);
         if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
-            abort_unless($record->assigned_to_user_id === $request->user()->id, 403);
+            abort_unless($record->assigned_to_user_id === null || $record->assigned_to_user_id === $request->user()->id, 403);
             abort_unless(Asset::query()->itAssets()->whereKey($record->asset_id)->exists(), 403);
         } else {
             abort_unless(in_array($request->user()->role?->slug, [

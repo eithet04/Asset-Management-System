@@ -154,6 +154,12 @@ class BrokenAssetFlowTest extends TestCase
         $this->assertNotNull($itNotification, 'IT technicians are told about the unassigned repair.');
         $this->assertSame(route('operations.maintenance'), $itNotification->data['url']);
         $this->assertSame(0, $controller->notifications()->where('data->kind', 'maintenance_update')->count());
+
+        // Any IT technician can see the employee's photo while the repair is still unassigned.
+        $this->actingAs($technician)->get(route('operations.maintenance'))->assertOk()->assertSeeText('View photo');
+        $this->actingAs($technician)
+            ->get(route('operations.attachments.download', ['type' => 'maintenance', 'id' => $record->id]))
+            ->assertOk();
     }
 
     public function test_asset_controller_can_send_a_damaged_asset_for_repair_from_the_status_page(): void
