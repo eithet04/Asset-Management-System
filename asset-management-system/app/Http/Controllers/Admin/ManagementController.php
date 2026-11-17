@@ -263,7 +263,12 @@ class ManagementController extends Controller
         $request->merge([
             'phone' => $phone === '' ? null : (MyanmarPhoneNumber::normalize($phone) ?? $phone),
         ]);
+        if ($request->exists('email')) {
+            $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        }
         $validated = $request->validate([
+            // Optional in the request; when sent, the same rules as "Add user" (a unique Gmail address).
+            'email' => ['sometimes', 'required', 'email', 'max:255', 'ends_with:@gmail.com', Rule::unique('users', 'email')->ignore($user->id)],
             'role_id' => ['required', 'exists:roles,id'],
             'is_active' => ['required', 'boolean'],
             'department_id' => ['nullable', 'exists:departments,id'],
@@ -285,6 +290,8 @@ class ManagementController extends Controller
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
             $previousIsActive = $user->is_active;
             $previousRoleId = $user->role_id;
+            $previousEmail = $user->email;
+            $emailChanged = isset($validated['email']) && $validated['email'] !== $previousEmail;
             $wasActiveAdmin = $user->is_active && $user->role?->slug === User::ROLE_ADMIN;
             $willBeActiveAdmin = $isActive && $newRoleSlug === User::ROLE_ADMIN;
             $willHaveEmployeeProfile = $newRoleSlug !== User::ROLE_ADMIN;
@@ -305,7 +312,15 @@ class ManagementController extends Controller
             if ($phoneProvided) {
                 $userFields['phone'] = $validated['phone'] ?? null;
             }
+            if ($emailChanged) {
+                $userFields['email'] = $validated['email'];
+            }
             $user->update($userFields);
+            if ($emailChanged) {
+                // A reset link sent to the old address must stop working.
+                DB::table(config('auth.passwords.users.table'))->where('email', $previousEmail)->delete();
+                Employee::query()->where('user_id', $user->id)->update(['email' => $validated['email']]);
+            }
             if ($willHaveEmployeeProfile) {
                 $profile = Employee::createForUser($user);
                 $profileFields = [];
@@ -318,6 +333,15 @@ class ManagementController extends Controller
                 if ($profileFields !== []) {
                     $profile->update($profileFields);
                 }
+            }
+            if ($emailChanged) {
+                $user->notify(new AssetOperationNotification(
+                    'account_access',
+                    'Sign-in Gmail changed',
+                    "An administrator changed your sign-in Gmail from {$previousEmail} to {$user->email}. Use the new address to sign in.",
+                    route('account'),
+                    ['previous_email' => $previousEmail, 'email' => $user->email],
+                ));
             }
             if ($previousIsActive !== $isActive || (int) $previousRoleId !== (int) $validated['role_id']) {
                 $message = $isActive
