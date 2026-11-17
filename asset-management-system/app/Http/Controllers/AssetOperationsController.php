@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -1873,38 +1874,38 @@ class AssetOperationsController extends Controller
             default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code'),
         };
         $headers = match ($type) {
-                'assignments' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
-                'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
-                'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
-                'department' => ['Department', 'Current assignments'],
-                'location' => ['Location', 'Assets'],
-                'category' => ['Category', 'Assets'],
-                default => ['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition'],
-            };
+            'assignments' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
+            'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
+            'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
+            'department' => ['Department', 'Current assignments'],
+            'location' => ['Location', 'Assets'],
+            'category' => ['Category', 'Assets'],
+            default => ['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition'],
+        };
         $rows = $query->get()->map(fn ($row) => match ($type) {
-                        'assignments' => [
-                            $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
-                            $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
-                        ],
-                        'employee_allocation' => [
-                            $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
-                            $row->department?->name, $row->assigned_at?->toDateTimeString(),
-                        ],
-                        'movements' => [
-                            $row->asset?->asset_code, $row->asset?->name, $row->action_type, $row->description, $row->user?->name, $row->occurred_at?->toDateTimeString(),
-                        ],
-                        'department' => [$row->name, $row->assigned_assets_count],
-                        'location' => [$row->name, $row->assets_count],
-                        'category' => [$row->name, $row->assets_count],
-                        default => [
-                            $row->asset_code, $row->name, $row->category?->name, $row->location?->name,
-                            trim(($row->currentEmployee?->first_name ?? '').' '.($row->currentEmployee?->last_name ?? '')),
-                            $row->status, $row->condition,
-                        ],
-            });
+            'assignments' => [
+                $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
+                $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
+            ],
+            'employee_allocation' => [
+                $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
+                $row->department?->name, $row->assigned_at?->toDateTimeString(),
+            ],
+            'movements' => [
+                $row->asset?->asset_code, $row->asset?->name, $row->action_type, $row->description, $row->user?->name, $row->occurred_at?->toDateTimeString(),
+            ],
+            'department' => [$row->name, $row->assigned_assets_count],
+            'location' => [$row->name, $row->assets_count],
+            'category' => [$row->name, $row->assets_count],
+            default => [
+                $row->asset_code, $row->name, $row->category?->name, $row->location?->name,
+                trim(($row->currentEmployee?->first_name ?? '').' '.($row->currentEmployee?->last_name ?? '')),
+                $row->status, $row->condition,
+            ],
+        });
 
         return view('operations.reports-pdf', [
-            'title' => \Illuminate\Support\Str::headline($type).' report',
+            'title' => Str::headline($type).' report',
             'headers' => $headers,
             'rows' => $rows,
             'generatedAt' => now(),
