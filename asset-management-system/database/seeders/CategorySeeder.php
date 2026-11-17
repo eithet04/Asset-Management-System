@@ -16,10 +16,12 @@ class CategorySeeder extends Seeder
             'MOBILE' => 'Mobile phone',
             'OFFICE-EQUIPMENT' => 'Office equipment',
         ] as $code => $name) {
-            Category::query()->firstOrCreate(
-                ['code' => $code],
-                ['name' => $name],
-            );
+            $category = Category::query()->where('code', $code)->first()
+                ?? Category::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+
+            if (! $category) {
+                Category::query()->create(['code' => $code, 'name' => $name]);
+            }
         }
     }
 }
