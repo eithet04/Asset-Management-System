@@ -50,7 +50,8 @@ class ItTechnicianDashboardTest extends TestCase
             ->assertOk()->assertSeeText('IT-LAP-001')->assertDontSeeText('OFFICE-001');
         $this->actingAs($technician)->get(route('it.reports', ['type' => 'department']))->assertOk();
         $this->actingAs($technician)->get(route('it.reports.export', ['type' => 'register']))
-            ->assertDownload('it-register-report.csv');
+            ->assertOk()->assertViewIs('it-technician.reports-pdf')
+            ->assertSeeText('IT-LAP-001')->assertDontSeeText('OFFICE-001');
         foreach (['location', 'condition', 'damaged', 'under_maintenance', 'inspections', 'maintenance'] as $type) {
             $this->actingAs($technician)->get(route('it.reports', ['type' => $type]))->assertOk();
         }
