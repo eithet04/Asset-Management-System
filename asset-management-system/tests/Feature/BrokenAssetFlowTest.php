@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\Asset;
 use App\Models\AssetAssignment;
+use App\Models\AssetReturn;
 use App\Models\AssetReturnRequest;
 use App\Models\Category;
 use App\Models\Employee;
+use App\Models\MaintenanceRecord;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -118,6 +122,120 @@ class BrokenAssetFlowTest extends TestCase
         $this->assertSame('cancelled', AssetReturnRequest::query()->firstOrFail()->status);
     }
 
+    public function test_asset_controller_can_send_a_returned_asset_to_it_in_one_step(): void
+    {
+        Storage::fake('local');
+        [$employeeUser, $assignment] = $this->assignedLaptop();
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
+            'assignment_id' => $assignment->id,
+            'reason_type' => 'damaged',
+            'return_reason' => 'Screen cracked and it will not boot.',
+            'photo' => UploadedFile::fake()->image('crack.jpg'),
+        ]);
+
+        $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'poor',
+            'next_status' => 'under_maintenance',
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Asset return recorded and a repair request was sent to IT.');
+
+        $asset = $assignment->asset->fresh();
+        $this->assertSame('under_maintenance', $asset->status);
+        $this->assertNull($asset->current_employee_id);
+        $record = MaintenanceRecord::query()->where('asset_id', $asset->id)->firstOrFail();
+        $this->assertSame('requested', $record->status);
+        $this->assertSame('Screen cracked and it will not boot.', $record->description);
+        $this->assertNotNull($record->attachment_path);
+        Storage::disk('local')->assertExists($record->attachment_path);
+
+        $itNotification = $technician->notifications()->where('data->kind', 'maintenance_update')->first();
+        $this->assertNotNull($itNotification, 'IT technicians are told about the unassigned repair.');
+        $this->assertSame(route('operations.maintenance'), $itNotification->data['url']);
+        $this->assertSame(0, $controller->notifications()->where('data->kind', 'maintenance_update')->count());
+    }
+
+    public function test_asset_controller_can_send_a_damaged_asset_for_repair_from_the_status_page(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $asset = $this->laptop(['status' => 'damaged', 'condition' => 'poor']);
+
+        $this->actingAs($controller)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
+            'status' => 'under_maintenance',
+            'condition' => 'poor',
+            'remarks' => 'Keyboard keys stopped working.',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('under_maintenance', $asset->fresh()->status);
+        $this->assertDatabaseHas('maintenance_records', [
+            'asset_id' => $asset->id,
+            'status' => 'requested',
+            'description' => 'Keyboard keys stopped working.',
+            'created_by_user_id' => $controller->id,
+        ]);
+        $this->assertSame(1, $technician->notifications()->count());
+
+        // When IT finishes, the Asset Controller's notification links to a page he can open.
+        $record = MaintenanceRecord::query()->firstOrFail();
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'in_progress',
+            'technical_notes' => 'Ordering a new keyboard.',
+        ])->assertSessionHasNoErrors();
+        $controllerNotification = $controller->notifications()->where('data->kind', 'maintenance_update')->firstOrFail();
+        $this->assertSame(route('operations.history', ['asset_id' => $asset->id]), $controllerNotification->data['url']);
+    }
+
+    public function test_sending_for_repair_from_the_status_page_needs_a_problem_description(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $asset = $this->laptop(['status' => 'damaged']);
+
+        $this->actingAs($admin)->put(route('operations.status.update', $asset), [
+            'status' => 'under_maintenance',
+            'condition' => 'poor',
+        ])->assertSessionHasErrors('remarks');
+
+        $this->assertSame(0, MaintenanceRecord::query()->count());
+    }
+
+    public function test_a_return_that_sent_the_asset_for_repair_cannot_be_undone_while_the_repair_is_open(): void
+    {
+        [, $assignment] = $this->assignedLaptop();
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'poor',
+            'next_status' => 'under_maintenance',
+            'remarks' => 'Battery swollen.',
+        ]);
+        $return = AssetReturn::query()->firstOrFail();
+
+        $this->actingAs($controller)->from(route('operations.assignments'))
+            ->delete(route('operations.records.destroy', ['type' => 'return', 'record' => $return->id]))
+            ->assertSessionHas('error');
+
+        $this->assertNotNull($return->fresh());
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function laptop(array $attributes = []): Asset
+    {
+        $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
+
+        return Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'BRK-'.fake()->unique()->numberBetween(1000, 9999),
+            'name' => 'Test laptop',
+            'status' => 'available',
+            'condition' => 'good',
+            ...$attributes,
+        ]);
+    }
+
     /**
      * An employee who holds a laptop through an open assignment.
      *
@@ -127,15 +245,7 @@ class BrokenAssetFlowTest extends TestCase
     {
         $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
         $employee = Employee::createForUser($employeeUser);
-        $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
-        $asset = Asset::query()->create([
-            'category_id' => $category->id,
-            'asset_code' => 'BRK-'.fake()->unique()->numberBetween(1000, 9999),
-            'name' => 'Test laptop',
-            'status' => 'assigned',
-            'condition' => 'good',
-            'current_employee_id' => $employee->id,
-        ]);
+        $asset = $this->laptop(['status' => 'assigned', 'current_employee_id' => $employee->id]);
         $assignment = AssetAssignment::query()->create([
             'asset_id' => $asset->id,
             'employee_id' => $employee->id,

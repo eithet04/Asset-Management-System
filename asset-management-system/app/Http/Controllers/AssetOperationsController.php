@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Assets\GenerateAssetCode;
 use App\Actions\Assets\RegisterAsset;
+use App\Actions\Maintenance\OpenMaintenanceRequest;
 use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetAssignment;
@@ -557,7 +558,7 @@ class AssetOperationsController extends Controller
         return to_route('operations.assignments')->with('status', 'Asset assigned successfully.');
     }
 
-    public function storeReturn(Request $request, AssetAssignment $assignment): RedirectResponse
+    public function storeReturn(Request $request, AssetAssignment $assignment, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'returns');
         if ($this->isDepartmentManager($request->user())) {
@@ -570,7 +571,7 @@ class AssetOperationsController extends Controller
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        DB::transaction(function () use ($validated, $request, $assignment): void {
+        $sentForRepair = DB::transaction(function () use ($validated, $request, $assignment, $openMaintenanceRequest): bool {
             $asset = Asset::query()->lockForUpdate()->findOrFail($assignment->asset_id);
             $lockedAssignment = AssetAssignment::query()->lockForUpdate()->findOrFail($assignment->id);
             abort_if($lockedAssignment->closed_at !== null, 422, 'This assignment has already been returned.');
@@ -582,8 +583,9 @@ class AssetOperationsController extends Controller
                 ->whereIn('status', ['requested', 'in_progress'])->exists();
             abort_if($hasOpenMaintenance && $validated['next_status'] !== 'under_maintenance', 422,
                 'This asset has an open maintenance record and must be returned to Under Maintenance.');
-            abort_if(! $hasOpenMaintenance && $validated['next_status'] === 'under_maintenance', 422,
-                'Create a maintenance request before returning this asset to Under Maintenance.');
+            // "Under maintenance" without an open repair request means "send it for repair": a request is opened below.
+            $sendForRepair = ! $hasOpenMaintenance && $validated['next_status'] === 'under_maintenance';
+            $returnRequest = AssetReturnRequest::query()->pending()->where('asset_assignment_id', $lockedAssignment->id)->first();
 
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
@@ -614,6 +616,14 @@ class AssetOperationsController extends Controller
                 'previous_condition' => $oldCondition,
                 'condition' => $asset->condition,
             ], $validated['returned_at']);
+            if ($sendForRepair) {
+                $openMaintenanceRequest->handle(
+                    $asset,
+                    $request->user(),
+                    $validated['remarks'] ?? $returnRequest?->reason ?? "Returned in {$asset->condition} condition and needs checking.",
+                    $returnRequest?->photo_path,
+                );
+            }
             $lockedAssignment->employee?->user?->notify(new AssetOperationNotification(
                 kind: 'asset_return',
                 title: 'Asset return recorded',
@@ -621,9 +631,13 @@ class AssetOperationsController extends Controller
                 url: route('employee.dashboard'),
                 details: ['asset_id' => $asset->id, 'assignment_id' => $lockedAssignment->id],
             ));
+
+            return $sendForRepair;
         });
 
-        return to_route('operations.returns')->with('status', 'Asset return recorded.');
+        return to_route('operations.returns')->with('status', $sentForRepair
+            ? 'Asset return recorded and a repair request was sent to IT.'
+            : 'Asset return recorded.');
     }
 
     public function storeTransfer(Request $request): RedirectResponse
@@ -734,16 +748,20 @@ class AssetOperationsController extends Controller
         return to_route('operations.transfers')->with('status', 'Asset transfer recorded.');
     }
 
-    public function updateStatus(Request $request, Asset $asset): RedirectResponse
+    public function updateStatus(Request $request, Asset $asset, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'status');
         $validated = $request->validate([
             'status' => ['required', Rule::in(self::STATUSES)],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
-            'remarks' => [$request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
-        ]);
+            'remarks' => [
+                Rule::requiredIf($request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER
+                    || ($request->input('status') === 'under_maintenance' && $asset->status !== 'under_maintenance')),
+                'nullable', 'string', 'min:3', 'max:5000',
+            ],
+        ], ['remarks.required' => 'Describe the problem so IT knows what to repair.']);
 
-        DB::transaction(function () use ($validated, $request, $asset): void {
+        $sentForRepair = DB::transaction(function () use ($validated, $request, $asset, $openMaintenanceRequest): bool {
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
             abort_if($validated['status'] === 'disposed' && $asset->status !== 'disposed', 422,
                 'Submit a disposal request and receive approval before disposing an asset.');
@@ -757,8 +775,8 @@ class AssetOperationsController extends Controller
                 ->whereIn('status', ['requested', 'in_progress'])->exists();
             abort_if($hasOpenMaintenance && $validated['status'] !== 'under_maintenance', 422,
                 'Complete or cancel the open maintenance record before changing this asset status.');
-            abort_if(! $hasOpenMaintenance && $validated['status'] === 'under_maintenance', 422,
-                'Create a maintenance request before setting this asset to Under Maintenance.');
+            // "Under maintenance" without an open repair request means "send it for repair": a request is opened below.
+            $sendForRepair = ! $hasOpenMaintenance && $validated['status'] === 'under_maintenance';
             $oldStatus = $asset->status;
             $openAssignment = AssetAssignment::query()->where('asset_id', $asset->id)
                 ->whereNull('closed_at')->lockForUpdate()->first();
@@ -780,9 +798,16 @@ class AssetOperationsController extends Controller
                 'condition' => $asset->condition,
                 'reason' => $validated['remarks'] ?? null,
             ]);
+            if ($sendForRepair) {
+                $openMaintenanceRequest->handle($asset, $request->user(), $validated['remarks']);
+            }
+
+            return $sendForRepair;
         });
 
-        return to_route('operations.status')->with('status', 'Asset status and condition updated.');
+        return to_route('operations.status')->with('status', $sentForRepair
+            ? 'A repair request was sent to IT and the asset is now Under maintenance.'
+            : 'Asset status and condition updated.');
     }
 
     public function storePurchase(Request $request): RedirectResponse
@@ -1167,6 +1192,12 @@ class AssetOperationsController extends Controller
         abort_if(AssetAssignment::query()->where('asset_id', $return->asset_id)
             ->where('assigned_at', '>', $return->assetAssignment->assigned_at)->exists(), 422,
             'A return with a later assignment cannot be changed.');
+        $hasOpenMaintenance = MaintenanceRecord::query()->where('asset_id', $return->asset_id)
+            ->whereIn('status', ['requested', 'in_progress'])->exists();
+        abort_if($hasOpenMaintenance && $validated['next_status'] !== 'under_maintenance', 422,
+            'This asset has an open repair request. Finish the repair before changing the return.');
+        abort_if(! $hasOpenMaintenance && $validated['next_status'] === 'under_maintenance' && $return->next_status !== 'under_maintenance', 422,
+            'To send this asset for repair now, use Status & condition instead of editing the return.');
         $history = AssetStatusHistory::query()->where('asset_id', $return->asset_id)
             ->where('changed_at', $return->returned_at)->latest('id')->first();
         abort_unless($history, 422, 'The return cannot be changed because its asset history record is unavailable.');
@@ -1294,6 +1325,9 @@ class AssetOperationsController extends Controller
         abort_if(AssetAssignment::query()->where('asset_id', $return->asset_id)
             ->where('assigned_at', '>', $return->assetAssignment->assigned_at)->exists(), 422,
             'This return cannot be deleted because the asset has a later assignment.');
+        abort_if(MaintenanceRecord::query()->where('asset_id', $return->asset_id)
+            ->whereIn('status', ['requested', 'in_progress'])->exists(), 422,
+            'This asset has an open repair request. Finish the repair before deleting the return.');
         $history = AssetStatusHistory::query()->where('asset_id', $return->asset_id)
             ->where('changed_at', $return->returned_at)->latest('id')->first();
         abort_unless($history, 422, 'The return cannot be deleted because its prior asset state is unavailable.');

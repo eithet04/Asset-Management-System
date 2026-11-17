@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Maintenance\NotifyMaintenanceParticipants;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetActivity;
@@ -21,7 +22,6 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -610,22 +610,7 @@ class ManagementController extends Controller
 
     private function notifyMaintenanceParticipants(MaintenanceRecord $record, string $title, string $message): void
     {
-        $roleUsers = User::query()
-            ->where('is_active', true)
-            ->whereHas('role', fn ($query) => $query->whereIn('slug', [User::ROLE_ADMIN, User::ROLE_MANAGER]))
-            ->get();
-        $recipients = collect([$record->createdBy, $record->assignedTo])
-            ->filter()
-            ->merge($roleUsers)
-            ->unique('id')
-            ->values();
-        Notification::send($recipients, new AssetOperationNotification(
-            kind: 'maintenance_update',
-            title: $title,
-            message: $message,
-            url: route('operations.maintenance'),
-            details: ['maintenance_record_id' => $record->id, 'asset_id' => $record->asset_id],
-        ));
+        app(NotifyMaintenanceParticipants::class)->handle($record, $title, $message);
     }
 
     public function updateSettings(Request $request): RedirectResponse
