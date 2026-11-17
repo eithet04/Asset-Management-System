@@ -11,6 +11,7 @@ use App\Models\AssetDisposal;
 use App\Models\AssetPurchaseRecord;
 use App\Models\AssetRequest;
 use App\Models\AssetReturn;
+use App\Models\AssetReturnRequest;
 use App\Models\AssetStatusHistory;
 use App\Models\AssetTransfer;
 use App\Models\AssetVerificationItem;
@@ -93,7 +94,7 @@ class AssetOperationsController extends Controller
                 'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy', 'assetReturn'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->latest('assigned_at')->paginate(15),
-                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department'])
+                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'receivedBy'])
@@ -101,7 +102,7 @@ class AssetOperationsController extends Controller
                     ->latest('returned_at')->paginate(15),
             ],
             'returns' => [
-                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department'])
+                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'receivedBy'])
@@ -395,6 +396,7 @@ class AssetOperationsController extends Controller
         $assets = Asset::query()
             ->with(['category', 'location'])
             ->with(['assignments' => fn (HasMany $query) => $query
+                ->with('pendingReturnRequest')
                 ->where('employee_id', $employeeId ?? 0)
                 ->whereNull('closed_at')
                 ->latest('assigned_at')])
@@ -422,7 +424,9 @@ class AssetOperationsController extends Controller
         $employee = Employee::query()->where('user_id', $request->user()->id)->firstOrFail();
         $validated = $request->validate([
             'assignment_id' => ['required', 'integer', 'exists:asset_assignments,id'],
+            'reason_type' => ['required', Rule::in(array_keys(AssetReturnRequest::REASON_TYPES))],
             'return_reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
         $assignment = AssetAssignment::query()->with('asset')
             ->whereKey($validated['assignment_id'])
@@ -431,18 +435,40 @@ class AssetOperationsController extends Controller
             ->whereHas('asset', fn (Builder $asset) => $asset->where('current_employee_id', $employee->id))
             ->firstOrFail();
 
+        $returnRequest = DB::transaction(function () use ($assignment, $employee, $request, $validated): AssetReturnRequest {
+            AssetAssignment::query()->lockForUpdate()->findOrFail($assignment->id);
+            abort_if(AssetReturnRequest::query()->pending()->where('asset_assignment_id', $assignment->id)->exists(), 422,
+                'You have already asked to return this asset. Wait for the Asset Controller, or cancel that request first.');
+
+            return AssetReturnRequest::query()->create([
+                'asset_assignment_id' => $assignment->id,
+                'asset_id' => $assignment->asset_id,
+                'employee_id' => $employee->id,
+                'requested_by_user_id' => $request->user()->id,
+                'reason_type' => $validated['reason_type'],
+                'reason' => $validated['return_reason'],
+                'photo_path' => $request->file('photo')?->store('return-request-photos', 'local'),
+                'status' => 'pending',
+            ]);
+        });
+        $this->recordActivity($assignment->asset, $request, 'return_requested',
+            "Return requested for {$assignment->asset->asset_code} ({$returnRequest->reasonLabel()}): {$returnRequest->reason}",
+            ['return_request_id' => $returnRequest->id, 'reason_type' => $returnRequest->reason_type]);
+
         $this->notifyRoleUsers(
             'asset_return_request',
-            'Asset return requested',
-            "{$request->user()->name} requested to return {$assignment->asset->asset_code}.",
-            route('operations.returns'),
+            $returnRequest->reportsAProblem() ? 'Return requested: asset has a problem' : 'Asset return requested',
+            "{$request->user()->name} wants to return {$assignment->asset->asset_code} ({$returnRequest->reasonLabel()}): {$returnRequest->reason}",
+            route('operations.assignments').'#returns',
             [
+                'return_request_id' => $returnRequest->id,
                 'assignment_id' => $assignment->id,
                 'asset_id' => $assignment->asset_id,
                 'asset_code' => $assignment->asset->asset_code,
                 'asset_name' => $assignment->asset->name,
                 'employee_id' => $employee->id,
-                'return_reason' => $validated['return_reason'],
+                'reason_type' => $returnRequest->reason_type,
+                'return_reason' => $returnRequest->reason,
             ],
             [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_DEPARTMENT_MANAGER],
             $employee->department_id,
@@ -451,12 +477,28 @@ class AssetOperationsController extends Controller
         $request->user()->notify(new AssetOperationNotification(
             'asset_return_request',
             'Return request submitted',
-            "Your return request for {$assignment->asset->asset_code} is awaiting review.",
+            "Your return request for {$assignment->asset->asset_code} is waiting for the Asset Controller. Bring the asset to them.",
             route('employee.dashboard').'#my-assets',
-            ['assignment_id' => $assignment->id, 'return_reason' => $validated['return_reason']],
+            ['return_request_id' => $returnRequest->id, 'assignment_id' => $assignment->id, 'return_reason' => $returnRequest->reason],
         ));
 
-        return to_route('employee.dashboard')->with('status', 'Your return request has been sent for review.');
+        return to_route('employee.dashboard')->with('status', 'Your return request has been sent. Bring the asset to the Asset Controller.');
+    }
+
+    public function cancelEmployeeReturnRequest(Request $request, AssetReturnRequest $returnRequest): RedirectResponse
+    {
+        abort_unless($returnRequest->requested_by_user_id === $request->user()->id, 403);
+        abort_unless($returnRequest->status === 'pending', 422, 'Only a pending return request can be cancelled.');
+        $returnRequest->update([
+            'status' => 'cancelled',
+            'handled_by_user_id' => $request->user()->id,
+            'handled_at' => now(),
+        ]);
+        $this->recordActivity($returnRequest->asset, $request, 'return_request_cancelled',
+            "Return request for {$returnRequest->asset->asset_code} was cancelled by the employee.",
+            ['return_request_id' => $returnRequest->id]);
+
+        return to_route('employee.dashboard')->with('status', 'Your return request was cancelled.');
     }
 
     public function storeAssignment(Request $request): RedirectResponse
@@ -545,11 +587,17 @@ class AssetOperationsController extends Controller
 
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
-            AssetReturn::query()->create([
+            $return = AssetReturn::query()->create([
                 ...$validated,
                 'asset_assignment_id' => $lockedAssignment->id,
                 'asset_id' => $asset->id,
                 'received_by_user_id' => $request->user()->id,
+            ]);
+            AssetReturnRequest::query()->pending()->where('asset_assignment_id', $lockedAssignment->id)->update([
+                'status' => 'received',
+                'asset_return_id' => $return->id,
+                'handled_by_user_id' => $request->user()->id,
+                'handled_at' => now(),
             ]);
             $lockedAssignment->update(['closed_at' => $validated['returned_at']]);
             $asset->update([
@@ -630,6 +678,11 @@ class AssetOperationsController extends Controller
             foreach ($openAssignments as $assignment) {
                 $assignment->update(['closed_at' => $validated['transferred_at']]);
             }
+            AssetReturnRequest::query()->pending()->whereIn('asset_assignment_id', $openAssignments->modelKeys())->update([
+                'status' => 'cancelled',
+                'handled_by_user_id' => $request->user()->id,
+                'handled_at' => now(),
+            ]);
 
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
@@ -1260,6 +1313,12 @@ class AssetOperationsController extends Controller
                 'updated_by' => $request->user()->id,
             ]);
             $return->assetAssignment->update(['closed_at' => null]);
+            AssetReturnRequest::query()->where('asset_return_id', $return->id)->update([
+                'status' => 'pending',
+                'asset_return_id' => null,
+                'handled_by_user_id' => null,
+                'handled_at' => null,
+            ]);
             $return->delete();
             $history->delete();
             AssetActivity::query()->where('asset_id', $return->asset_id)
@@ -1366,6 +1425,8 @@ class AssetOperationsController extends Controller
         $role = $request->user()->role?->slug;
         if ($type === 'invoice') {
             abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_FINANCE_OFFICER], true), 403);
+        } elseif ($type === 'return-request') {
+            abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_DEPARTMENT_MANAGER], true), 403);
         } elseif ($type !== 'maintenance') {
             abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER], true), 403);
         }
@@ -1373,6 +1434,7 @@ class AssetOperationsController extends Controller
             'invoice' => AssetPurchaseRecord::query()->findOrFail($id)->invoice_path,
             'warranty' => AssetWarranty::query()->findOrFail($id)->document_path,
             'maintenance' => $this->maintenanceAttachmentPath($request, $id),
+            'return-request' => $this->returnRequestPhotoPath($request, $id),
             default => abort(404),
         };
         abort_unless($path && Storage::disk('local')->exists($path), 404);
@@ -1747,6 +1809,14 @@ class AssetOperationsController extends Controller
     {
         return $this->departmentAssetQuery($user)->whereKey($asset->id)->exists()
             || ! AssetAssignment::query()->where('asset_id', $asset->id)->exists();
+    }
+
+    private function returnRequestPhotoPath(Request $request, int $id): ?string
+    {
+        $returnRequest = AssetReturnRequest::query()->with('assetAssignment')->findOrFail($id);
+        $this->assertDepartmentAssignmentAccess($request, $returnRequest->assetAssignment);
+
+        return $returnRequest->photo_path;
     }
 
     private function maintenanceAttachmentPath(Request $request, int $id): ?string
