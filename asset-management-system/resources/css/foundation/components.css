@@ -1349,3 +1349,8 @@ textarea.ui-control {
 [data-tab-panel][hidden] {
     display: none !important;
 }
+
+/* Search box above a searchable select (Phase 10). */
+.ui-select-search {
+    margin-bottom: var(--space-2);
+}

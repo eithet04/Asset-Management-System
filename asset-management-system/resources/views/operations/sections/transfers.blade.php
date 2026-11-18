@@ -31,9 +31,9 @@
 </x-table>
 
 <x-dialog-form id="transfer-asset" title="Transfer an asset" description="Transfers apply straight away and are kept in the asset’s movement history." :action="route('operations.transfers.store')" submit="Record transfer">
-    <x-form.field scope="transfer-asset" name="asset_id" label="Asset" type="select" :wide="true" required
+    <x-form.field scope="transfer-asset" name="asset_id" label="Asset" type="select" data-searchable :wide="true" required
         :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' — '.$asset->name])->all()" placeholder="Select asset" />
-    <x-form.field scope="transfer-asset" name="to_employee_id" label="New holder" type="select"
+    <x-form.field scope="transfer-asset" name="to_employee_id" label="New holder" type="select" data-searchable
         :options="$employees->mapWithKeys(fn ($employee) => [$employee->id => $formatName($employee)])->all()" placeholder="No holder change" />
     <x-form.field scope="transfer-asset" name="to_location_id" label="New location" type="select" :options="$locations->pluck('name', 'id')->all()" placeholder="Keep current location" />
     <x-form.field scope="transfer-asset" name="transferred_at" label="Transfer date" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />

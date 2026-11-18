@@ -310,3 +310,45 @@ document.querySelectorAll('.ui-alert.ui-tone-success').forEach((alert) => {
     alert.addEventListener('focusout', start);
     start();
 });
+
+/*
+ * Searchable selects (Phase 10): <select data-searchable> gets a search box above it.
+ * Typing hides the options that don't match and picks the first match, so a long
+ * "Select asset" list can be narrowed by code, name or serial.
+ */
+function makeSelectSearchable(select) {
+    if (select.dataset.searchReady) return;
+    select.dataset.searchReady = '1';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'ui-control ui-select-search';
+    search.placeholder = 'Type to search…';
+    search.setAttribute('aria-label', 'Search the list below');
+    search.autocomplete = 'off';
+    select.before(search);
+
+    search.addEventListener('input', () => {
+        const query = search.value.trim().toLowerCase();
+        let firstMatch = null;
+        Array.from(select.options).forEach((option) => {
+            const isPlaceholder = option.value === '';
+            const matches = !query || isPlaceholder || option.text.toLowerCase().includes(query);
+            option.hidden = !matches;
+            if (matches && !isPlaceholder && !firstMatch) firstMatch = option;
+        });
+        const current = select.selectedOptions[0];
+        if (query && firstMatch && (!current || current.hidden || current.value === '')) {
+            select.value = firstMatch.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+    // Enter picks the first match instead of submitting the form.
+    search.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            select.focus();
+        }
+    });
+}
+
+document.querySelectorAll('select[data-searchable]').forEach(makeSelectSearchable);

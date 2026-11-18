@@ -44,9 +44,9 @@
 @include('operations.sections.returns', ['embedded' => true])
 
 <x-dialog-form id="assign-asset" title="Assign an available asset" description="Only assets marked Available can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
-    <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" :wide="true" required
+    <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" data-searchable :wide="true" required
         :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' — '.$asset->name])->all()" placeholder="Select an available asset" />
-    <x-form.field scope="assign-asset" name="employee_id" label="Employee" type="select" :wide="true" required
+    <x-form.field scope="assign-asset" name="employee_id" label="Employee" type="select" data-searchable :wide="true" required
         :options="$employees->mapWithKeys(fn ($employee) => [$employee->id => $formatName($employee).($employee->department ? ' — '.$employee->department->name : '')])->all()" placeholder="Select an employee" />
     @if ($isDepartmentManager)
         <input type="hidden" name="department_id" value="{{ $departments->first()?->id }}">
