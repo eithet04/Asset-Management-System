@@ -17,8 +17,7 @@ use Throwable;
  *
  * The challenge lives in the session (see SendLoginCode). Rules: the code
  * works once, expires after 10 minutes, allows 5 wrong tries, and a new code
- * can be sent after 60 seconds. A phone sign-in can switch to email if the
- * text message doesn't arrive.
+ * can be sent after 60 seconds.
  */
 class TwoFactorController extends Controller
 {
@@ -32,8 +31,7 @@ class TwoFactorController extends Controller
         }
 
         return view('auth.two-factor', [
-            'channel' => $challenge['channel'],
-            'destination' => SendLoginCode::maskedDestination($user, $challenge['channel']),
+            'destination' => SendLoginCode::maskedDestination($user),
             'resendIn' => $this->secondsUntilResend($challenge),
         ]);
     }
@@ -74,15 +72,7 @@ class TwoFactorController extends Controller
 
     public function resend(Request $request): RedirectResponse
     {
-        return $this->sendAgain($request, null);
-    }
-
-    /**
-     * For a phone sign-in whose text message didn't arrive: send the code to the account's Gmail instead.
-     */
-    public function sendToEmail(Request $request): RedirectResponse
-    {
-        return $this->sendAgain($request, 'mail');
+        return $this->sendAgain($request);
     }
 
     public function cancel(Request $request): RedirectResponse
@@ -90,10 +80,7 @@ class TwoFactorController extends Controller
         return $this->restart($request);
     }
 
-    /**
-     * @param  'mail'|null  $switchTo  null keeps the same channel
-     */
-    private function sendAgain(Request $request, ?string $switchTo): RedirectResponse
+    private function sendAgain(Request $request): RedirectResponse
     {
         [$challenge, $user] = $this->challenge($request);
         if ($user === null) {
@@ -103,17 +90,16 @@ class TwoFactorController extends Controller
         if ($waitSeconds > 0) {
             return back()->withErrors(['code' => "Wait {$waitSeconds} seconds before asking for a new code."]);
         }
-        $channel = $switchTo ?? $challenge['channel'];
 
         try {
-            $this->sendLoginCode->handle($request->session(), $user, $channel, (bool) $challenge['remember']);
+            $this->sendLoginCode->handle($request->session(), $user, (bool) $challenge['remember']);
         } catch (Throwable $exception) {
             report($exception);
 
             return back()->withErrors(['code' => 'We could not send a new code right now. Please try again in a moment.']);
         }
 
-        return to_route('login.verify')->with('status', 'A new code was sent to '.SendLoginCode::maskedDestination($user, $channel).'.');
+        return to_route('login.verify')->with('status', 'A new code was sent to '.SendLoginCode::maskedDestination($user).'.');
     }
 
     /**
@@ -125,7 +111,7 @@ class TwoFactorController extends Controller
     private function challenge(Request $request): array
     {
         $challenge = $request->session()->get(SendLoginCode::SESSION_KEY);
-        if (! is_array($challenge)) {
+        if (! is_array($challenge) || ($challenge['channel'] ?? 'mail') !== 'mail') {
             return [null, null];
         }
         $user = User::query()->find($challenge['user_id']);

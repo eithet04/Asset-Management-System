@@ -35,13 +35,5 @@ return [
         ],
     ],
 
-    /*
-     * Text messages (used for sign-in codes). "log" writes each message to
-     * storage/logs/laravel.log instead of sending it, until an SMS gateway
-     * is chosen and its driver added in App\Support\Sms.
-     */
-    'sms' => [
-        'driver' => env('SMS_DRIVER', 'log'),
-    ],
 
 ];

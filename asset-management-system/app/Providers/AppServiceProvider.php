@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Support\Sms\LogSmsSender;
-use App\Support\Sms\SmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -17,10 +15,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Which SMS gateway sends text messages. Only "log" exists until a gateway is chosen.
-        $this->app->bind(SmsSender::class, fn () => match (config('services.sms.driver')) {
-            default => new LogSmsSender,
-        });
     }
 
     /**

@@ -119,9 +119,7 @@ return [
     | Two-factor sign-in
     |--------------------------------------------------------------------------
     |
-    | After the password is accepted, a 6-digit code is sent: by email when the
-    | person signed in with their Gmail address, by SMS when they used their
-    | phone number. Set TWO_FACTOR_ENABLED=false in .env to switch it off.
+    | After the password is accepted, a 6-digit code is sent to the account Gmail address. Set TWO_FACTOR_ENABLED=false in .env to switch it off.
     |
     */
 

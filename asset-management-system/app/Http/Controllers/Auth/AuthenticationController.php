@@ -43,7 +43,7 @@ class AuthenticationController extends Controller
     {
         $identifier = $request->validated('identifier');
         $user = User::query()
-            ->where(str_contains($identifier, '@') ? 'email' : 'phone', $identifier)
+            ->where('email', $identifier)
             ->first();
 
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)
@@ -55,7 +55,7 @@ class AuthenticationController extends Controller
         }
 
         if (config('auth.two_factor.enabled')) {
-            return $this->startTwoFactor($request, $user, str_contains($identifier, '@') ? 'mail' : 'sms');
+            return $this->startTwoFactor($request, $user);
         }
 
         Auth::login($user, $request->boolean('remember'));
@@ -64,24 +64,16 @@ class AuthenticationController extends Controller
         return redirect()->route($user->dashboardRoute());
     }
 
-    /**
-     * The password was right: send a sign-in code to the email or phone the
-     * person typed, then ask for it. They are signed in only after the code.
-     *
-     * @param  'mail'|'sms'  $channel
-     */
-    private function startTwoFactor(LoginRequest $request, User $user, string $channel): RedirectResponse
+    private function startTwoFactor(LoginRequest $request, User $user): RedirectResponse
     {
         try {
-            $this->sendLoginCode->handle($request->session(), $user, $channel, $request->boolean('remember'));
+            $this->sendLoginCode->handle($request->session(), $user, $request->boolean('remember'));
         } catch (Throwable $exception) {
             report($exception);
             $request->session()->forget(SendLoginCode::SESSION_KEY);
 
             return back()
-                ->withErrors(['identifier' => $channel === 'sms'
-                    ? 'We could not send a code to your phone right now. Try again, or sign in with your Gmail address.'
-                    : 'We could not send a code to your email right now. Please try again in a moment.'])
+                ->withErrors(['identifier' => 'We could not send a code to your email right now. Please try again in a moment.'])
                 ->onlyInput('identifier');
         }
 

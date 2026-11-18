@@ -31,16 +31,15 @@ class AuthenticationTest extends TestCase
         $this->assertFalse(Schema::hasColumn('users', 'rejection_message'));
     }
 
-    public function test_phone_login_works_without_email_verification(): void
+    public function test_phone_login_is_rejected(): void
     {
         $manager = $this->createUserWithRole(User::ROLE_MANAGER, [
             'email' => 'manager@gmail.com',
             'phone' => '+959761234567',
             'password' => 'Secure-password1!',
         ]);
-        $this->signIn($manager, '959 761234567')
-            ->assertRedirect(route('manager.dashboard'));
-        $this->assertAuthenticatedAs($manager);
+        $this->signIn($manager, '959 761234567')->assertSessionHasErrors('identifier');
+        $this->assertGuest();
     }
 
     public function test_new_roles_redirect_to_their_role_specific_workspace_without_otp(): void

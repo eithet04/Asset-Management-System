@@ -1,10 +1,10 @@
 <x-layouts.auth title="Sign in" :support-email="$supportEmail ?? null">
     <h1 class="auth-title">Sign in to Axora</h1>
-    <p class="auth-subtitle">Use your Gmail address or mobile number.</p>
+    <p class="auth-subtitle">Use your Gmail address.</p>
 
     <form class="auth-form" method="POST" action="{{ route('login.store') }}">
         @csrf
-        <x-form.field name="identifier" label="Gmail address or mobile number" autocomplete="username" placeholder="you@gmail.com or 09..." required autofocus />
+        <x-form.field name="identifier" type="email" label="Gmail address" autocomplete="username" placeholder="you@gmail.com" required autofocus />
         <x-form.password name="password" label="Password" id="login-password" autocomplete="current-password" placeholder="Enter your password" />
 
         <div class="auth-row">
