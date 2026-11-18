@@ -118,7 +118,7 @@
     @if ($availableAssets->isNotEmpty())
         <x-dialog-form id="approve-request" title="Approve and assign asset" :description="'Request #'.$assetRequest->id.' · '.$assetRequest->category?->name" :action="route('operations.requests.review', $assetRequest)" method="PUT" submit="Approve and assign">
             <input type="hidden" name="decision" value="approve">
-            <x-form.field scope="approve-request" name="asset_id" label="Available asset" type="select" :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name.' · '.trim(($asset->brand ?? '').' '.($asset->model ?? ''))])->all()" placeholder="Select a matching asset" required :wide="true" />
+            <x-form.field scope="approve-request" name="asset_id" label="Available asset" type="select" data-searchable :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name.' · '.trim(($asset->brand ?? '').' '.($asset->model ?? ''))])->all()" placeholder="Select a matching asset" required :wide="true" />
             <x-form.field scope="approve-request" name="reviewer_remarks" label="Approval remarks" type="textarea" maxlength="5000" :wide="true" />
         </x-dialog-form>
     @endif
@@ -129,7 +129,7 @@
     </x-dialog-form>
 @elseif ($canFulfillLegacy)
     <x-dialog-form id="fulfill-request" title="Assign asset to approved request" :description="'Request #'.$assetRequest->id" :action="route('operations.requests.fulfill', $assetRequest)" submit="Assign asset">
-        <x-form.field scope="fulfill-request" name="asset_id" label="Available asset" type="select" :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select a matching asset" required :wide="true" />
+        <x-form.field scope="fulfill-request" name="asset_id" label="Available asset" type="select" data-searchable :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select a matching asset" required :wide="true" />
     </x-dialog-form>
 @endif
 </div>

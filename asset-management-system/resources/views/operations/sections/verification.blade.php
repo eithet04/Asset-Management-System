@@ -41,7 +41,7 @@
 <x-dialog-form id="record-check" title="Record an asset check" description="Record the verifier and flag missing, mismatched or unregistered equipment." :action="route('operations.verification.store')" submit="Save verification">
     <x-form.field scope="record-check" name="finding" label="Finding" type="select" :options="$findingOptions" required />
     <x-form.field scope="record-check" name="verified_at" label="Verified date" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" required />
-    <x-form.field scope="record-check" name="asset_id" label="Expected asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Not registered / not applicable" :wide="true" />
+    <x-form.field scope="record-check" name="asset_id" label="Expected asset" type="select" data-searchable :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Not registered / not applicable" :wide="true" />
     <x-form.field scope="record-check" name="observed_asset_code" label="Observed asset code" maxlength="255" />
     <x-form.field scope="record-check" name="notes" label="Notes" maxlength="5000" />
 </x-dialog-form>

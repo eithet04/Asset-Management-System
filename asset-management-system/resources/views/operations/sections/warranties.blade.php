@@ -37,7 +37,7 @@
 </x-table>
 
 <x-dialog-form id="register-warranty" title="Register a warranty" :action="route('operations.warranties.store')" submit="Save warranty" :files="true">
-    <x-form.field scope="register-warranty" name="asset_id" label="Asset" type="select" :options="$assetOptions" placeholder="Select asset" required :wide="true" />
+    <x-form.field scope="register-warranty" name="asset_id" label="Asset" type="select" data-searchable :options="$assetOptions" placeholder="Select asset" required :wide="true" />
     <x-form.field scope="register-warranty" name="provider" label="Warranty provider" required maxlength="255" :wide="true" />
     <x-form.field scope="register-warranty" name="starts_at" label="Start date" type="date" required />
     <x-form.field scope="register-warranty" name="expires_at" label="Expiry date" type="date" required />
