@@ -27,10 +27,10 @@
                 <x-status-meters :counts="$statusCounts" />
             </x-card>
 
-            <x-card title="Requests waiting for review" description="The newest pending employee requests.">
-                <x-slot:actions><a class="ui-link" href="{{ route('operations.requests') }}">Review all</a></x-slot:actions>
+            <x-card title="Requests awaiting admin review" description="The newest pending asset requests.">
+                <x-slot:actions><a class="ui-link" href="{{ route('operations.requests') }}">View request list</a></x-slot:actions>
                 @if ($pendingRequests->isEmpty())
-                    <x-empty-state title="No pending requests." message="New employee requests appear here." icon="requests" />
+                    <x-empty-state title="No pending requests." message="New asset requests appear here." icon="requests" />
                 @else
                     <ul class="ui-feed">
                         @foreach ($pendingRequests as $assetRequest)

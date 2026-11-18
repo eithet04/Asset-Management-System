@@ -114,7 +114,7 @@ final class Navigation
         $dailyOperations = self::group('Daily operations', 'assignments', [
             self::link('Assignments & returns', 'assignments', 'operations.assignments'),
             self::link('Transfers', 'transfers', 'operations.transfers'),
-            self::link('Asset requests', 'requests', 'operations.requests'),
+            self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
         $purchasing = self::group('Purchasing', 'purchases', [
@@ -171,6 +171,7 @@ final class Navigation
                 ]),
                 self::group('Daily operations', 'assignments', [
                     self::link('Assignments & returns', 'assignments', 'operations.assignments'),
+                    self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
                     self::link('Transfers', 'transfers', 'operations.transfers'),
                 ]),
                 $reports,
@@ -181,7 +182,7 @@ final class Navigation
                 self::group('My department', 'departments', [
                     self::link('Department assets', 'assets', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
-                    self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingDepartmentRequests']),
+                    self::link('My requests', 'requests', 'operations.my-requests', ['badge' => 'pendingOwnRequests']),
                     self::link('Transfers', 'transfers', 'operations.transfers'),
                 ]),
                 self::link('Reports', 'reports', 'operations.reports'),
@@ -287,6 +288,17 @@ final class Navigation
                 ->where('status', 'pending')
                 ->whereHas('requester.employee', fn (Builder $query) => $query->where('department_id', $departmentId))
                 ->count();
+        }
+
+        if ($wanted->contains('pendingOwnRequests')) {
+            $counts['pendingOwnRequests'] = AssetRequest::query()
+                ->where('requester_user_id', $user->id)
+                ->where('status', 'pending')
+                ->count();
+        }
+
+        if ($wanted->contains('pendingRequests')) {
+            $counts['pendingRequests'] = AssetRequest::query()->where('status', 'pending')->count();
         }
 
         return $counts;

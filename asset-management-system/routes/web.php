@@ -163,6 +163,8 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
     Route::get('/employee', [AssetOperationsController::class, 'employeeDashboard'])->name('employee.dashboard');
     Route::get('/employee/asset-requests', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'my-requests')->name('employee.requests');
+    Route::get('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])
+        ->name('employee.requests.show');
     Route::post('/employee/asset-requests', [AssetOperationsController::class, 'storeRequest'])
         ->name('employee.requests.store');
     Route::post('/employee/return-requests', [AssetOperationsController::class, 'storeEmployeeReturnRequest'])
@@ -171,8 +173,6 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->name('employee.returns.cancel');
     Route::put('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])
         ->name('employee.requests.update');
-    Route::delete('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'destroyOwnRequest'])
-        ->name('employee.requests.destroy');
     Route::get('/employee/notifications', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'notifications')->name('employee.notifications');
     Route::post('/employee/notifications/{notification}/read', [AssetOperationsController::class, 'markNotificationRead'])
@@ -188,6 +188,11 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);
     }
+    Route::get('/requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])->name('requests.show');
+    Route::get('/my-requests', [AssetOperationsController::class, 'index'])
+        ->defaults('section', 'my-requests')->name('my-requests');
+    Route::post('/my-requests', [AssetOperationsController::class, 'storeRequest'])->name('my-requests.store');
+    Route::put('/my-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])->name('my-requests.update');
     /*
      * Phase 3 page merge: Returns live on the Assignments page (#returns).
      * The old URL redirects there and keeps any flash message.
@@ -216,7 +221,7 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'verification'])
         ->whereNumber('record')->name('records.update');
     Route::delete('/records/{type}/{record}', [AssetOperationsController::class, 'destroyRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'request', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'maintenance', 'notification'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'maintenance', 'notification'])
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');

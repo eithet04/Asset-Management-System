@@ -7,7 +7,7 @@
         <x-page-header :title="$department->name.' department'" description="Department assets, employee allocations and requests in one place.">
             <x-slot:actions>
                 <a class="ui-btn ui-btn-secondary" href="{{ route('operations.status') }}">All department assets</a>
-                <a class="ui-btn ui-btn-primary" href="{{ route('operations.requests') }}">Review requests</a>
+                <a class="ui-btn ui-btn-primary" href="{{ route('operations.my-requests') }}">My requests</a>
             </x-slot:actions>
         </x-page-header>
 
@@ -21,7 +21,7 @@
             <x-stat-card label="Department assets" :value="$assets->count()" icon="assets" :hint="$assets->where('status', 'available')->count().' available in the pool'" />
             <x-stat-card label="Assigned" :value="$assets->where('status', 'assigned')->count()" icon="assignments" tone="info" hint="With your employees" />
             <x-stat-card label="Needs attention" :value="$inRepair + $damaged" icon="alert" :tone="$inRepair + $damaged > 0 ? 'danger' : 'neutral'" :hint="$inRepair.' in repair · '.$damaged.' damaged'" />
-            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" :href="route('operations.requests')" hint="Open the review list" />
+            <x-stat-card label="My pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" :href="route('operations.my-requests')" hint="Waiting for review" />
         </section>
 
         <x-card title="Department assets" description="Assets assigned to this department and assets returned to its pool.">
@@ -44,8 +44,8 @@
             </x-table>
         </x-card>
 
-        <x-card title="Recent asset requests" :description="$pendingRequestCount.' pending request(s) from your department.'">
-            <x-slot:actions><a class="ui-link" href="{{ route('operations.requests') }}">Review requests</a></x-slot:actions>
+        <x-card title="My recent asset requests" :description="$pendingRequestCount.' pending request(s) submitted by you.'">
+            <x-slot:actions><a class="ui-link" href="{{ route('operations.my-requests') }}">View my requests</a></x-slot:actions>
             <x-table caption="Recent asset requests">
                 <thead><tr><th>Employee</th><th>Request</th><th>Status</th><th>Review</th></tr></thead>
                 <tbody>
@@ -57,7 +57,7 @@
                             <td><span class="ui-cell-main">{{ $assetRequest->reviewedBy?->name ?? 'Awaiting review' }}</span>@if ($assetRequest->reviewer_remarks)<span class="ui-cell-sub ui-clamp">{{ $assetRequest->reviewer_remarks }}</span>@endif</td>
                         </tr>
                     @empty
-                        <x-table.empty colspan="4" title="There are no department requests yet." icon="requests" />
+                        <x-table.empty colspan="4" title="You have not submitted any asset requests." icon="requests" />
                     @endforelse
                 </tbody>
             </x-table>

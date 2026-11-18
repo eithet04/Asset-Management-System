@@ -15,8 +15,8 @@
         'assigned' => 'primary', 'in_use' => 'primary',
         'pending' => 'warning', 'requested' => 'warning', 'under_maintenance' => 'warning', 'fair' => 'warning', 'expiring' => 'warning',
         'in_progress' => 'info', 'transferred' => 'info', 'returned' => 'info', 'in_review' => 'info', 'unregistered' => 'info', 'submitted' => 'warning', 'mismatch' => 'warning',
-        'rejected' => 'danger', 'damaged' => 'danger', 'poor' => 'danger', 'missing' => 'danger', 'expired' => 'danger', 'lost' => 'danger',
-        'disposed' => 'neutral', 'inactive' => 'neutral', 'cancelled' => 'neutral', 'closed' => 'neutral',
+        'rejected' => 'danger', 'cancelled' => 'danger', 'damaged' => 'danger', 'poor' => 'danger', 'missing' => 'danger', 'expired' => 'danger', 'lost' => 'danger',
+        'disposed' => 'neutral', 'inactive' => 'neutral', 'closed' => 'neutral',
     ];
     $key = $status !== null ? str_replace(['-', ' '], '_', strtolower(trim((string) $status))) : null;
     $resolvedTone = $tone ?? ($key !== null ? ($statusTones[$key] ?? 'neutral') : 'neutral');

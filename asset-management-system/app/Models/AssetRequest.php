@@ -16,12 +16,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'status',
     'reviewer_remarks',
     'reviewed_at',
+    'cancellation_reason',
+    'cancelled_by_user_id',
+    'cancelled_at',
 ])]
 class AssetRequest extends Model
 {
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return [
+            'reviewed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
     }
 
     public function requester(): BelongsTo
@@ -47,5 +53,15 @@ class AssetRequest extends Model
     public function fulfilledAsset(): BelongsTo
     {
         return $this->belongsTo(Asset::class, 'fulfilled_asset_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_user_id');
+    }
+
+    public function history(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AssetRequestHistory::class)->orderBy('created_at')->orderBy('id');
     }
 }
