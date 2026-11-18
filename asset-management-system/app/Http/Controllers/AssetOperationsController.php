@@ -316,16 +316,29 @@ class AssetOperationsController extends Controller
         // Phase 10: purchased items still to register, and how many of each model there are.
         $purchasesToRegister = AssetPurchaseRecord::query()->with('category')->withCount('registeredAssets')
             ->orderBy('received_at')->get()->filter(fn (AssetPurchaseRecord $purchase) => $purchase->remainingToRegister() > 0)->values();
+        // Grouped by category + model name. The name is brand + model without repeating the brand
+        // ("Dell" + "Dell Inspiron 15" = "Dell Inspiron 15"); assets with neither use their own name.
+        $modelLabel = function (Asset $row): string {
+            $brand = trim((string) $row->brand);
+            $model = trim((string) $row->model);
+
+            return match (true) {
+                $brand === '' && $model === '' => trim((string) $row->plain_name),
+                $brand !== '' && str_starts_with(mb_strtolower($model), mb_strtolower($brand)) => $model,
+                default => trim($brand.' '.$model),
+            };
+        };
         $stockSummary = Asset::query()->with('category')
-            ->selectRaw('category_id, brand, model, status, count(*) as total')
-            ->groupBy('category_id', 'brand', 'model', 'status')->get()
-            ->groupBy(fn (Asset $row) => $row->category_id.'|'.mb_strtolower((string) $row->brand).'|'.mb_strtolower((string) $row->model))
-            ->map(function ($rows) {
+            ->selectRaw("category_id, brand, model, CASE WHEN COALESCE(brand, '') = '' AND COALESCE(model, '') = '' THEN name ELSE '' END as plain_name, status, count(*) as total")
+            ->groupBy('category_id', 'brand', 'model', 'plain_name', 'status')->get()
+            ->groupBy(fn (Asset $row) => $row->category_id.'|'.preg_replace('/\s+/', ' ', mb_strtolower($modelLabel($row))))
+            ->map(function ($rows) use ($modelLabel) {
                 $first = $rows->first();
                 $count = fn (string $status) => (int) $rows->where('status', $status)->sum('total');
 
                 return [
                     'category' => $first->category?->name ?? '—',
+                    'label' => $modelLabel($first),
                     'brand' => $first->brand,
                     'model' => $first->model,
                     'available' => $count('available'),
@@ -335,7 +348,7 @@ class AssetOperationsController extends Controller
                     'in_use_total' => (int) $rows->where('status', '!=', 'disposed')->sum('total'),
                 ];
             })
-            ->sortBy(fn (array $row) => $row['category'].' '.$row['brand'].' '.$row['model'])->values();
+            ->sortBy(fn (array $row) => mb_strtolower($row['category'].' '.$row['label']))->values();
 
         return view('operations.index', [
             'section' => 'assets', 'pageTitle' => 'Asset register', 'assets' => $assets,

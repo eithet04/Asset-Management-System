@@ -167,12 +167,12 @@
 {{-- Stock by model (Phase 10): how many of each laptop, phone... there are. --}}
 <x-card title="Stock by model" description="How many of each model there are, by status. Disposed assets are not counted in the total." id="stock">
     <x-table caption="Stock by model">
-        <thead><tr><th>Category</th><th>Brand / model</th><th class="ui-col-num">Total</th><th class="ui-col-num">Available</th><th class="ui-col-num">Assigned</th><th class="ui-col-num">Damaged</th><th class="ui-col-num">Disposed</th></tr></thead>
+        <thead><tr><th>Category</th><th>Model</th><th class="ui-col-num">Total</th><th class="ui-col-num">Available</th><th class="ui-col-num">Assigned</th><th class="ui-col-num">Damaged</th><th class="ui-col-num">Disposed</th></tr></thead>
         <tbody>
             @forelse ($stockSummary as $row)
                 <tr>
                     <td>{{ $row['category'] }}</td>
-                    <td><span class="ui-cell-main">{{ collect([$row['brand'], $row['model']])->filter()->implode(' ') ?: 'No brand or model' }}</span></td>
+                    <td><span class="ui-cell-main">{{ $row['label'] ?: 'Unnamed' }}</span></td>
                     <td class="ui-col-num"><strong>{{ $row['in_use_total'] }}</strong></td>
                     <td class="ui-col-num">{{ $row['available'] }}</td>
                     <td class="ui-col-num">{{ $row['assigned'] }}</td>
