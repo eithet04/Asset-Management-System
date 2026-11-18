@@ -1733,11 +1733,11 @@ class AssetOperationsController extends Controller
         ]);
         if ($notifyEmployee) {
             $employee->user?->notify(new AssetOperationNotification(
-            kind: 'asset_assignment',
-            title: 'Asset assigned to you',
-            message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
-            url: route('employee.dashboard'),
-            details: ['asset_id' => $asset->id],
+                kind: 'asset_assignment',
+                title: 'Asset assigned to you',
+                message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
+                url: route('employee.dashboard'),
+                details: ['asset_id' => $asset->id],
             ));
         }
     }
