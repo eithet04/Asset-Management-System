@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AssetPurchaseRecord;
 use App\Models\AssetWarranty;
 use App\Models\CompanySetting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -20,11 +21,11 @@ class FinanceDashboardController extends Controller
         return view('finance.dashboard', [
             'currency' => CompanySetting::query()->value('currency') ?: 'USD',
             'monthPurchaseCount' => (clone $thisMonth)->count(),
-            'monthSpend' => (float) (clone $thisMonth)->sum('purchase_cost'),
-            'yearSpend' => (float) AssetPurchaseRecord::query()->whereYear('received_at', today()->year)->sum('purchase_cost'),
+            'monthSpend' => (float) (clone $thisMonth)->sum(DB::raw('purchase_cost * quantity')),
+            'yearSpend' => (float) AssetPurchaseRecord::query()->whereYear('received_at', today()->year)->sum(DB::raw('purchase_cost * quantity')),
             'expiringWarrantyCount' => (clone $expiringSoon)->count(),
             'expiringWarranties' => (clone $expiringSoon)->with('asset')->orderBy('expires_at')->limit(8)->get(),
-            'recentPurchases' => AssetPurchaseRecord::query()->with(['asset', 'recordedBy'])
+            'recentPurchases' => AssetPurchaseRecord::query()->with(['asset', 'recordedBy'])->withCount('registeredAssets')
                 ->latest('received_at')->limit(8)->get(),
         ]);
     }

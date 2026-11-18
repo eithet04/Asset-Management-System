@@ -28,8 +28,11 @@ class AssetManagementModulesTest extends TestCase
         $manager = $this->userWithRole(User::ROLE_MANAGER);
         $asset = $this->createAsset('MODULE-001');
 
+        // Phase 10: a purchase line carries the item details and a quantity.
         $this->actingAs($manager)->post(route('operations.purchases.store'), [
-            'asset_id' => $asset->id,
+            'item_name' => 'Module laptop',
+            'category_id' => $asset->category_id,
+            'quantity' => 3,
             'supplier' => 'Acme Supply',
             'purchase_order_reference' => 'PO-2026-01',
             'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
@@ -41,19 +44,21 @@ class AssetManagementModulesTest extends TestCase
         $this->actingAs($manager)->get(route('operations.purchases'))
             ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
         Storage::disk('local')->assertExists($purchase->invoice_path);
-        $this->assertDatabaseHas('assets', ['id' => $asset->id, 'purchase_cost' => '899.50']);
+        $this->assertSame(3, $purchase->quantity);
         $this->actingAs($manager)->get(route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->id]))->assertOk();
         $this->actingAs($manager)->put(route('operations.records.update', [
             'type' => 'purchase',
             'record' => $purchase->id,
         ]), [
+            'item_name' => 'Module laptop',
+            'category_id' => $asset->category_id,
+            'quantity' => 3,
             'supplier' => 'Updated supplier',
             'purchase_order_reference' => 'PO-2026-02',
             'purchase_cost' => '950.00',
             'received_at' => today()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
-        $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id, 'supplier' => 'Updated supplier']);
-        $this->assertDatabaseHas('assets', ['id' => $asset->id, 'purchase_cost' => '950.00']);
+        $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id, 'supplier' => 'Updated supplier', 'purchase_cost' => '950.00']);
 
         $this->actingAs($manager)->post(route('operations.warranties.store'), [
             'asset_id' => $asset->id,
@@ -78,7 +83,7 @@ class AssetManagementModulesTest extends TestCase
             'resolution' => 'Provider is inspecting the device.',
         ])->assertRedirect(route('operations.warranties'));
         $this->assertDatabaseHas('warranty_claims', ['id' => $claim->id, 'status' => 'in_review']);
-        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'purchase_recorded']);
+        // Phase 10: a purchase is not tied to an asset any more, so it is not in an asset's history until a unit is registered.
 
         $this->actingAs($manager)->delete(route('operations.records.destroy', [
             'type' => 'warranty',

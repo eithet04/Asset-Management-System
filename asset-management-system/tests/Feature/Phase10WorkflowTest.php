@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Asset;
 use App\Models\AssetAssignment;
+use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
@@ -153,6 +154,83 @@ class Phase10WorkflowTest extends TestCase
         ]);
         $this->actingAs($employeeUser)->get(route('employee.dashboard'))->assertOk()
             ->assertSeeText('Problem reported')->assertDontSee('data-fill-asset_id="'.$asset->id.'"', false);
+    }
+
+    public function test_a_purchase_of_several_items_is_registered_one_asset_at_a_time(): void
+    {
+        $finance = $this->userWithRole(User::ROLE_FINANCE_OFFICER);
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
+
+        $this->actingAs($finance)->post(route('operations.purchases.store'), [
+            'item_name' => 'Dell Latitude 5440',
+            'category_id' => $category->id,
+            'brand' => 'Dell',
+            'model' => 'Latitude 5440',
+            'quantity' => 2,
+            'purchase_cost' => '2500000',
+            'supplier' => 'City IT',
+            'received_at' => today()->toDateString(),
+            'warranty_expiry_date' => today()->addYear()->toDateString(),
+        ])->assertRedirect(route('operations.purchases'));
+        $purchase = AssetPurchaseRecord::query()->sole();
+        $this->assertSame(1, $controller->notifications()->where('data->kind', 'purchase_recorded')->count());
+
+        $this->actingAs($controller)->get(route('operations.assets'))->assertOk()
+            ->assertSeeText('Waiting for registration')->assertSeeText('0 of 2');
+
+        $register = fn (string $serial) => $this->actingAs($controller)->post(route('operations.assets.store'), [
+            'purchase_record_id' => $purchase->id,
+            'name' => 'Dell Latitude 5440',
+            'category_id' => $category->id,
+            'brand' => 'Dell',
+            'model' => 'Latitude 5440',
+            'serial_number' => $serial,
+            'condition' => 'good',
+            'status' => 'available',
+        ]);
+
+        $register('SN-DL-1')->assertRedirect(route('operations.assets', ['purchase' => $purchase->id]).'#register-asset');
+        $first = Asset::query()->where('serial_number', 'SN-DL-1')->sole();
+        $this->assertSame($purchase->id, $first->purchase_record_id);
+        $this->assertSame('2500000.00', $first->purchase_cost, 'Empty cost comes from the purchase.');
+        $this->assertSame(today()->toDateString(), $first->purchase_date->toDateString());
+
+        $register('SN-DL-2')->assertRedirect(route('operations.assets'));
+        $second = Asset::query()->where('serial_number', 'SN-DL-2')->sole();
+        $this->assertNotSame($first->asset_code, $second->asset_code, 'Each unit gets its own asset code.');
+
+        $this->actingAs($controller)->from(route('operations.assets'))->post(route('operations.assets.store'), [
+            'purchase_record_id' => $purchase->id, 'name' => 'Extra', 'category_id' => $category->id,
+            'serial_number' => 'SN-DL-3', 'condition' => 'good', 'status' => 'available',
+        ])->assertSessionHas('error');
+        $this->assertSame(2, Asset::query()->where('purchase_record_id', $purchase->id)->count());
+
+        // The quantity cannot drop below what is already registered.
+        $this->actingAs($finance)->put(route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id]), [
+            'item_name' => 'Dell Latitude 5440', 'category_id' => $category->id, 'quantity' => 1,
+            'purchase_cost' => '2500000', 'supplier' => 'City IT', 'received_at' => today()->toDateString(),
+        ])->assertSessionHasErrors('quantity');
+
+        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('5,000,000');
+    }
+
+    public function test_the_asset_register_counts_each_model(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $this->laptop(['brand' => 'Dell', 'model' => 'Latitude 5440']);
+        $this->laptop(['brand' => 'Dell', 'model' => 'Latitude 5440', 'status' => 'damaged']);
+        $this->laptop(['brand' => 'HP', 'model' => 'ProBook 450', 'status' => 'disposed']);
+
+        $response = $this->actingAs($controller)->get(route('operations.assets'))->assertOk()->assertSeeText('Stock by model');
+        $stock = collect($response->viewData('stockSummary'));
+        $dell = $stock->firstWhere('model', 'Latitude 5440');
+        $this->assertSame(2, $dell['in_use_total']);
+        $this->assertSame(1, $dell['available']);
+        $this->assertSame(1, $dell['damaged']);
+        $hp = $stock->firstWhere('model', 'ProBook 450');
+        $this->assertSame(0, $hp['in_use_total']);
+        $this->assertSame(1, $hp['disposed']);
     }
 
     /**
