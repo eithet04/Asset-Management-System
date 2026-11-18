@@ -45,7 +45,7 @@ class AdminManagementTest extends TestCase
         $this->actingAs($admin)->get(route('operations.categories'))
             ->assertOk()->assertSeeText('Asset categories')->assertSeeText('Add category');
         $this->actingAs($admin)->get(route('operations.maintenance'))
-            ->assertOk()->assertSeeText('Create maintenance request');
+            ->assertOk()->assertSeeText('Send an asset to IT');
     }
 
     public function test_admin_can_create_update_and_archive_categories(): void
@@ -460,7 +460,7 @@ class AdminManagementTest extends TestCase
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
-            'status' => 'under_maintenance',
+            'status' => 'damaged',
         ]);
 
         $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
@@ -481,7 +481,7 @@ class AdminManagementTest extends TestCase
         ]);
         $this->assertDatabaseHas('asset_status_histories', [
             'asset_id' => $asset->id,
-            'new_status' => 'under_maintenance',
+            'new_status' => 'damaged',
         ]);
         $this->assertDatabaseHas('asset_status_histories', [
             'asset_id' => $asset->id,

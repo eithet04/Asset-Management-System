@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\DepartmentManagerController;
 use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\ItTechnicianDashboardController;
+use App\Http\Controllers\MaintenanceWorkflowController;
 use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ViewerDashboardController;
@@ -171,6 +172,9 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->name('employee.returns.store');
     Route::post('/employee/return-requests/{returnRequest}/cancel', [AssetOperationsController::class, 'cancelEmployeeReturnRequest'])
         ->name('employee.returns.cancel');
+    // Phase 10: an employee reports a problem with an asset they hold; it goes to Admin / the Asset Controller.
+    Route::post('/employee/maintenance-reports', [MaintenanceWorkflowController::class, 'report'])
+        ->name('employee.maintenance.report');
     Route::put('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])
         ->name('employee.requests.update');
     Route::get('/employee/notifications', [AssetOperationsController::class, 'index'])
@@ -204,6 +208,8 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     })->name('returns');
     Route::post('/assignments', [AssetOperationsController::class, 'storeAssignment'])->name('assignments.store');
     Route::post('/returns/{assignment}', [AssetOperationsController::class, 'storeReturn'])->name('returns.store');
+    // Phase 10: return from the asset register (the form sends the asset).
+    Route::post('/returns', [AssetOperationsController::class, 'storeReturnForAsset'])->name('returns.store-for-asset');
     Route::post('/transfers', [AssetOperationsController::class, 'storeTransfer'])->name('transfers.store');
     Route::put('/assets/{asset}/status', [AssetOperationsController::class, 'updateStatus'])->name('status.update');
     Route::put('/requests/{assetRequest}', [AssetOperationsController::class, 'reviewRequest'])->name('requests.review');
@@ -225,6 +231,8 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');
+    Route::put('/maintenance/{maintenanceRecord}/send-to-it', [MaintenanceWorkflowController::class, 'sendToIt'])->name('maintenance.send');
+    Route::put('/maintenance/{maintenanceRecord}/reject', [MaintenanceWorkflowController::class, 'reject'])->name('maintenance.reject');
     Route::get('/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
         ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('attachments.download');
 });

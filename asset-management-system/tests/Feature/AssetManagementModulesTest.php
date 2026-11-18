@@ -254,7 +254,8 @@ class AssetManagementModulesTest extends TestCase
             'completed_at' => now()->format('Y-m-d\TH:i'),
         ])->assertRedirect(route('admin.maintenance'));
         $this->assertNotNull($record->fresh()->completed_at);
-        $this->assertSame(2, $admin->notifications()->where('data->kind', 'maintenance_update')->count());
+        // Phase 10: the person who sends a request is not notified about their own action.
+        $this->assertSame(1, $admin->notifications()->where('data->kind', 'maintenance_update')->count());
         $this->actingAs($admin)->get(route('operations.maintenance'))
             ->assertOk()->assertSeeText('Delete');
         $this->actingAs($admin)->delete(route('operations.records.destroy', [
