@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Maintenance\NotifyMaintenanceParticipants;
+use App\Actions\Maintenance\OpenMaintenanceRequest;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetActivity;
@@ -446,7 +447,7 @@ class ManagementController extends Controller
             .'). Record their return or transfer the assets first, then deactivate the account.');
     }
 
-    public function storeMaintenance(Request $request): RedirectResponse
+    public function storeMaintenance(Request $request, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
     {
         abort_unless(in_array($request->user()->role?->slug, [
             User::ROLE_ADMIN,
@@ -465,63 +466,42 @@ class ManagementController extends Controller
             $validated['assigned_to_user_id'] = $request->user()->id;
         }
 
-        DB::transaction(function () use ($validated, $request): void {
+        DB::transaction(function () use ($validated, $request, $openMaintenanceRequest): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
             abort_unless(
                 $request->user()->role?->slug !== User::ROLE_IT_TECHNICIAN || $asset->isItAsset(),
                 403,
             );
+            abort_if($asset->status === 'disposed', 422, 'This asset has been disposed.');
+            abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists(), 422,
+                'This asset already has an open repair request or reported problem.');
 
-            abort_if(
-                in_array($asset->status, ['disposed', 'under_maintenance'], true)
-                    || MaintenanceRecord::query()
-                        ->where('asset_id', $asset->id)
-                        ->whereIn('status', ['requested', 'in_progress'])
-                        ->exists(),
-                422,
-                'This asset is disposed or already has an open maintenance record.',
+            // Phase 10: a request made here goes straight to IT and the asset shows Damaged.
+            $record = $openMaintenanceRequest->handle(
+                $asset,
+                $request->user(),
+                $validated['description'],
+                technicianId: isset($validated['assigned_to_user_id']) ? (int) $validated['assigned_to_user_id'] : null,
             );
-
-            $record = MaintenanceRecord::query()->create([
-                ...$validated,
-                'created_by_user_id' => $request->user()->id,
-                'status' => 'requested',
-                'reported_at' => now(),
-                'attachment_path' => $request->file('photo')?->store('maintenance-photos', 'local'),
-            ]);
-            $oldStatus = $asset->status;
-            $asset->update([
-                'status' => 'under_maintenance',
-                'updated_by' => $request->user()->id,
-            ]);
-            AssetStatusHistory::query()->create([
-                'asset_id' => $asset->id,
-                'changed_by_user_id' => $request->user()->id,
-                'old_status' => $oldStatus,
-                'new_status' => 'under_maintenance',
-                'old_condition' => $asset->condition,
-                'new_condition' => $asset->condition,
-                'changed_at' => now(),
-                'remarks' => "Maintenance record #{$record->id} requested.",
-            ]);
-
-            AssetActivity::query()->create([
-                'asset_id' => $asset->id,
-                'user_id' => $request->user()->id,
-                'action_type' => 'maintenance_requested',
-                'description' => "Maintenance requested for {$asset->asset_code}.",
-                'details' => ['maintenance_record_id' => $record->id],
-                'occurred_at' => now(),
-            ]);
-            $this->notifyMaintenanceParticipants(
-                $record,
-                'Maintenance request',
-                "Maintenance requested for {$asset->asset_code}.",
-            );
+            if ($request->hasFile('photo')) {
+                $record->update(['attachment_path' => $request->file('photo')->store('maintenance-photos', 'local')]);
+            }
         });
 
+        return $this->afterMaintenance($request, 'The asset was sent to IT and now shows Damaged.');
+    }
+
+    /**
+     * Where to go after a maintenance action: back to the asset register when it started there.
+     */
+    private function afterMaintenance(Request $request, string $message): RedirectResponse
+    {
+        if ($request->input('redirect_to') === 'assets') {
+            return to_route('operations.assets')->with('status', $message);
+        }
+
         return to_route($request->user()->role?->slug === User::ROLE_ADMIN ? 'admin.maintenance' : 'operations.maintenance')
-            ->with('status', 'Maintenance request recorded.');
+            ->with('status', $message);
     }
 
     public function updateMaintenance(Request $request, MaintenanceRecord $maintenanceRecord): RedirectResponse
@@ -559,6 +539,8 @@ class ManagementController extends Controller
 
         DB::transaction(function () use ($validated, $maintenanceRecord, $request): void {
             $record = MaintenanceRecord::query()->lockForUpdate()->findOrFail($maintenanceRecord->id);
+            abort_if(in_array($record->status, ['reported', 'rejected'], true), 422,
+                'This problem has not been sent to IT. Admin or the Asset Controller sends it first.');
             if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
                 abort_unless(
                     $record->assigned_to_user_id === $request->user()->id || $record->assigned_to_user_id === null,
@@ -609,7 +591,7 @@ class ManagementController extends Controller
              */
             $newAssetStatus = match (true) {
                 $asset->status === 'disposed', $wasCompleted && $validated['status'] === 'completed' => $asset->status,
-                in_array($validated['status'], ['requested', 'in_progress'], true) => 'under_maintenance',
+                in_array($validated['status'], ['requested', 'in_progress'], true) => 'damaged',
                 $outcome === 'not_repairable' => 'damaged',
                 default => $asset->current_employee_id === null ? 'available' : 'assigned',
             };
@@ -651,35 +633,34 @@ class ManagementController extends Controller
                 ],
                 'occurred_at' => now(),
             ]);
-            $this->notifyMaintenanceParticipants(
+            app(NotifyMaintenanceParticipants::class)->handle(
                 $record,
-                $outcome === 'not_repairable' ? 'Asset cannot be repaired' : 'Maintenance request updated',
+                match ($outcome) {
+                    'not_repairable' => 'Asset cannot be repaired',
+                    'repaired' => 'Back from IT: repaired',
+                    default => 'Maintenance request updated',
+                },
                 match ($outcome) {
                     'not_repairable' => "{$asset->asset_code} cannot be repaired and is now Damaged. It can now be put forward for disposal.",
-                    'repaired' => "{$asset->asset_code} was repaired and is now ".str_replace('_', ' ', $asset->status).'.',
-                    default => "Maintenance for {$asset->asset_code} is now ".str_replace('_', ' ', $record->status).'.',
+                    'repaired' => "IT repaired {$asset->asset_code} and sent it back. It is now ".str_replace('_', ' ', $asset->status).'.',
+                    default => "Maintenance for {$asset->asset_code} is now ".strtolower($record->statusLabel()).'.',
                 },
+                alsoAssetControllers: $outcome !== null,
             );
         });
 
-        return to_route($request->user()->role?->slug === User::ROLE_ADMIN ? 'admin.maintenance' : 'operations.maintenance')
-            ->with('status', 'Maintenance record updated.');
+        return $this->afterMaintenance($request, 'Maintenance record updated.');
     }
 
     public function destroyMaintenance(MaintenanceRecord $maintenanceRecord): RedirectResponse
     {
-        abort_unless($maintenanceRecord->status === 'completed', 422, 'Complete the maintenance work before deleting its record.');
+        abort_unless(in_array($maintenanceRecord->status, ['completed', 'rejected'], true), 422, 'Only a finished or rejected maintenance record can be deleted.');
         if ($maintenanceRecord->attachment_path) {
             Storage::disk('local')->delete($maintenanceRecord->attachment_path);
         }
         $maintenanceRecord->forceDelete();
 
         return $this->backTo('maintenance', 'Completed maintenance record permanently deleted.');
-    }
-
-    private function notifyMaintenanceParticipants(MaintenanceRecord $record, string $title, string $message): void
-    {
-        app(NotifyMaintenanceParticipants::class)->handle($record, $title, $message);
     }
 
     public function updateSettings(Request $request): RedirectResponse

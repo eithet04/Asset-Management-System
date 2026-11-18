@@ -60,13 +60,39 @@ function openDialog(dialog) {
     if (dialog && !dialog.open) dialog.showModal();
 }
 
+/*
+ * One dialog shared by many rows (Phase 10 asset actions). The button that opens it
+ * says what to put in it: data-fill-asset_id="5" sets the field named asset_id,
+ * data-fill-text-label="AST-1001 · Laptop" sets the text of [data-fill-text="label"],
+ * and data-fill-show-reason / data-fill-hide-reason show or hide [data-fill-part="reason"].
+ */
+function fillDialog(dialog, opener) {
+    if (!dialog) return;
+    Array.from(opener.attributes).forEach(({ name, value }) => {
+        if (!name.startsWith('data-fill-')) return;
+        const key = name.slice('data-fill-'.length);
+        if (key.startsWith('text-')) {
+            dialog.querySelectorAll(`[data-fill-text="${key.slice(5)}"]`).forEach((el) => { el.textContent = value; });
+        } else if (key.startsWith('show-') || key.startsWith('hide-')) {
+            dialog.querySelectorAll(`[data-fill-part="${key.slice(5)}"]`).forEach((el) => { el.hidden = key.startsWith('hide-'); });
+        } else {
+            dialog.querySelectorAll(`[name="${key}"]`).forEach((field) => {
+                field.value = value;
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        }
+    });
+}
+
 document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
 
     const opener = event.target.closest('[data-dialog-open]');
     if (opener) {
         event.preventDefault();
-        openDialog(document.getElementById(opener.dataset.dialogOpen));
+        const dialog = document.getElementById(opener.dataset.dialogOpen);
+        fillDialog(dialog, opener);
+        openDialog(dialog);
         return;
     }
 

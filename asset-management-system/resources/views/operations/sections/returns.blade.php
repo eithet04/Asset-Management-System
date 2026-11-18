@@ -1,11 +1,12 @@
 {{-- Returns. Shown on its own, or under Assignments ($embedded = true). --}}
 @php
-    // What happens to the asset after the return (see the status rules in docs/CHANGELOG.md, Phase 8).
+    // What happens to the asset after the return (status rules: docs/CHANGELOG.md, Phases 8 and 10).
     $returnStatusOptions = [
         'available' => 'Available: ready to assign again',
         'damaged' => 'Damaged: keep it here, I will check it',
-        'under_maintenance' => 'Send to IT for repair (Under maintenance)',
+        'send_to_it' => 'Send to IT for repair (shows Damaged until IT sends it back)',
     ];
+    $editReturnStatusOptions = ['available' => 'Available', 'damaged' => 'Damaged'];
     // Assets an employee has asked to return come first, oldest request first.
     $openAssignments = $openAssignments->sortBy(fn ($assignment) => $assignment->pendingReturnRequest
         ? '0-'.$assignment->pendingReturnRequest->created_at?->format('YmdHis')
@@ -93,7 +94,7 @@
     <x-dialog-form :id="$scope" title="Edit return" :description="$return->asset?->asset_code.' · '.$return->asset?->name" :action="route('operations.records.update', ['type' => 'return', 'record' => $return->id])" method="PUT">
         <x-form.field :scope="$scope" name="returned_at" label="Returned" type="datetime-local" :value="$return->returned_at?->format('Y-m-d\TH:i')" required />
         <x-form.field :scope="$scope" name="returned_condition" label="Condition" type="select" :options="$conditionOptions" :value="$return->returned_condition" />
-        <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$returnStatusOptions" :value="$return->next_status" />
+        <x-form.field :scope="$scope" name="next_status" label="Next status" type="select" :options="$editReturnStatusOptions" :value="$return->next_status === 'under_maintenance' ? 'damaged' : $return->next_status" />
         <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$return->remarks" maxlength="5000" :wide="true" />
     </x-dialog-form>
 @endforeach

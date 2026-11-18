@@ -23,15 +23,20 @@ class NotifyMaintenanceParticipants
      *
      * @var list<string>
      */
-    private const MAINTENANCE_PAGE_ROLES = [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_IT_TECHNICIAN];
+    private const MAINTENANCE_PAGE_ROLES = [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN];
 
-    public function handle(MaintenanceRecord $record, string $title, string $message, ?User $except = null): void
+    /**
+     * @param  bool  $skipReporter  the caller tells the reporter separately
+     * @param  bool  $alsoAssetControllers  e.g. when IT sends an asset back to the Asset Controller
+     */
+    public function handle(MaintenanceRecord $record, string $title, string $message, ?User $except = null, bool $skipReporter = false, bool $alsoAssetControllers = false): void
     {
         $record->loadMissing(['asset.category', 'createdBy.role', 'assignedTo.role']);
 
+        $roles = $alsoAssetControllers ? [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER] : [User::ROLE_ADMIN, User::ROLE_MANAGER];
         $roleUsers = User::query()->with('role')
             ->where('is_active', true)
-            ->whereHas('role', fn ($query) => $query->whereIn('slug', [User::ROLE_ADMIN, User::ROLE_MANAGER]))
+            ->whereHas('role', fn ($query) => $query->whereIn('slug', $roles))
             ->get();
         $technicians = $record->assigned_to_user_id === null && $record->asset?->isItAsset()
             ? User::query()->with('role')->where('is_active', true)
@@ -39,7 +44,7 @@ class NotifyMaintenanceParticipants
             : collect();
 
         /** @var Collection<int, User> $recipients */
-        $recipients = collect([$record->createdBy, $record->assignedTo])
+        $recipients = collect([$skipReporter ? null : $record->createdBy, $record->assignedTo])
             ->filter()
             ->merge($roleUsers)
             ->merge($technicians)
@@ -50,6 +55,7 @@ class NotifyMaintenanceParticipants
         [$canOpenMaintenance, $others] = $recipients->partition(
             fn (User $user) => in_array($user->role?->slug, self::MAINTENANCE_PAGE_ROLES, true),
         );
+        [$employees, $others] = $others->partition(fn (User $user) => $user->role?->slug === User::ROLE_EMPLOYEE);
         $details = ['maintenance_record_id' => $record->id, 'asset_id' => $record->asset_id];
 
         Notification::send($canOpenMaintenance, new AssetOperationNotification(
@@ -64,6 +70,13 @@ class NotifyMaintenanceParticipants
             title: $title,
             message: $message,
             url: route('operations.history', ['asset_id' => $record->asset_id]),
+            details: $details,
+        ));
+        Notification::send($employees, new AssetOperationNotification(
+            kind: 'maintenance_update',
+            title: $title,
+            message: $message,
+            url: route('employee.dashboard'),
             details: $details,
         ));
     }

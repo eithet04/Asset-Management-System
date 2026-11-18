@@ -2,6 +2,8 @@
     $user = auth()->user();
     // Assets that can still be returned: assigned to me and without a pending return request.
     $returnableAssets = $assignedAssets->filter(fn ($asset) => $asset->assignments->first() && ! $asset->assignments->first()->pendingReturnRequest);
+    // Phase 10: a problem can be reported when nothing is open for the asset yet.
+    $reportableAssets = $assignedAssets->filter(fn ($asset) => $asset->maintenanceRecords->isEmpty());
 @endphp
 
 <x-layouts.app title="Dashboard" section="My workspace">
@@ -23,7 +25,7 @@
 
         <x-card title="My assigned assets" description="Assets currently assigned to your account." id="my-assets">
             <x-table caption="My assigned assets">
-                <thead><tr><th>Asset</th><th>Category</th><th>Brand / model</th><th>Serial number</th><th>Assigned</th><th>Location</th><th>Status</th></tr></thead>
+                <thead><tr><th>Asset</th><th>Category</th><th>Brand / model</th><th>Serial number</th><th>Assigned</th><th>Location</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
                 <tbody>
                     @forelse ($assignedAssets as $asset)
                         <tr>
@@ -43,10 +45,24 @@
                                         <button class="ui-btn ui-btn-ghost ui-btn-sm" type="submit">Cancel request</button>
                                     </form>
                                 @endif
+                                @if ($openRepair = $asset->maintenanceRecords->first())
+                                    <x-badge tone="warning">{{ $openRepair->status === 'reported' ? 'Problem reported' : 'With IT for repair' }}</x-badge>
+                                @endif
+                            </td>
+                            <td class="ui-col-actions">
+                                {{-- Only the actions this asset's status allows (Phase 10). --}}
+                                <div class="ui-actions">
+                                    @if ($asset->assignments->first() && ! $asset->assignments->first()->pendingReturnRequest)
+                                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="return-request" data-fill-assignment_id="{{ $asset->assignments->first()->id }}">Return</button>
+                                    @endif
+                                    @if ($asset->maintenanceRecords->isEmpty())
+                                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="report-problem" data-fill-asset_id="{{ $asset->id }}">Report a problem</button>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty
-                        <x-table.empty colspan="7" title="No assets are currently assigned to your account." message="Request an asset if you need equipment for your work."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button></x-table.empty>
+                        <x-table.empty colspan="8" title="No assets are currently assigned to your account." message="Request an asset if you need equipment for your work."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button></x-table.empty>
                     @endforelse
                 </tbody>
             </x-table>
@@ -74,6 +90,13 @@
         <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" required scope="asset-request" />
         <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" scope="asset-request" />
         <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" scope="asset-request" />
+    </x-dialog-form>
+
+    <x-dialog-form id="report-problem" title="Report a problem" description="The Asset Controller decides whether to send it to IT. You are told when it goes." :action="route('employee.maintenance.report')" submit="Send report" :files="true">
+        <x-form.field name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select one of your assets" scope="report-problem"
+            :options="$reportableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" />
+        <x-form.field name="description" label="What is wrong?" type="textarea" required minlength="5" maxlength="5000" :wide="true" scope="report-problem" />
+        <x-form.field name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP, up to 10 MB." :wide="true" scope="report-problem" />
     </x-dialog-form>
 
     <x-dialog-form id="return-request" title="Return an asset" description="Tell the Asset Controller which asset you are returning and why, then bring it to them." :action="route('employee.returns.store')" submit="Submit return request" :files="true">

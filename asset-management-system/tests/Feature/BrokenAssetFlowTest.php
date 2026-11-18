@@ -138,11 +138,12 @@ class BrokenAssetFlowTest extends TestCase
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
             'returned_condition' => 'poor',
-            'next_status' => 'under_maintenance',
-        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Asset return recorded and a repair request was sent to IT.');
+            'next_status' => 'send_to_it',
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Asset return recorded and the asset was sent to IT. It shows Damaged until IT sends it back.');
 
         $asset = $assignment->asset->fresh();
-        $this->assertSame('under_maintenance', $asset->status);
+        // Phase 10: the asset shows Damaged while IT has it.
+        $this->assertSame('damaged', $asset->status);
         $this->assertNull($asset->current_employee_id);
         $record = MaintenanceRecord::query()->where('asset_id', $asset->id)->firstOrFail();
         $this->assertSame('requested', $record->status);
@@ -162,47 +163,49 @@ class BrokenAssetFlowTest extends TestCase
             ->assertOk();
     }
 
-    public function test_asset_controller_can_send_a_damaged_asset_for_repair_from_the_status_page(): void
+    public function test_asset_controller_can_send_a_damaged_asset_to_it(): void
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         $asset = $this->laptop(['status' => 'damaged', 'condition' => 'poor']);
 
-        $this->actingAs($controller)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
-            'status' => 'under_maintenance',
-            'condition' => 'poor',
-            'remarks' => 'Keyboard keys stopped working.',
+        // Phase 10: sending to IT is its own action (asset register / maintenance page), not a status.
+        $this->actingAs($controller)->post(route('operations.maintenance.store'), [
+            'asset_id' => $asset->id,
+            'description' => 'Keyboard keys stopped working.',
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('under_maintenance', $asset->fresh()->status);
+        $this->assertSame('damaged', $asset->fresh()->status);
         $this->assertDatabaseHas('maintenance_records', [
             'asset_id' => $asset->id,
             'status' => 'requested',
             'description' => 'Keyboard keys stopped working.',
             'created_by_user_id' => $controller->id,
+            'sent_by_user_id' => $controller->id,
         ]);
         $this->assertSame(1, $technician->notifications()->count());
 
-        // When IT finishes, the Asset Controller's notification links to a page he can open.
         $record = MaintenanceRecord::query()->firstOrFail();
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'in_progress',
             'technical_notes' => 'Ordering a new keyboard.',
         ])->assertSessionHasNoErrors();
         $controllerNotification = $controller->notifications()->where('data->kind', 'maintenance_update')->firstOrFail();
-        $this->assertSame(route('operations.history', ['asset_id' => $asset->id]), $controllerNotification->data['url']);
+        $this->assertSame(route('operations.maintenance'), $controllerNotification->data['url']);
     }
 
-    public function test_sending_for_repair_from_the_status_page_needs_a_problem_description(): void
+    public function test_the_status_page_no_longer_sets_under_maintenance(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $asset = $this->laptop(['status' => 'damaged']);
 
-        $this->actingAs($admin)->put(route('operations.status.update', $asset), [
+        $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
             'status' => 'under_maintenance',
             'condition' => 'poor',
-        ])->assertSessionHasErrors('remarks');
+            'remarks' => 'Broken screen.',
+        ])->assertSessionHas('error');
 
+        $this->assertSame('damaged', $asset->fresh()->status);
         $this->assertSame(0, MaintenanceRecord::query()->count());
     }
 
@@ -213,7 +216,7 @@ class BrokenAssetFlowTest extends TestCase
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
             'returned_condition' => 'poor',
-            'next_status' => 'under_maintenance',
+            'next_status' => 'send_to_it',
             'remarks' => 'Battery swollen.',
         ]);
         $return = AssetReturn::query()->firstOrFail();

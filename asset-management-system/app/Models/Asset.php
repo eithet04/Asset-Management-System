@@ -159,4 +159,9 @@ class Asset extends Model
     {
         return $this->hasMany(AssetDisposal::class);
     }
+
+    public function maintenanceRecords(): HasMany
+    {
+        return $this->hasMany(MaintenanceRecord::class);
+    }
 }
