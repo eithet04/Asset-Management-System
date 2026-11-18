@@ -1,11 +1,15 @@
 @php
     $findingOptions = ['verified' => 'Verified', 'missing' => 'Missing', 'mismatch' => 'Mismatch', 'unregistered' => 'Unregistered'];
+    // Phase 11: only the Asset Controller opens this page and checks assets.
+    $canVerify = $role === 'asset_controller';
 @endphp
 
-<x-page-header :title="$pageTitle" :description="$descriptions['verification']">
-    <x-slot:actions>
-        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button>
-    </x-slot:actions>
+<x-page-header :title="$pageTitle" :description="$canVerify ? $descriptions['verification'] : 'Results of the physical checks the Asset Controller records. View only.'">
+    @if ($canVerify)
+        <x-slot:actions>
+            <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button>
+        </x-slot:actions>
+    @endif
 </x-page-header>
 
 <x-flash-messages />
@@ -23,8 +27,10 @@
                     <td>{{ $item->notes ?? $session->notes }}</td>
                     <td class="ui-col-actions">
                         <div class="ui-actions">
+                            @if ($canVerify)
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-check-{{ $item->id }}">Edit</button>
                             <x-delete-button :action="route('operations.records.destroy', ['type' => 'verification', 'record' => $item->id])" confirm="Permanently delete this verification finding?" />
+                            @endif
                         </div>
                     </td>
                 </tr>
@@ -32,7 +38,7 @@
                 <tr><td colspan="6" class="ui-muted">No findings in the {{ $session->verified_at?->format('M j, Y') }} check.</td></tr>
             @endforelse
         @empty
-            <x-table.empty colspan="6" title="No asset verifications recorded." message="Record a physical check to confirm assets are where the register says."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button></x-table.empty>
+            <x-table.empty colspan="6" title="No asset verifications recorded." message="The Asset Controller records physical checks to confirm assets are where the register says.">@if ($canVerify)<button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="record-check"><x-icon name="plus" /> Record check</button>@endif</x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $verificationSessions->links() }}</x-slot:footer>

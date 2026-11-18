@@ -129,9 +129,11 @@ class AssetManagementModulesTest extends TestCase
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $manager = $this->userWithRole(User::ROLE_MANAGER);
+        $verifier = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $asset = $this->createAsset('MODULE-003');
 
-        $this->actingAs($manager)->post(route('operations.verification.store'), [
+        $this->actingAs($manager)->post(route('operations.verification.store'), [])->assertForbidden();
+        $this->actingAs($verifier)->post(route('operations.verification.store'), [
             'asset_id' => $asset->id,
             'finding' => 'mismatch',
             'observed_asset_code' => 'UNEXPECTED-CODE',
@@ -145,7 +147,7 @@ class AssetManagementModulesTest extends TestCase
             'finding' => 'mismatch',
             'observed_asset_code' => 'UNEXPECTED-CODE',
         ]);
-        $this->actingAs($manager)->put(route('operations.records.update', [
+        $this->actingAs($verifier)->put(route('operations.records.update', [
             'type' => 'verification',
             'record' => $item->id,
         ]), [
@@ -155,7 +157,7 @@ class AssetManagementModulesTest extends TestCase
             'verified_at' => now()->format('Y-m-d\TH:i'),
         ])->assertRedirect(route('operations.verification'));
         $this->assertDatabaseHas('asset_verification_items', ['id' => $item->id, 'finding' => 'verified']);
-        $this->actingAs($manager)->delete(route('operations.records.destroy', [
+        $this->actingAs($verifier)->delete(route('operations.records.destroy', [
             'type' => 'verification',
             'record' => $item->id,
         ]))->assertRedirect(route('operations.verification'));
@@ -199,9 +201,11 @@ class AssetManagementModulesTest extends TestCase
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $employee = $this->userWithRole(User::ROLE_EMPLOYEE);
 
-        foreach (['purchases', 'warranties', 'verification', 'disposals', 'maintenance', 'notifications'] as $page) {
+        foreach (['purchases', 'warranties', 'disposals', 'maintenance', 'notifications'] as $page) {
             $this->actingAs($admin)->get(route("operations.{$page}"))->assertOk();
         }
+        // Phase 11: verification is the Asset Controller's job only.
+        $this->actingAs($admin)->get(route('operations.verification'))->assertForbidden();
         $this->actingAs($employee)->get(route('employee.notifications'))->assertOk()
             ->assertSeeText('Your notifications')
             ->assertDontSeeText('Asset Operations pages');

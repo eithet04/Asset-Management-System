@@ -188,7 +188,12 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
 });
 
 Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer'])->prefix('operations')->name('operations.')->group(function (): void {
-    foreach (['assignments', 'transfers', 'status', 'history', 'reports', 'requests', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
+    // Phase 11: transfers and requests are tabs on the Asset operations page (assignments).
+    foreach (['transfers', 'requests'] as $section) {
+        Route::get("/{$section}", [AssetOperationsController::class, 'openOperationsTab'])
+            ->defaults('section', $section)->name($section);
+    }
+    foreach (['assignments', 'status', 'history', 'reports', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);
     }

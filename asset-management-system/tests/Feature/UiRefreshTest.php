@@ -24,7 +24,7 @@ class UiRefreshTest extends TestCase
 
         foreach ([
             'operations.assets' => 'Asset register',
-            'operations.requests' => 'Asset requests',
+            'operations.assignments' => 'Asset operations',
             'operations.purchases' => 'Purchases',
             'operations.warranties' => 'Warranties',
             'operations.reports' => 'Reports',
@@ -102,11 +102,18 @@ class UiRefreshTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
         $technician = $this->createUserWithRole(User::ROLE_IT_TECHNICIAN);
-        foreach (['transfers' => 'transfer-asset', 'warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'request-disposal'] as $section => $dialog) {
-            // Disposal requests come from IT (Phase 10).
-            $html = $this->actingAs($section === 'disposals' ? $technician : $admin)->get(route('operations.'.$section))->assertOk()->getContent();
+        $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
+        foreach (['warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'request-disposal'] as $section => $dialog) {
+            // Disposal requests come from IT (Phase 10); verification is the Asset Controller's (Phase 11).
+            $user = match ($section) {
+                'disposals' => $technician, 'verification' => $controller, default => $admin
+            };
+            $html = $this->actingAs($user)->get(route('operations.'.$section))->assertOk()->getContent();
             $this->assertSame(2, substr_count($html, 'data-dialog-open="'.$dialog.'"'), "The empty {$section} list should repeat its main button.");
         }
+        // Transfers is a tab now: page button, tab button and the empty-list button.
+        $html = $this->actingAs($admin)->get(route('operations.assignments'))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($html, 'data-dialog-open="transfer-asset"'));
     }
 
     public function test_employee_request_and_return_forms_open_in_dialogs(): void

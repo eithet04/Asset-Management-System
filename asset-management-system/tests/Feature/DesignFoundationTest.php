@@ -63,7 +63,7 @@ class DesignFoundationTest extends TestCase
         $assetController = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
         $menus = [];
 
-        foreach (['asset-controller.dashboard', 'operations.assets', 'operations.transfers', 'operations.reports'] as $route) {
+        foreach (['asset-controller.dashboard', 'operations.assets', 'operations.assignments', 'operations.reports'] as $route) {
             $html = $this->actingAs($assetController)->get(route($route))->assertOk()->getContent();
             preg_match('/<nav class="app-nav".*?<\/nav>/s', $html, $match);
             $withoutHighlight = preg_replace('/(is-active|has-active|aria-current="page"| open(?=>))/', '', $match[0]);

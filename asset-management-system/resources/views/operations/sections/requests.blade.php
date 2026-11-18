@@ -1,7 +1,6 @@
-<x-page-header :title="$pageTitle" :description="$descriptions['requests']" />
-
-<x-flash-messages />
-
+{{-- Asset requests: a tab on the Asset operations page (Phase 11). The filter form goes through
+     /operations/requests, which comes back to this tab with the filters. --}}
+<x-card title="Asset requests" :description="$descriptions['requests']" id="requests" data-tab-panel role="tabpanel" aria-labelledby="tab-requests">
 <x-table caption="Asset request management">
     <x-slot:toolbar>
         <form class="ui-filters" method="GET" action="{{ route('operations.requests') }}">
@@ -40,3 +39,4 @@
     </tbody>
     <x-slot:footer>{{ $requests->links() }}</x-slot:footer>
 </x-table>
+</x-card>
