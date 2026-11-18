@@ -32,9 +32,6 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login/verify/resend', [TwoFactorController::class, 'resend'])
         ->middleware('throttle:two-factor-resend')
         ->name('login.verify.resend');
-    Route::post('/login/verify/email', [TwoFactorController::class, 'sendToEmail'])
-        ->middleware('throttle:two-factor-resend')
-        ->name('login.verify.email');
     Route::post('/login/verify/cancel', [TwoFactorController::class, 'cancel'])->name('login.verify.cancel');
     Route::get('/forgot-password', [PasswordResetController::class, 'requestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])

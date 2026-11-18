@@ -1,8 +1,8 @@
-{{-- Second sign-in step: the 6-digit code sent by email or SMS (TwoFactorController). --}}
+{{-- Second sign-in step: the 6-digit code sent by email (TwoFactorController). --}}
 <x-layouts.auth title="Enter your code">
-    <h1 class="auth-title">Check your {{ $channel === 'sms' ? 'phone' : 'email' }}</h1>
+    <h1 class="auth-title">Check your email</h1>
     <p class="auth-subtitle">
-        We sent a 6-digit code to <strong>{{ $destination }}</strong>{{ $channel === 'sms' ? ' by text message' : '' }}.
+        We sent a 6-digit code to <strong>{{ $destination }}</strong>.
         Enter it to finish signing in. It expires in {{ config('auth.two_factor.code_lifetime_minutes') }} minutes.
     </p>
 
@@ -23,12 +23,6 @@
                 Send a new code<span data-resend-countdown>{{ $resendIn > 0 ? ' in '.$resendIn.'s' : '' }}</span>
             </button>
         </form>
-        @if ($channel === 'sms')
-            <form method="POST" action="{{ route('login.verify.email') }}">
-                @csrf
-                <button class="ui-btn ui-btn-ghost ui-btn-sm" type="submit" data-resend-in="{{ $resendIn }}" @disabled($resendIn > 0)>No text message? Send it to my email</button>
-            </form>
-        @endif
     </div>
 
     <form class="auth-switch" method="POST" action="{{ route('login.verify.cancel') }}">

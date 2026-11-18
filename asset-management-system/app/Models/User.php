@@ -65,14 +65,6 @@ class User extends Authenticatable
         };
     }
 
-    /**
-     * The phone number text messages (such as sign-in codes) are sent to.
-     */
-    public function routeNotificationForSms(): ?string
-    {
-        return $this->phone;
-    }
-
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);

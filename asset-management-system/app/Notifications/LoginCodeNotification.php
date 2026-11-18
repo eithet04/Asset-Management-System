@@ -2,22 +2,17 @@
 
 namespace App\Notifications;
 
-use App\Notifications\Channels\SmsChannel;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * The 6-digit sign-in code, sent by email or by SMS. Sent straight away (not
+ * The 6-digit sign-in code, sent by email. Sent straight away (not
  * queued) so a sending problem shows up on the sign-in page.
  */
 class LoginCodeNotification extends Notification
 {
-    /**
-     * @param  'mail'|'sms'  $channel
-     */
     public function __construct(
         public readonly string $code,
-        public readonly string $channel,
         public readonly int $minutesValid,
     ) {}
 
@@ -26,7 +21,7 @@ class LoginCodeNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return [$this->channel === 'sms' ? SmsChannel::class : 'mail'];
+        return ['mail'];
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -39,8 +34,4 @@ class LoginCodeNotification extends Notification
             ->line('If you did not just try to sign in, someone may know your password. Change it, and tell your administrator.');
     }
 
-    public function toSms(object $notifiable): string
-    {
-        return "Axora sign-in code: {$this->code}. It expires in {$this->minutesValid} minutes. Do not share it.";
-    }
 }
