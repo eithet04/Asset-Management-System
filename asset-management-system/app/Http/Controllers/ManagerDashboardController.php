@@ -7,7 +7,6 @@ use App\Models\AssetActivity;
 use App\Models\AssetDisposal;
 use App\Models\AssetRequest;
 use App\Models\AssetWarranty;
-use App\Models\MaintenanceRecord;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +29,6 @@ class ManagerDashboardController extends Controller
         return view('manager.dashboard', [
             'statusCounts' => $statusCounts,
             'pendingRequestCount' => AssetRequest::query()->where('status', 'pending')->count(),
-            'openMaintenanceCount' => MaintenanceRecord::query()->whereIn('status', ['requested', 'in_progress'])->count(),
             'pendingDisposalCount' => AssetDisposal::query()->where('status', 'pending')->count(),
             'expiringWarrantyCount' => AssetWarranty::query()->whereBetween('expires_at', [today(), today()->addDays(30)])->count(),
             'pendingRequests' => AssetRequest::query()->with(['requester', 'category', 'department'])

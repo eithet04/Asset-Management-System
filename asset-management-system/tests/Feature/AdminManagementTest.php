@@ -45,7 +45,7 @@ class AdminManagementTest extends TestCase
         $this->actingAs($admin)->get(route('operations.categories'))
             ->assertOk()->assertSeeText('Asset categories')->assertSeeText('Add category');
         $this->actingAs($admin)->get(route('operations.maintenance'))
-            ->assertOk()->assertSeeText('Send an asset to IT');
+            ->assertOk()->assertSeeText('Pending requests');
     }
 
     public function test_admin_can_create_update_and_archive_categories(): void
@@ -241,7 +241,7 @@ class AdminManagementTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_active' => true]);
     }
 
-    public function test_maintenance_delete_permanently_deletes_completed_records_only(): void
+    public function test_maintenance_records_cannot_be_deleted_and_history_is_retained(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $category = Category::query()->create(['code' => 'MAINT-DELETE', 'name' => 'Maintenance delete']);
@@ -268,13 +268,10 @@ class AdminManagementTest extends TestCase
             'reported_at' => now(),
         ]);
 
-        $this->actingAs($admin)->from(route('admin.maintenance'))->delete(route('admin.maintenance.destroy', $open))
-            ->assertRedirect(route('admin.maintenance'))
-            ->assertSessionHas('error');
-        $this->actingAs($admin)->delete(route('admin.maintenance.destroy', $completed))
-            ->assertRedirect(route('admin.maintenance'));
+        $this->actingAs($admin)->delete('/admin/maintenance/'.$open->id)->assertNotFound();
+        $this->actingAs($admin)->delete('/admin/maintenance/'.$completed->id)->assertNotFound();
 
-        $this->assertDatabaseMissing('maintenance_records', ['id' => $completed->id]);
+        $this->assertDatabaseHas('maintenance_records', ['id' => $completed->id]);
         $this->assertDatabaseHas('maintenance_records', ['id' => $open->id, 'deleted_at' => null]);
     }
 
@@ -435,6 +432,7 @@ class AdminManagementTest extends TestCase
     public function test_admin_can_track_maintenance_and_asset_status_history(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $technician = $this->createUserWithRole(User::ROLE_IT_TECHNICIAN);
         $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
         $asset = Asset::query()->create([
             'category_id' => $category->id,
@@ -451,24 +449,31 @@ class AdminManagementTest extends TestCase
 
         $record = MaintenanceRecord::query()->where('asset_id', $asset->id)->firstOrFail();
         $this->actingAs($admin)->get(route('operations.maintenance'))
-            ->assertOk()->assertSeeText('Save update');
-        $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
-            'status' => 'in_progress',
-            'assigned_to_user_id' => $admin->id,
-            'cost' => '35.50',
-        ])->assertRedirect(route('admin.maintenance'));
+            ->assertOk()->assertSeeText('Pending requests');
+        $this->actingAs($admin)->put(route('operations.maintenance.update', $record), [
+            'status' => 'in_progress', 'technical_notes' => 'Unauthorized update.',
+        ])->assertForbidden();
+        $this->actingAs($admin)->put(route('operations.maintenance.approve', $record))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route('operations.maintenance.send', $record), [
+            'assigned_to_user_id' => $technician->id,
+        ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
             'status' => 'damaged',
         ]);
 
-        $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
-            'status' => 'completed',
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'awaiting_receipt',
             'outcome' => 'repaired',
-            'assigned_to_user_id' => $admin->id,
+            'condition' => 'good',
+            'repair_description' => 'Replaced battery.',
+            'technical_notes' => 'Battery replaced and tested.',
             'cost' => '35.50',
-        ])->assertRedirect(route('admin.maintenance'));
+        ])->assertRedirect(route('operations.maintenance.show', $record));
+        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->actingAs($admin)->put(route('operations.maintenance.confirm-receipt', $record))
+            ->assertRedirect(route('operations.maintenance'));
 
         $this->assertDatabaseHas('maintenance_records', [
             'id' => $record->id,

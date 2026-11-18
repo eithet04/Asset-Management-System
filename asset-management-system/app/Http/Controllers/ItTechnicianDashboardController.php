@@ -102,7 +102,7 @@ class ItTechnicianDashboardController extends Controller
             'recentInspections' => $this->inspectionQuery()
                 ->latest('occurred_at')->paginate(8, ['*'], 'inspections_page')->withQueryString(),
             'openMaintenanceRecords' => $this->maintenanceQuery($user)
-                ->whereIn('status', ['requested', 'in_progress'])
+                ->whereIn('status', ['requested', 'in_progress', 'awaiting_receipt'])
                 ->latest('reported_at')->limit(8)->get(),
         ]);
     }
@@ -284,11 +284,8 @@ class ItTechnicianDashboardController extends Controller
 
     private function maintenanceQuery(User $user): Builder
     {
-        return MaintenanceRecord::query()->with(['asset.category', 'asset.location', 'assignedTo', 'createdBy'])
-            ->whereHas('asset', fn (Builder $asset) => $asset->itAssets())
-            ->where(fn (Builder $query) => $query
-                ->where('assigned_to_user_id', $user->id)
-                ->orWhereNull('assigned_to_user_id'));
+        return MaintenanceRecord::query()->with(['asset.category', 'asset.location', 'assignedTo', 'createdBy.role', 'createdBy.employee.department'])
+            ->where('assigned_to_user_id', $user->id);
     }
 
     private function validateReportFilters(Request $request): array

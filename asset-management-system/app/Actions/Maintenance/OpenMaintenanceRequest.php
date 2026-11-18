@@ -6,6 +6,7 @@ use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetStatusHistory;
 use App\Models\MaintenanceRecord;
+use App\Models\MaintenanceHistory;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +33,7 @@ class OpenMaintenanceRequest
         ?string $photoToCopy = null,
         ?int $technicianId = null,
         ?MaintenanceRecord $report = null,
+        ?User $requester = null,
     ): MaintenanceRecord {
         $attachmentPath = null;
         if ($photoToCopy && Storage::disk('local')->exists($photoToCopy)) {
@@ -45,6 +47,7 @@ class OpenMaintenanceRequest
             'sent_by_user_id' => $sentBy->id,
             'assigned_to_user_id' => $technicianId,
         ];
+        $previousRequestStatus = $report?->status;
         if ($report) {
             $report->update($fields + ($report->description ? [] : ['description' => $description]));
             $record = $report;
@@ -52,9 +55,33 @@ class OpenMaintenanceRequest
             $record = MaintenanceRecord::query()->create($fields + [
                 'asset_id' => $asset->id,
                 'description' => $description,
-                'created_by_user_id' => $sentBy->id,
+                'created_by_user_id' => $requester?->id ?? $sentBy->id,
                 'reported_at' => now(),
                 'attachment_path' => $attachmentPath,
+            ]);
+        }
+
+        MaintenanceHistory::query()->create([
+            'maintenance_record_id' => $record->id,
+            'asset_id' => $asset->id,
+            'action' => 'asset_sent_to_it',
+            'previous_status' => $previousRequestStatus,
+            'new_status' => 'requested',
+            'performed_by_user_id' => $sentBy->id,
+            'occurred_at' => now(),
+            'remarks' => $description,
+        ]);
+        if ($record->assigned_to_user_id !== null) {
+            $record->loadMissing('assignedTo');
+            MaintenanceHistory::query()->create([
+                'maintenance_record_id' => $record->id,
+                'asset_id' => $asset->id,
+                'action' => 'technician_assigned',
+                'previous_status' => 'approved',
+                'new_status' => 'requested',
+                'performed_by_user_id' => $sentBy->id,
+                'occurred_at' => now(),
+                'remarks' => 'Assigned to '.($record->assignedTo?->name ?? 'IT staff').'.',
             ]);
         }
 
@@ -89,14 +116,22 @@ class OpenMaintenanceRequest
             except: $sentBy,
             skipReporter: true,
         );
+        $record->loadMissing('assignedTo');
         $reporter = $record->createdBy;
         if ($reporter && $reporter->isNot($sentBy)) {
             $reporter->notify(new AssetOperationNotification(
                 kind: 'maintenance_update',
-                title: 'Sent to IT',
-                message: "Your report about {$asset->asset_code} · {$asset->name} was sent to IT for repair.",
-                url: $reporter->role?->slug === User::ROLE_EMPLOYEE ? route('employee.dashboard') : route('operations.history', ['asset_id' => $asset->id]),
-                details: ['maintenance_record_id' => $record->id, 'asset_id' => $asset->id],
+                title: 'Asset sent for maintenance',
+                message: "Your maintenance request #{$record->id} for {$asset->name} ({$asset->asset_code}) was reviewed and sent to IT. Assigned technician: ".($record->assignedTo?->name ?? 'IT Staff').'. Date sent: '.now()->format('M j, Y H:i').'.',
+                url: route('operations.my-maintenance'),
+                details: [
+                    'maintenance_record_id' => $record->id,
+                    'request_id' => $record->id,
+                    'asset_id' => $asset->id,
+                    'asset_code' => $asset->asset_code,
+                    'assigned_it_staff_id' => $record->assigned_to_user_id,
+                    'sent_to_it_at' => $record->sent_to_it_at?->toIso8601String(),
+                ],
             ));
         }
 

@@ -16,7 +16,6 @@
 
         <section class="ui-stat-grid" aria-label="Waiting for you">
             <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" hint="Waiting for a decision" :href="route('operations.requests')" />
-            <x-stat-card label="Open maintenance" :value="$openMaintenanceCount" icon="maintenance" tone="info" hint="Requested or in progress" :href="route('operations.maintenance')" />
             <x-stat-card label="Pending disposals" :value="$pendingDisposalCount" icon="disposals" tone="danger" hint="Waiting for approval" :href="route('operations.disposals')" />
             <x-stat-card label="Warranties expiring" :value="$expiringWarrantyCount" icon="warranties" tone="neutral" hint="In the next 30 days" :href="route('operations.warranties')" />
         </section>

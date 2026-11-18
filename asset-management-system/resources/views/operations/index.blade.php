@@ -17,6 +17,7 @@
         'status' => 'Statuses: Available, Assigned, Under maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.',
         'requests' => 'Review requests, inspect existing allocations, assign matching available assets, or cancel with a reason.',
         'my-requests' => 'Ask for equipment and follow each request until it is fulfilled.',
+        'my-maintenance' => 'Report a problem with an authorized asset and follow its repair progress.',
         'history' => 'Registration, assignment, return, transfer, maintenance and status events, with who did them.',
         'reports' => 'View and download the asset register, assignments, availability, grouped counts and movement history.',
         'purchases' => 'Supplier, purchase order, invoice, cost and the date each item was received.',

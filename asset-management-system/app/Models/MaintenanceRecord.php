@@ -22,6 +22,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'completed_at',
     'cost',
     'attachment_path',
+    'approved_by_user_id',
+    'approved_at',
+    'problem_type',
+    'repair_description',
+    'technical_notes',
+    'replaced_parts',
+    'final_condition',
+    'returned_at',
+    'received_by_user_id',
+    'received_at',
+    'handover_remarks',
 ])]
 class MaintenanceRecord extends Model
 {
@@ -38,18 +49,20 @@ class MaintenanceRecord extends Model
      * @var array<string, string>
      */
     public const STATUSES = [
-        'reported' => 'Reported',
+        'reported' => 'Pending review',
+        'approved' => 'Approved',
         'requested' => 'Sent to IT',
         'in_progress' => 'In repair',
-        'completed' => 'Back from IT',
+        'awaiting_receipt' => 'Awaiting receipt',
+        'completed' => 'Completed',
         'rejected' => 'Rejected',
     ];
 
     /** Statuses in which the asset is with IT. */
-    public const AT_IT = ['requested', 'in_progress'];
+    public const AT_IT = ['requested', 'in_progress', 'awaiting_receipt'];
 
     /** Statuses in which a new report for the same asset would be a duplicate. */
-    public const OPEN = ['reported', 'requested', 'in_progress'];
+    public const OPEN = ['reported', 'approved', 'requested', 'in_progress', 'awaiting_receipt'];
 
     /**
      * How a completed repair ended, and what it does to the asset.
@@ -59,6 +72,14 @@ class MaintenanceRecord extends Model
     public const OUTCOMES = [
         'repaired' => 'Repaired: asset can be used again',
         'not_repairable' => 'Cannot be repaired: asset stays Damaged',
+    ];
+
+    public const PROBLEM_TYPES = [
+        'hardware' => 'Hardware',
+        'software' => 'Software',
+        'network' => 'Network',
+        'physical_damage' => 'Physical damage',
+        'other' => 'Other',
     ];
 
     public function outcomeLabel(): ?string
@@ -81,6 +102,9 @@ class MaintenanceRecord extends Model
             'reported_at' => 'datetime',
             'sent_to_it_at' => 'datetime',
             'completed_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'returned_at' => 'datetime',
+            'received_at' => 'datetime',
             'cost' => 'decimal:2',
         ];
     }
@@ -113,5 +137,20 @@ class MaintenanceRecord extends Model
     public function sentBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sent_by_user_id');
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_user_id');
+    }
+
+    public function receivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by_user_id');
+    }
+
+    public function history(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(MaintenanceHistory::class)->orderBy('occurred_at')->orderBy('id');
     }
 }

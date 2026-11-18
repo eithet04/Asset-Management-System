@@ -105,7 +105,7 @@ class ItTechnicianDashboardTest extends TestCase
         $this->assertDatabaseCount('asset_status_histories', 1);
     }
 
-    public function test_it_technician_cannot_change_asset_status_or_handle_non_it_maintenance(): void
+    public function test_it_technician_cannot_change_asset_status_or_update_an_unassigned_task(): void
     {
         $technician = $this->technician();
         $laptopCategory = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
@@ -136,18 +136,18 @@ class ItTechnicianDashboardTest extends TestCase
             'description' => 'Test maintenance request.',
         ])->assertForbidden();
 
+        $officeAsset->update(['status' => 'damaged']);
         $nonItRecord = MaintenanceRecord::query()->create([
             'asset_id' => $officeAsset->id,
-            'assigned_to_user_id' => $technician->id,
-            'created_by_user_id' => $technician->id,
+            'assigned_to_user_id' => null,
+            'created_by_user_id' => User::factory()->create()->id,
             'description' => 'Non-IT equipment maintenance.',
-            'status' => 'in_progress',
+            'status' => 'requested',
             'reported_at' => now(),
         ]);
         $this->actingAs($technician)->put(route('operations.maintenance.update', $nonItRecord), [
-            'status' => 'completed',
-            'assigned_to_user_id' => $technician->id,
-            'technical_notes' => 'Work completed.',
+            'status' => 'in_progress',
+            'technical_notes' => 'Trying to take an unassigned task.',
         ])->assertForbidden();
         $this->actingAs($technician)->get(route('operations.attachments.download', [
             'type' => 'maintenance',
@@ -163,7 +163,7 @@ class ItTechnicianDashboardTest extends TestCase
             'category_id' => $category->id,
             'asset_code' => 'IT-MAINT-001',
             'name' => 'Maintenance laptop',
-            'status' => 'under_maintenance',
+            'status' => 'damaged',
             'condition' => 'fair',
         ]);
         $record = MaintenanceRecord::query()->create([
@@ -176,21 +176,28 @@ class ItTechnicianDashboardTest extends TestCase
         ]);
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
-            'status' => 'completed',
-            'outcome' => 'repaired',
-            'assigned_to_user_id' => $technician->id,
+            'status' => 'in_progress',
             'technical_notes' => 'Keyboard cleaned and tested.',
-            'completed_at' => now()->format('Y-m-d\TH:i'),
-        ])->assertRedirect(route('operations.maintenance'));
+        ])->assertRedirect(route('operations.maintenance.show', $record));
+
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'awaiting_receipt',
+            'outcome' => 'repaired',
+            'condition' => 'good',
+            'repair_description' => 'Keyboard cleaned and tested.',
+            'technical_notes' => 'Repair complete.',
+        ])->assertRedirect(route('operations.maintenance.show', $record));
 
         $this->assertDatabaseHas('maintenance_records', [
             'id' => $record->id,
-            'status' => 'completed',
+            'status' => 'awaiting_receipt',
         ]);
+        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))
+            ->put(route('operations.maintenance.confirm-receipt', $record))
+            ->assertRedirect(route('operations.maintenance'));
         $this->assertSame('available', $asset->fresh()->status);
-        $activity = AssetActivity::query()->where('asset_id', $asset->id)
-            ->where('action_type', 'maintenance_completed')->firstOrFail();
-        $this->assertSame('Keyboard cleaned and tested.', $activity->details['technical_notes']);
+        $this->assertSame('completed', $record->fresh()->status);
     }
 
     public function test_profile_updates_do_not_change_the_technicians_role(): void
