@@ -105,8 +105,6 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::delete('/admin/users/{user}', [ManagementController::class, 'destroyUser'])->name('admin.users.destroy');
     Route::post('/admin/maintenance', [ManagementController::class, 'storeMaintenance'])->name('admin.maintenance.store');
     Route::post('/admin/users', [ManagementController::class, 'storeUser'])->name('admin.users.store');
-    Route::put('/admin/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('admin.maintenance.update');
-    Route::delete('/admin/maintenance/{maintenanceRecord}', [ManagementController::class, 'destroyMaintenance'])->name('admin.maintenance.destroy');
     Route::put('/admin/settings', [ManagementController::class, 'updateSettings'])->name('admin.settings.update');
 });
 
@@ -200,6 +198,9 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::get('/requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])->name('requests.show');
     Route::get('/my-requests', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'my-requests')->name('my-requests');
+    Route::get('/my-maintenance', [AssetOperationsController::class, 'index'])
+        ->defaults('section', 'my-maintenance')->name('my-maintenance');
+    Route::post('/my-maintenance', [MaintenanceWorkflowController::class, 'report'])->name('my-maintenance.store');
     Route::post('/my-requests', [AssetOperationsController::class, 'storeRequest'])->name('my-requests.store');
     Route::put('/my-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])->name('my-requests.update');
     /*
@@ -232,12 +233,15 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'verification'])
         ->whereNumber('record')->name('records.update');
     Route::delete('/records/{type}/{record}', [AssetOperationsController::class, 'destroyRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'maintenance', 'notification'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'notification'])
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
+    Route::get('/maintenance/{maintenanceRecord}', [AssetOperationsController::class, 'showMaintenance'])->name('maintenance.show');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');
+    Route::put('/maintenance/{maintenanceRecord}/approve', [MaintenanceWorkflowController::class, 'approve'])->name('maintenance.approve');
     Route::put('/maintenance/{maintenanceRecord}/send-to-it', [MaintenanceWorkflowController::class, 'sendToIt'])->name('maintenance.send');
     Route::put('/maintenance/{maintenanceRecord}/reject', [MaintenanceWorkflowController::class, 'reject'])->name('maintenance.reject');
+    Route::put('/maintenance/{maintenanceRecord}/confirm-receipt', [MaintenanceWorkflowController::class, 'confirmReceipt'])->name('maintenance.confirm-receipt');
     Route::get('/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
         ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('attachments.download');
 });

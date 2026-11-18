@@ -64,7 +64,7 @@
         <input type="hidden" name="asset_id" value="{{ $oldAsset('asset-send') }}">
         <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
         <div class="ui-field ui-field-full"><span class="ui-label">Asset</span><p class="ui-note" data-fill-text="asset"></p></div>
-        <x-form.field scope="asset-send" name="assigned_to_user_id" label="IT technician" type="select" :options="$actionTechnicians->pluck('name', 'id')->all()" placeholder="Any IT technician" :wide="true" />
+        <x-form.field scope="asset-send" name="assigned_to_user_id" label="IT technician" type="select" :options="$actionTechnicians->pluck('name', 'id')->all()" placeholder="Select an IT technician" required :wide="true" />
         <x-form.field scope="asset-send" name="description" label="Problem description" type="textarea" required maxlength="5000" :wide="true" />
         <x-form.field scope="asset-send" name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP." :wide="true" />
     </x-dialog-form>

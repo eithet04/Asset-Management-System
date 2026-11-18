@@ -117,7 +117,7 @@ final class Navigation
             $assetOperations,
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
-        $managerOperations = $dailyOperations;
+        $managerOperations = self::group('Daily operations', 'assignments', [$assetOperations]);
         $purchasing = self::group('Purchasing', 'purchases', [
             self::link('Purchases', 'purchases', 'operations.purchases'),
             self::link('Warranties', 'warranties', 'operations.warranties'),
@@ -182,6 +182,7 @@ final class Navigation
                     self::link('Department assets', 'assets', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
                     self::link('My requests', 'requests', 'operations.my-requests', ['badge' => 'pendingOwnRequests']),
+                    self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 ]),
                 self::link('Reports', 'reports', 'operations.reports'),
             ],
@@ -190,6 +191,7 @@ final class Navigation
                 self::link('Notifications', 'notifications', 'employee.notifications', ['badge' => 'notifications']),
                 self::group('Requests', 'requests', [
                     self::link('My requests', 'requests', 'employee.requests'),
+                    self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                     self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
                     self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
                 ]),
@@ -210,6 +212,7 @@ final class Navigation
             ],
             User::ROLE_HR_ADMIN_STAFF => [
                 self::link('Employee assets', 'people', 'operations.people'),
+                self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 $notifications,
             ],
             User::ROLE_MANAGEMENT_VIEWER => [
@@ -222,6 +225,7 @@ final class Navigation
             User::ROLE_FINANCE_OFFICER => [
                 $dashboard('finance.dashboard'),
                 $notifications,
+                self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 self::link('Purchases', 'purchases', 'operations.purchases'),
                 self::link('Reports', 'reports', 'operations.reports'),
             ],

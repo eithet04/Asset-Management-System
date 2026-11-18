@@ -15,6 +15,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Location;
 use App\Models\MaintenanceRecord;
+use App\Models\MaintenanceHistory;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
@@ -449,46 +450,38 @@ class ManagementController extends Controller
 
     public function storeMaintenance(Request $request, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
     {
-        abort_unless(in_array($request->user()->role?->slug, [
-            User::ROLE_ADMIN,
-            User::ROLE_MANAGER,
-            User::ROLE_ASSET_CONTROLLER,
-            User::ROLE_IT_TECHNICIAN,
-        ], true), 403);
+        abort_unless(in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
         $validated = $request->validate([
             'asset_id' => ['required', 'exists:assets,id'],
             'description' => ['required', 'string', 'max:5000'],
-            'assigned_to_user_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
+            'problem_type' => ['nullable', Rule::in(array_keys(MaintenanceRecord::PROBLEM_TYPES))],
+            'assigned_to_user_id' => ['required', Rule::exists('users', 'id')->where('is_active', true)],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
-        if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
-            abort_unless(empty($validated['assigned_to_user_id']) || (int) $validated['assigned_to_user_id'] === $request->user()->id, 403);
-            $validated['assigned_to_user_id'] = $request->user()->id;
-        }
 
         DB::transaction(function () use ($validated, $request, $openMaintenanceRequest): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            abort_unless(
-                $request->user()->role?->slug !== User::ROLE_IT_TECHNICIAN || $asset->isItAsset(),
-                403,
-            );
             abort_if($asset->status === 'disposed', 422, 'This asset has been disposed.');
             abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists(), 422,
                 'This asset already has an open repair request or reported problem.');
-
-            // Phase 10: a request made here goes straight to IT and the asset shows Damaged.
+            $technician = User::query()->whereKey($validated['assigned_to_user_id'])
+                ->where('is_active', true)
+                ->whereHas('role', fn ($query) => $query->where('slug', User::ROLE_IT_TECHNICIAN))
+                ->first();
+            abort_unless($technician, 422, 'Select an active IT staff member.');
             $record = $openMaintenanceRequest->handle(
                 $asset,
                 $request->user(),
                 $validated['description'],
-                technicianId: isset($validated['assigned_to_user_id']) ? (int) $validated['assigned_to_user_id'] : null,
+                technicianId: (int) $technician->id,
             );
+            $record->update(['problem_type' => $validated['problem_type'] ?? null]);
             if ($request->hasFile('photo')) {
                 $record->update(['attachment_path' => $request->file('photo')->store('maintenance-photos', 'local')]);
             }
         });
 
-        return $this->afterMaintenance($request, 'The asset was sent to IT and now shows Damaged.');
+        return $this->afterMaintenance($request, 'Maintenance request sent to IT. The assigned technician has been notified.');
     }
 
     /**
@@ -507,117 +500,62 @@ class ManagementController extends Controller
     public function updateMaintenance(Request $request, MaintenanceRecord $maintenanceRecord): RedirectResponse
     {
         $role = $request->user()->role?->slug;
-        abort_unless(in_array($role, [
-            User::ROLE_ADMIN,
-            User::ROLE_MANAGER,
-            User::ROLE_ASSET_CONTROLLER,
-            User::ROLE_IT_TECHNICIAN,
-        ], true), 403);
-        if ($role === User::ROLE_IT_TECHNICIAN) {
-            abort_unless(
-                $maintenanceRecord->assigned_to_user_id === $request->user()->id || $maintenanceRecord->assigned_to_user_id === null,
-                403,
-            );
-            abort_unless(
-                Asset::query()->itAssets()->whereKey($maintenanceRecord->asset_id)->exists(),
-                403,
-            );
-        }
+        abort_unless($role === User::ROLE_IT_TECHNICIAN, 403, 'Only IT staff can update repair progress.');
+        abort_unless($maintenanceRecord->assigned_to_user_id === $request->user()->id, 403);
         $validated = $request->validate([
-            'status' => ['required', Rule::in(['requested', 'in_progress', 'completed'])],
-            'assigned_to_user_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
+            'status' => ['required', Rule::in(['in_progress', 'awaiting_receipt'])],
             'cost' => ['nullable', 'numeric', 'min:0'],
-            'completed_at' => ['nullable', 'date'],
-            'outcome' => ['nullable', 'required_if:status,completed', Rule::in(array_keys(MaintenanceRecord::OUTCOMES))],
-            'condition' => ['nullable', Rule::in(['good', 'fair', 'poor'])],
-            'technical_notes' => [$role === User::ROLE_IT_TECHNICIAN ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
+            'outcome' => ['required_if:status,awaiting_receipt', Rule::in(array_keys(MaintenanceRecord::OUTCOMES))],
+            'condition' => ['required_if:status,awaiting_receipt', Rule::in(['good', 'fair', 'poor'])],
+            'repair_description' => ['required_if:status,awaiting_receipt', 'nullable', 'string', 'min:3', 'max:5000'],
+            'technical_notes' => ['required', 'string', 'min:3', 'max:5000'],
+            'replaced_parts' => ['nullable', 'string', 'max:2000'],
         ], ['outcome.required_if' => 'Choose whether the asset was repaired or cannot be repaired.']);
-        if ($role === User::ROLE_IT_TECHNICIAN) {
-            abort_unless(empty($validated['assigned_to_user_id']) || (int) $validated['assigned_to_user_id'] === $request->user()->id, 403);
-            $validated['assigned_to_user_id'] = $request->user()->id;
-        }
 
         DB::transaction(function () use ($validated, $maintenanceRecord, $request): void {
             $record = MaintenanceRecord::query()->lockForUpdate()->findOrFail($maintenanceRecord->id);
-            abort_if(in_array($record->status, ['reported', 'rejected'], true), 422,
-                'This problem has not been sent to IT. Admin or the Asset Controller sends it first.');
-            if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
-                abort_unless(
-                    $record->assigned_to_user_id === $request->user()->id || $record->assigned_to_user_id === null,
-                    403,
-                );
-            }
+            abort_unless($record->assigned_to_user_id === $request->user()->id, 403);
+            abort_unless(in_array($record->status, ['requested', 'in_progress'], true), 422,
+                'Only your assigned task can be updated.');
             $asset = Asset::query()->lockForUpdate()->findOrFail($record->asset_id);
-            abort_unless(
-                $request->user()->role?->slug !== User::ROLE_IT_TECHNICIAN || $asset->isItAsset(),
-                403,
-            );
-            abort_if(
-                $validated['status'] !== 'completed'
-                    && $asset->status === 'disposed',
-                422,
-                'Disposed assets cannot have open maintenance work.',
-            );
-            abort_if(
-                in_array($validated['status'], ['requested', 'in_progress'], true)
-                    && MaintenanceRecord::query()
-                        ->where('asset_id', $asset->id)
-                        ->where('id', '!=', $record->id)
-                        ->whereIn('status', ['requested', 'in_progress'])
-                        ->exists(),
-                422,
-                'This asset already has another open maintenance record.',
-            );
+            abort_unless($asset->status === 'damaged', 422, 'The asset must stay Damaged while IT has it.');
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
-            $wasCompleted = $record->status === 'completed';
-            $outcome = $validated['status'] === 'completed' ? $validated['outcome'] : null;
+            $previousStatus = $record->status;
+            $outcome = $validated['status'] === 'awaiting_receipt' ? $validated['outcome'] : null;
             $record->update([
-                'assigned_to_user_id' => $validated['assigned_to_user_id'] ?? null,
-                'cost' => $validated['cost'] ?? null,
+                'cost' => $validated['cost'] ?? $record->cost,
                 'status' => $validated['status'],
-                'outcome' => $outcome,
-                'completed_at' => $validated['status'] === 'completed'
-                    ? ($validated['completed_at'] ?? $record->completed_at ?? now())
-                    : null,
+                'outcome' => $outcome ?? $record->outcome,
+                'repair_description' => $validated['repair_description'] ?? $record->repair_description,
+                'technical_notes' => $validated['technical_notes'],
+                'replaced_parts' => $validated['replaced_parts'] ?? $record->replaced_parts,
+                'final_condition' => $validated['condition'] ?? $record->final_condition,
+                'completed_at' => $validated['status'] === 'awaiting_receipt' ? now() : $record->completed_at,
+                'returned_at' => $validated['status'] === 'awaiting_receipt' ? now() : $record->returned_at,
             ]);
-
-            /*
-             * Asset status after a repair (Phase 8):
-             * open (requested / in progress) -> Under maintenance
-             * completed + repaired           -> Available, or Assigned if someone still holds it
-             * completed + cannot be repaired -> Damaged (the Asset Controller can then request disposal)
-             * Re-saving a repair that was already completed leaves the asset alone, and a disposed asset never changes.
-             */
-            $newAssetStatus = match (true) {
-                $asset->status === 'disposed', $wasCompleted && $validated['status'] === 'completed' => $asset->status,
-                in_array($validated['status'], ['requested', 'in_progress'], true) => 'damaged',
-                $outcome === 'not_repairable' => 'damaged',
-                default => $asset->current_employee_id === null ? 'available' : 'assigned',
-            };
-            $newCondition = match (true) {
-                $validated['status'] !== 'completed' || $newAssetStatus === 'disposed' => $asset->condition,
-                filled($validated['condition'] ?? null) => $validated['condition'],
-                $outcome === 'not_repairable' => 'poor',
-                default => $asset->condition,
-            };
-
-            if ($asset->status !== $newAssetStatus || $asset->condition !== $newCondition) {
-                $asset->update([
-                    'status' => $newAssetStatus,
-                    'condition' => $newCondition,
-                    'updated_by' => $request->user()->id,
-                ]);
-
-                AssetStatusHistory::query()->create([
+            \App\Models\MaintenanceHistory::query()->create([
+                'maintenance_record_id' => $record->id,
+                'asset_id' => $asset->id,
+                'action' => $validated['status'] === 'awaiting_receipt'
+                    ? 'repair_completed'
+                    : ($previousStatus === 'requested' ? 'repair_started' : 'repair_progress_updated'),
+                'previous_status' => $previousStatus,
+                'new_status' => $record->status,
+                'performed_by_user_id' => $request->user()->id,
+                'occurred_at' => now(),
+                'remarks' => $validated['technical_notes'],
+            ]);
+            if ($validated['status'] === 'awaiting_receipt') {
+                MaintenanceHistory::query()->create([
+                    'maintenance_record_id' => $record->id,
                     'asset_id' => $asset->id,
-                    'changed_by_user_id' => $request->user()->id,
-                    'old_status' => $oldStatus,
-                    'new_status' => $newAssetStatus,
-                    'old_condition' => $oldCondition,
-                    'new_condition' => $asset->condition,
-                    'changed_at' => now(),
-                    'remarks' => "Maintenance record #{$record->id} ".($outcome ? strtolower((string) $record->outcomeLabel()) : 'updated').'.',
+                    'action' => 'asset_returned_by_it',
+                    'previous_status' => 'in_progress',
+                    'new_status' => 'awaiting_receipt',
+                    'performed_by_user_id' => $request->user()->id,
+                    'occurred_at' => now(),
+                    'remarks' => 'Technician handed the repaired asset back for Admin / Asset Controller receipt.',
                 ]);
             }
 
@@ -629,38 +567,21 @@ class ManagementController extends Controller
                 'details' => [
                     'maintenance_record_id' => $record->id,
                     'outcome' => $outcome,
-                    'technical_notes' => $validated['technical_notes'] ?? null,
+                    'technical_notes' => $validated['technical_notes'],
                 ],
                 'occurred_at' => now(),
             ]);
             app(NotifyMaintenanceParticipants::class)->handle(
                 $record,
-                match ($outcome) {
-                    'not_repairable' => 'Asset cannot be repaired',
-                    'repaired' => 'Back from IT: repaired',
-                    default => 'Maintenance request updated',
-                },
-                match ($outcome) {
-                    'not_repairable' => "{$asset->asset_code} cannot be repaired and is now Damaged. It can now be put forward for disposal.",
-                    'repaired' => "IT repaired {$asset->asset_code} and sent it back. It is now ".str_replace('_', ' ', $asset->status).'.',
-                    default => "Maintenance for {$asset->asset_code} is now ".strtolower($record->statusLabel()).'.',
-                },
-                alsoAssetControllers: $outcome !== null,
+                $validated['status'] === 'awaiting_receipt' ? 'Repaired asset returned by IT' : 'Maintenance progress updated',
+                $validated['status'] === 'awaiting_receipt'
+                    ? "IT completed maintenance #{$record->id} for {$asset->asset_code} and returned it. The asset remains Damaged until Admin or Asset Controller confirms receipt."
+                    : "IT updated maintenance #{$record->id} for {$asset->asset_code}: {$record->statusLabel()}.",
             );
         });
 
-        return $this->afterMaintenance($request, 'Maintenance record updated.');
-    }
-
-    public function destroyMaintenance(MaintenanceRecord $maintenanceRecord): RedirectResponse
-    {
-        abort_unless(in_array($maintenanceRecord->status, ['completed', 'rejected'], true), 422, 'Only a finished or rejected maintenance record can be deleted.');
-        if ($maintenanceRecord->attachment_path) {
-            Storage::disk('local')->delete($maintenanceRecord->attachment_path);
-        }
-        $maintenanceRecord->forceDelete();
-
-        return $this->backTo('maintenance', 'Completed maintenance record permanently deleted.');
+        return to_route('operations.maintenance.show', $maintenanceRecord)->with('status',
+            $validated['status'] === 'awaiting_receipt' ? 'Repair completed and returned for receipt confirmation.' : 'Repair progress updated.');
     }
 
     public function updateSettings(Request $request): RedirectResponse

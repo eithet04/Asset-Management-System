@@ -95,6 +95,7 @@
     <x-dialog-form id="report-problem" title="Report a problem" description="The Asset Controller decides whether to send it to IT. You are told when it goes." :action="route('employee.maintenance.report')" submit="Send report" :files="true">
         <x-form.field name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select one of your assets" scope="report-problem"
             :options="$reportableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" />
+        <x-form.field name="problem_type" label="Problem type" type="select" :options="\App\Models\MaintenanceRecord::PROBLEM_TYPES" placeholder="Select problem type" scope="report-problem" />
         <x-form.field name="description" label="What is wrong?" type="textarea" required minlength="5" maxlength="5000" :wide="true" scope="report-problem" />
         <x-form.field name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP, up to 10 MB." :wide="true" scope="report-problem" />
     </x-dialog-form>

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Actions\Assets\GenerateAssetCode;
 use App\Actions\Assets\RegisterAsset;
-use App\Actions\Maintenance\OpenMaintenanceRequest;
 use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetAssignment;
@@ -23,6 +22,7 @@ use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Location;
+use App\Models\MaintenanceHistory;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
 use App\Models\WarrantyClaim;
@@ -69,6 +69,7 @@ class AssetOperationsController extends Controller
             'disposals' => 'Disposals',
             'notifications' => 'Notifications',
             'maintenance' => 'Maintenance',
+            'my-maintenance' => 'My maintenance requests',
             'people' => 'Employee assets',
         ];
         abort_unless(isset($titles[$section]), 404);
@@ -86,6 +87,23 @@ class AssetOperationsController extends Controller
         $maintenanceStatus = $section === 'maintenance'
             ? $request->validate(['status' => ['nullable', Rule::in(array_keys(MaintenanceRecord::STATUSES))]])['status'] ?? null
             : null;
+        $maintenanceFilters = $section === 'maintenance' ? $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(array_keys(MaintenanceRecord::STATUSES))],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+        ]) : [];
+        $maintenanceQuery = fn (): Builder => MaintenanceRecord::query()
+            ->when($maintenanceFilters['q'] ?? null, function (Builder $query, string $term): void {
+                $term = trim($term);
+                $query->where(fn (Builder $match) => $match
+                    ->when(ctype_digit($term), fn (Builder $id) => $id->where('id', (int) $term))
+                    ->orWhereHas('asset', fn (Builder $asset) => $asset->where('asset_code', 'like', '%'.$term.'%'))
+                    ->orWhereHas('createdBy', fn (Builder $requester) => $requester->where('name', 'like', '%'.$term.'%')));
+            })
+            ->when($maintenanceFilters['department_id'] ?? null, fn (Builder $query, int $id) => $query->whereHas('createdBy.employee', fn (Builder $employee) => $employee->where('department_id', $id)))
+            ->when($maintenanceFilters['category_id'] ?? null, fn (Builder $query, int $id) => $query->whereHas('asset', fn (Builder $asset) => $asset->where('category_id', $id)))
+            ->when($maintenanceFilters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
         $requestFilters = in_array($section, ['requests', 'assignments'], true) ? $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
@@ -223,23 +241,29 @@ class AssetOperationsController extends Controller
                 // Assets that can be sent to IT: not disposed and without an open report or repair.
                 'assets' => Asset::query()->whereNotIn('status', ['disposed', 'under_maintenance'])
                     ->whereDoesntHave('maintenanceRecords', fn (Builder $query) => $query->open())
-                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
                     ->orderBy('asset_code')->get(),
                 // Problems people reported, waiting for Admin / the Asset Controller (not shown to IT).
-                'reportedRecords' => $request->user()->role?->slug === User::ROLE_IT_TECHNICIAN
+                'reportedRecords' => ! in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true)
                     ? collect()
-                    : MaintenanceRecord::query()->with(['asset.currentEmployee', 'createdBy'])->where('status', 'reported')->oldest('reported_at')->get(),
-                'maintenanceRecords' => MaintenanceRecord::query()->with(['asset', 'assignedTo', 'createdBy', 'sentBy'])
+                    : $maintenanceQuery()->with(['asset.currentEmployee', 'createdBy.employee.department'])->where('status', 'reported')->oldest('reported_at')->paginate(10, ['*'], 'pending_page')->withQueryString(),
+                'maintenanceRecords' => $maintenanceQuery()->with(['asset.category', 'assignedTo', 'createdBy.role', 'createdBy.employee.department', 'sentBy'])
                     ->where('status', '!=', 'reported')
                     ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query
-                        ->whereIn('status', ['requested', 'in_progress', 'completed'])
-                        ->where(fn (Builder $scope) => $scope->where('assigned_to_user_id', $request->user()->id)->orWhereNull('assigned_to_user_id'))
-                        ->whereHas('asset', fn (Builder $asset) => $asset->itAssets()))
+                        ->whereIn('status', ['requested', 'in_progress', 'awaiting_receipt'])
+                        ->where('assigned_to_user_id', $request->user()->id))
                     ->when($maintenanceStatus, fn (Builder $query, string $status) => $query->where('status', $status))
-                    ->latest('reported_at')->paginate(20),
+                    ->latest('reported_at')->paginate(20, ['*'], 'maintenance_page')->withQueryString(),
+                'maintenanceDepartments' => Department::query()->orderBy('name')->pluck('name', 'id')->all(),
+                'maintenanceCategories' => Category::query()->orderBy('name')->pluck('name', 'id')->all(),
+                'maintenanceFilters' => $maintenanceFilters,
                 'technicians' => User::query()->where('is_active', true)
                     ->whereHas('role', fn (Builder $query) => $query->where('slug', User::ROLE_IT_TECHNICIAN))
                     ->orderBy('name')->get(),
+            ],
+            'my-maintenance' => [
+                'reportableAssets' => $this->maintenanceReportableAssets($request->user())->get(),
+                'maintenanceRecords' => MaintenanceRecord::query()->with(['asset.category', 'assignedTo', 'sentBy', 'receivedBy', 'history.performedBy'])
+                    ->where('created_by_user_id', $request->user()->id)->latest('reported_at')->paginate(20),
             ],
             'people' => [
                 'employees' => Employee::query()->with(['user', 'department', 'assets.category', 'assets.location'])
@@ -666,7 +690,7 @@ class AssetOperationsController extends Controller
         return $this->redirectAfter($request, 'operations.assignments', 'Asset assigned successfully.');
     }
 
-    public function storeReturn(Request $request, AssetAssignment $assignment, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
+    public function storeReturn(Request $request, AssetAssignment $assignment): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'returns');
         if ($this->isDepartmentManager($request->user())) {
@@ -680,7 +704,7 @@ class AssetOperationsController extends Controller
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $sentForRepair = DB::transaction(function () use ($validated, $request, $assignment, $openMaintenanceRequest): bool {
+        $sentForRepair = DB::transaction(function () use ($validated, $request, $assignment): bool {
             $asset = Asset::query()->lockForUpdate()->findOrFail($assignment->asset_id);
             $lockedAssignment = AssetAssignment::query()->lockForUpdate()->findOrFail($assignment->id);
             abort_if($lockedAssignment->closed_at !== null, 422, 'This assignment has already been returned.');
@@ -688,13 +712,13 @@ class AssetOperationsController extends Controller
                 'The asset holder no longer matches this assignment.');
             abort_if($lockedAssignment->assigned_at && Carbon::parse($validated['returned_at'])->lt($lockedAssignment->assigned_at), 422,
                 'The return date cannot be earlier than the assignment date.');
-            $atIt = MaintenanceRecord::query()->where('asset_id', $asset->id)->atIt()->exists();
+            $atIt = MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists();
             abort_if($atIt && $validated['next_status'] === 'available', 422,
                 'This asset is with IT for repair, so it is returned as Damaged.');
             $sendForRepair = ! $atIt && $validated['next_status'] === 'send_to_it';
             $nextStatus = $validated['next_status'] === 'available' ? 'available' : 'damaged';
             $validated['next_status'] = $nextStatus;
-            $reportedProblem = MaintenanceRecord::query()->where('asset_id', $asset->id)->where('status', 'reported')->first();
+            $reportedProblem = MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->first();
             $returnRequest = AssetReturnRequest::query()->pending()->where('asset_assignment_id', $lockedAssignment->id)->first();
 
             $oldStatus = $asset->status;
@@ -727,13 +751,37 @@ class AssetOperationsController extends Controller
                 'condition' => $asset->condition,
             ], $validated['returned_at']);
             if ($sendForRepair) {
-                $openMaintenanceRequest->handle(
-                    $asset,
-                    $request->user(),
-                    $validated['remarks'] ?? $returnRequest?->reason ?? "Returned in {$asset->condition} condition and needs checking.",
-                    $reportedProblem ? null : $returnRequest?->photo_path,
-                    report: $reportedProblem,
-                );
+                $problemDescription = $validated['remarks'] ?? $returnRequest?->reason ?? "Returned in {$asset->condition} condition and needs checking.";
+                $record = $reportedProblem ?? MaintenanceRecord::query()->create([
+                    'asset_id' => $asset->id,
+                    'created_by_user_id' => $lockedAssignment->employee?->user_id,
+                    'description' => $problemDescription,
+                    'status' => 'reported',
+                    'reported_at' => now(),
+                    'attachment_path' => $returnRequest?->photo_path,
+                ]);
+                if ($reportedProblem) {
+                    $record->update(['description' => trim($record->description."\n\nReturn handover: ".$problemDescription)]);
+                }
+                MaintenanceHistory::query()->create([
+                    'maintenance_record_id' => $record->id,
+                    'asset_id' => $asset->id,
+                    'action' => $reportedProblem ? 'returned_with_existing_request' : 'request_submitted_on_return',
+                    'previous_status' => $reportedProblem?->status,
+                    'new_status' => $record->status,
+                    'performed_by_user_id' => $request->user()->id,
+                    'occurred_at' => now(),
+                    'remarks' => $problemDescription,
+                ]);
+                $reviewers = User::query()->where('is_active', true)
+                    ->whereHas('role', fn (Builder $role) => $role->whereIn('slug', [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER]))->get();
+                Notification::send($reviewers, new AssetOperationNotification(
+                    kind: 'maintenance_report',
+                    title: 'Returned asset needs maintenance review',
+                    message: "Returned asset {$asset->asset_code} was reported for maintenance: {$problemDescription}",
+                    url: route('operations.maintenance').'#reported',
+                    details: ['maintenance_record_id' => $record->id, 'request_id' => $record->id, 'asset_id' => $asset->id],
+                ));
             }
             $lockedAssignment->employee?->user?->notify(new AssetOperationNotification(
                 kind: 'asset_return',
@@ -747,20 +795,20 @@ class AssetOperationsController extends Controller
         });
 
         return $this->redirectAfter($request, 'operations.returns', $sentForRepair
-            ? 'Asset return recorded and the asset was sent to IT. It shows Damaged until IT sends it back.'
+            ? 'Asset return recorded and a maintenance request was sent for review. The asset shows Damaged.'
             : 'Asset return recorded.');
     }
 
     /**
      * Record a return from the asset register: the form sends the asset, not the assignment.
      */
-    public function storeReturnForAsset(Request $request, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse
+    public function storeReturnForAsset(Request $request): RedirectResponse
     {
         $validated = $request->validate(['asset_id' => ['required', 'integer', 'exists:assets,id']]);
         $assignment = AssetAssignment::query()->where('asset_id', $validated['asset_id'])->whereNull('closed_at')->first();
         abort_unless($assignment, 422, 'This asset is not assigned to anyone, so there is nothing to return.');
 
-        return $this->storeReturn($request, $assignment, $openMaintenanceRequest);
+        return $this->storeReturn($request, $assignment);
     }
 
     /**
@@ -794,7 +842,7 @@ class AssetOperationsController extends Controller
         DB::transaction(function () use ($validated, $request): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
             abort_if(in_array($asset->status, ['disposed', 'under_maintenance'], true)
-                || MaintenanceRecord::query()->where('asset_id', $asset->id)->atIt()->exists(), 422,
+                || MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists(), 422,
                 'Disposed assets and assets that are with IT cannot be transferred.');
             $newEmployeeId = $validated['to_employee_id'] ?? null;
             abort_if($newEmployeeId && $asset->status === 'damaged', 422,
@@ -909,7 +957,7 @@ class AssetOperationsController extends Controller
                 'Return or transfer this asset before setting it to Disposed.');
             abort_if($validated['status'] === 'under_maintenance' && $asset->status !== 'under_maintenance', 422,
                 'To repair an asset, use Send to IT on the asset register. It shows Damaged while IT has it.');
-            $atIt = MaintenanceRecord::query()->where('asset_id', $asset->id)->atIt()->exists();
+            $atIt = MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists();
             abort_if($atIt && $validated['status'] !== $asset->status, 422,
                 'This asset is with IT. Its status changes when IT sends it back.');
             $oldStatus = $asset->status;
@@ -1298,9 +1346,6 @@ class AssetOperationsController extends Controller
             case 'disposal':
                 $this->deleteDisposalRecord($record);
                 break;
-            case 'maintenance':
-                $this->deleteMaintenanceRecord($record);
-                break;
             case 'notification':
                 $request->user()->notifications()->findOrFail($record)->delete();
                 break;
@@ -1335,7 +1380,7 @@ class AssetOperationsController extends Controller
         abort_if(AssetAssignment::query()->where('asset_id', $return->asset_id)
             ->where('assigned_at', '>', $return->assetAssignment->assigned_at)->exists(), 422,
             'A return with a later assignment cannot be changed.');
-        $atIt = MaintenanceRecord::query()->where('asset_id', $return->asset_id)->atIt()->exists();
+        $atIt = MaintenanceRecord::query()->where('asset_id', $return->asset_id)->open()->exists();
         abort_if($atIt && $validated['next_status'] !== 'damaged', 422,
             'This asset is with IT for repair. Finish the repair before changing the return.');
         $history = AssetStatusHistory::query()->where('asset_id', $return->asset_id)
@@ -1464,8 +1509,8 @@ class AssetOperationsController extends Controller
         abort_if(AssetAssignment::query()->where('asset_id', $return->asset_id)
             ->where('assigned_at', '>', $return->assetAssignment->assigned_at)->exists(), 422,
             'This return cannot be deleted because the asset has a later assignment.');
-        abort_if(MaintenanceRecord::query()->where('asset_id', $return->asset_id)->atIt()->exists(), 422,
-            'This asset is with IT for repair. Finish the repair before deleting the return.');
+        abort_if(MaintenanceRecord::query()->where('asset_id', $return->asset_id)->open()->exists(), 422,
+            'This asset has an active maintenance request. Complete that workflow before deleting the return.');
         $history = AssetStatusHistory::query()->where('asset_id', $return->asset_id)
             ->where('changed_at', $return->returned_at)->latest('id')->first();
         abort_unless($history, 422, 'The return cannot be deleted because its prior asset state is unavailable.');
@@ -1546,17 +1591,6 @@ class AssetOperationsController extends Controller
         abort_unless(in_array($disposal->status, ['pending', 'rejected'], true), 422,
             'Approved or completed disposals cannot be deleted.');
         $disposal->delete();
-    }
-
-    private function deleteMaintenanceRecord(int $record): void
-    {
-        $maintenance = MaintenanceRecord::query()->findOrFail($record);
-        abort_unless(in_array($maintenance->status, ['completed', 'rejected'], true), 422,
-            'Only finished or rejected maintenance records can be deleted.');
-        if ($maintenance->attachment_path) {
-            Storage::disk('local')->delete($maintenance->attachment_path);
-        }
-        $maintenance->forceDelete();
     }
 
     private function assertDepartmentAssignmentAccess(Request $request, AssetAssignment $assignment): void
@@ -1688,6 +1722,24 @@ class AssetOperationsController extends Controller
             'availableAssets' => $availableAssets,
             'canManage' => $canManage,
             'requesterRole' => $assetRequest->requester?->role?->slug,
+        ]);
+    }
+
+    public function showMaintenance(Request $request, MaintenanceRecord $maintenanceRecord): View
+    {
+        $role = $request->user()->role?->slug;
+        $canManage = in_array($role, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true);
+        $canView = $canManage
+            || $maintenanceRecord->created_by_user_id === $request->user()->id
+            || ($role === User::ROLE_IT_TECHNICIAN && $maintenanceRecord->assigned_to_user_id === $request->user()->id);
+        abort_unless($canView, 403);
+
+        return view('operations.maintenance-details', [
+            'maintenanceRecord' => $maintenanceRecord->load([
+                'asset.category', 'createdBy.role', 'createdBy.employee.department',
+                'assignedTo', 'sentBy', 'approvedBy', 'receivedBy', 'history.performedBy',
+            ]),
+            'canManage' => $canManage,
         ]);
     }
 
@@ -1999,6 +2051,25 @@ class AssetOperationsController extends Controller
             ->orderBy('asset_code');
     }
 
+    private function maintenanceReportableAssets(User $user): Builder
+    {
+        $employee = Employee::query()->where('user_id', $user->id)->first();
+        if (! $employee) {
+            return Asset::query()->whereRaw('1 = 0');
+        }
+
+        return Asset::query()->with('category')
+            ->where(function (Builder $query) use ($employee, $user): void {
+                $query->where('current_employee_id', $employee->id);
+                if ($user->role?->slug === User::ROLE_DEPARTMENT_MANAGER && $employee->department_id) {
+                    $query->orWhere(fn (Builder $departmentAssets) => $departmentAssets->forDepartment($employee->department_id));
+                }
+            })
+            ->whereNotIn('status', ['disposed'])
+            ->whereDoesntHave('maintenanceRecords', fn (Builder $query) => $query->open())
+            ->orderBy('asset_code');
+    }
+
     private function activeEmployees(?User $user = null): Builder
     {
         return Employee::query()->with('department')
@@ -2022,7 +2093,7 @@ class AssetOperationsController extends Controller
         'disposals' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
         // Phase 11: verification is the Asset Controller's job only (not Admin, not Manager).
         'verification' => [User::ROLE_ASSET_CONTROLLER],
-        'maintenance' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
+        'maintenance' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
     ];
 
     /**
@@ -2067,12 +2138,12 @@ class AssetOperationsController extends Controller
 
         $allowedSections = match ($role) {
             User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories', 'requests'],
-            User::ROLE_EMPLOYEE => ['my-requests', 'notifications'],
-            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'status', 'history', 'reports', 'my-requests', 'people', 'notifications'],
+            User::ROLE_EMPLOYEE => ['my-requests', 'my-maintenance', 'notifications'],
+            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'status', 'history', 'reports', 'my-requests', 'my-maintenance', 'people', 'notifications'],
             User::ROLE_IT_TECHNICIAN => ['maintenance', 'history', 'notifications'],
-            User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
+            User::ROLE_HR_ADMIN_STAFF => ['people', 'my-maintenance', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],
-            User::ROLE_FINANCE_OFFICER => ['purchases', 'reports', 'notifications'],
+            User::ROLE_FINANCE_OFFICER => ['purchases', 'reports', 'my-maintenance', 'notifications'],
             default => [],
         };
         abort_unless(in_array($section, $allowedSections, true), 403);
@@ -2153,12 +2224,12 @@ class AssetOperationsController extends Controller
     {
         $record = MaintenanceRecord::query()->findOrFail($id);
         if ($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN) {
-            abort_unless($record->assigned_to_user_id === null || $record->assigned_to_user_id === $request->user()->id, 403);
-            abort_unless(Asset::query()->itAssets()->whereKey($record->asset_id)->exists(), 403);
+            abort_unless($record->assigned_to_user_id === $request->user()->id, 403);
+        } elseif (in_array($request->user()->role?->slug, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER, User::ROLE_HR_ADMIN_STAFF, User::ROLE_FINANCE_OFFICER], true)) {
+            abort_unless($record->created_by_user_id === $request->user()->id, 403);
         } else {
             abort_unless(in_array($request->user()->role?->slug, [
                 User::ROLE_ADMIN,
-                User::ROLE_MANAGER,
                 User::ROLE_ASSET_CONTROLLER,
             ], true), 403);
         }

@@ -245,6 +245,7 @@ class AssetManagementModulesTest extends TestCase
     {
         Storage::fake('local');
         $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         $asset = $this->createAsset('MODULE-004');
 
         $this->actingAs($admin)->post(route('admin.maintenance.store'), [
@@ -255,24 +256,28 @@ class AssetManagementModulesTest extends TestCase
 
         $record = MaintenanceRecord::query()->firstOrFail();
         Storage::disk('local')->assertExists($record->attachment_path);
-        $this->actingAs($admin)->put(route('admin.maintenance.update', $record), [
-            'status' => 'completed',
+        $this->assertSame('reported', $record->status);
+        $this->actingAs($admin)->put(route('operations.maintenance.approve', $record))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route('operations.maintenance.send', $record), [
+            'assigned_to_user_id' => $technician->id,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+            'status' => 'awaiting_receipt',
             'outcome' => 'repaired',
-            'assigned_to_user_id' => $admin->id,
+            'condition' => 'good',
+            'repair_description' => 'Replaced the screen.',
+            'technical_notes' => 'Screen replaced and tested.',
             'cost' => '125.00',
-            'completed_at' => now()->format('Y-m-d\TH:i'),
-        ])->assertRedirect(route('admin.maintenance'));
+        ])->assertRedirect(route('operations.maintenance.show', $record));
         $this->assertNotNull($record->fresh()->completed_at);
-        // Phase 10: the person who sends a request is not notified about their own action.
-        $this->assertSame(1, $admin->notifications()->where('data->kind', 'maintenance_update')->count());
+        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->actingAs($admin)->put(route('operations.maintenance.confirm-receipt', $record))->assertSessionHasNoErrors();
+        $this->assertSame('available', $asset->fresh()->status);
         $this->actingAs($admin)->get(route('operations.maintenance'))
-            ->assertOk()->assertSeeText('Delete');
-        $this->actingAs($admin)->delete(route('operations.records.destroy', [
-            'type' => 'maintenance',
-            'record' => $record->id,
-        ]))->assertRedirect(route('operations.maintenance'));
-        $this->assertDatabaseMissing('maintenance_records', ['id' => $record->id]);
-        Storage::disk('local')->assertMissing($record->attachment_path);
+            ->assertOk()->assertDontSeeText('Delete');
+        $this->actingAs($admin)->delete('/operations/records/maintenance/'.$record->id)->assertNotFound();
+        $this->assertDatabaseHas('maintenance_records', ['id' => $record->id, 'status' => 'completed']);
+        Storage::disk('local')->assertExists($record->attachment_path);
     }
 
     private function createAsset(string $code): Asset

@@ -10,10 +10,10 @@
 
 @php
     $statusTones = [
-        'available' => 'success', 'active' => 'success', 'approved' => 'success', 'completed' => 'success', 'good' => 'success',
+        'available' => 'success', 'active' => 'success', 'completed' => 'success', 'good' => 'success',
         'fulfilled' => 'success', 'verified' => 'success', 'found' => 'success',
         'assigned' => 'primary', 'in_use' => 'primary',
-        'pending' => 'warning', 'requested' => 'warning', 'reported' => 'warning', 'under_maintenance' => 'warning', 'fair' => 'warning', 'expiring' => 'warning',
+        'pending' => 'warning', 'requested' => 'warning', 'reported' => 'warning', 'approved' => 'info', 'awaiting_receipt' => 'warning', 'under_maintenance' => 'warning', 'fair' => 'warning', 'expiring' => 'warning',
         'in_progress' => 'info', 'transferred' => 'info', 'returned' => 'info', 'in_review' => 'info', 'unregistered' => 'info', 'submitted' => 'warning', 'mismatch' => 'warning',
         'rejected' => 'danger', 'cancelled' => 'danger', 'damaged' => 'danger', 'poor' => 'danger', 'missing' => 'danger', 'expired' => 'danger', 'lost' => 'danger',
         'disposed' => 'neutral', 'inactive' => 'neutral', 'closed' => 'neutral',
