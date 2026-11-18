@@ -15,6 +15,27 @@
 </x-page-header>
 
 <x-flash-messages />
+
+{{-- Phase 10: purchased items the Asset Controller still has to register, one asset per unit. --}}
+@if ($purchasesToRegister->isNotEmpty())
+    <x-card title="Waiting for registration" :description="$purchasesToRegister->sum(fn ($purchase) => $purchase->remainingToRegister()).' purchased items still need an asset code and serial number.'" id="purchased">
+        <x-table caption="Purchased items to register">
+            <thead><tr><th>Item</th><th>Supplier</th><th>Received</th><th>Registered</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                @foreach ($purchasesToRegister as $purchase)
+                    <tr>
+                        <td><span class="ui-cell-main">{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ collect([$purchase->category?->name, $purchase->brand, $purchase->model])->filter()->implode(' · ') }}</span></td>
+                        <td><span class="ui-cell-main">{{ $purchase->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchase_order_reference ?? '—' }}</span></td>
+                        <td>{{ $purchase->received_at?->format('M j, Y') }}</td>
+                        <td><x-badge tone="warning">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }}</x-badge></td>
+                        <td class="ui-col-actions"><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="register-asset" data-fill-purchase_record_id="{{ $purchase->id }}">Register next</button></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </x-table>
+    </x-card>
+@endif
+
 @if ($errors->import->any())
     <x-alert tone="danger">
         <strong>The CSV file could not be imported:</strong>
@@ -70,6 +91,21 @@
 
 {{-- Register --}}
 <x-dialog-form id="register-asset" title="Register a new asset" description="Leave the asset code blank and one is generated for you. Codes and serial numbers must be unique." :action="route('operations.assets.store')" submit="Register asset" size="lg">
+    @php($selectedPurchase = old('_dialog') === 'register-asset' ? old('purchase_record_id') : $prefillPurchaseId)
+    <x-form.field scope="register-asset" name="purchase_record_id" label="From a purchase (optional)" :wide="true" id="register-purchase"
+        hint="Pick a purchased item to fill in its details; each unit gets its own code and serial number. Leave empty to register an asset on its own.">
+        <select class="ui-control" id="register-purchase" name="purchase_record_id" data-purchase-picker>
+            <option value="">Not from a purchase</option>
+            @foreach ($purchasesToRegister as $purchase)
+                <option value="{{ $purchase->id }}" @selected((string) $selectedPurchase === (string) $purchase->id)
+                    data-name="{{ $purchase->itemLabel() }}" data-category="{{ $purchase->category_id }}" data-brand="{{ $purchase->brand }}"
+                    data-model="{{ $purchase->model }}" data-date="{{ $purchase->received_at?->format('Y-m-d') }}" data-cost="{{ $purchase->purchase_cost }}"
+                    data-warranty="{{ $purchase->warranty_expiry_date?->format('Y-m-d') }}">
+                    {{ $purchase->itemLabel() }} · {{ $purchase->supplier }} ({{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered)
+                </option>
+            @endforeach
+        </select>
+    </x-form.field>
     <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
     <x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" />
     <x-form.field scope="register-asset" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
@@ -85,6 +121,49 @@
     <x-form.field scope="register-asset" name="description" :wide="true" label="Description" type="textarea" rows="2" maxlength="10000" />
     <x-form.field scope="register-asset" name="remarks" label="Remarks" maxlength="5000" />
 </x-dialog-form>
+
+<script>
+    // Phase 10: choosing a purchased item fills in its details (the serial number stays for you to type).
+    (() => {
+        const picker = document.querySelector('[data-purchase-picker]');
+        if (!picker) return;
+        const form = picker.form;
+        const fields = { name: 'name', category: 'category_id', brand: 'brand', model: 'model', date: 'purchase_date', cost: 'purchase_cost', warranty: 'warranty_expiry_date' };
+        const fill = () => {
+            const option = picker.selectedOptions[0];
+            if (!option || !option.value) return;
+            Object.entries(fields).forEach(([key, name]) => {
+                const field = form.elements.namedItem(name);
+                if (field) field.value = option.dataset[key] || '';
+            });
+            form.elements.namedItem('serial_number')?.focus();
+        };
+        picker.addEventListener('change', fill);
+        if (picker.value && !document.querySelector('#register-asset .has-error')) fill();
+    })();
+</script>
+
+{{-- Stock by model (Phase 10): how many of each laptop, phone... there are. --}}
+<x-card title="Stock by model" description="How many of each model there are, by status. Disposed assets are not counted in the total." id="stock">
+    <x-table caption="Stock by model">
+        <thead><tr><th>Category</th><th>Brand / model</th><th class="ui-col-num">Total</th><th class="ui-col-num">Available</th><th class="ui-col-num">Assigned</th><th class="ui-col-num">Damaged</th><th class="ui-col-num">Disposed</th></tr></thead>
+        <tbody>
+            @forelse ($stockSummary as $row)
+                <tr>
+                    <td>{{ $row['category'] }}</td>
+                    <td><span class="ui-cell-main">{{ collect([$row['brand'], $row['model']])->filter()->implode(' ') ?: 'No brand or model' }}</span></td>
+                    <td class="ui-col-num"><strong>{{ $row['in_use_total'] }}</strong></td>
+                    <td class="ui-col-num">{{ $row['available'] }}</td>
+                    <td class="ui-col-num">{{ $row['assigned'] }}</td>
+                    <td class="ui-col-num">{{ $row['damaged'] }}</td>
+                    <td class="ui-col-num">{{ $row['disposed'] }}</td>
+                </tr>
+            @empty
+                <x-table.empty colspan="7" title="No assets yet." />
+            @endforelse
+        </tbody>
+    </x-table>
+</x-card>
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')

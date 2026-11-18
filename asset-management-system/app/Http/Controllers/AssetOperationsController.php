@@ -179,9 +179,9 @@ class AssetOperationsController extends Controller
                 'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             ],
             'purchases' => [
-                'assets' => Asset::query()->orderBy('asset_code')->get(),
-                'purchaseRecords' => AssetPurchaseRecord::query()->with(['asset', 'recordedBy'])
-                    ->latest('received_at')->paginate(20),
+                'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
+                'purchaseRecords' => AssetPurchaseRecord::query()->with(['asset', 'category', 'recordedBy'])->withCount('registeredAssets')
+                    ->latest('received_at')->latest('id')->paginate(20),
             ],
             'warranties' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -308,8 +308,35 @@ class AssetOperationsController extends Controller
             ->when($filters['department_id'] ?? null, fn (Builder $query, int $id) => $query->forDepartment($id))
             ->orderBy('asset_code')->paginate(15)->withQueryString();
 
+        // Phase 10: purchased items still to register, and how many of each model there are.
+        $purchasesToRegister = AssetPurchaseRecord::query()->with('category')->withCount('registeredAssets')
+            ->orderBy('received_at')->get()->filter(fn (AssetPurchaseRecord $purchase) => $purchase->remainingToRegister() > 0)->values();
+        $stockSummary = Asset::query()->with('category')
+            ->selectRaw('category_id, brand, model, status, count(*) as total')
+            ->groupBy('category_id', 'brand', 'model', 'status')->get()
+            ->groupBy(fn (Asset $row) => $row->category_id.'|'.mb_strtolower((string) $row->brand).'|'.mb_strtolower((string) $row->model))
+            ->map(function ($rows) {
+                $first = $rows->first();
+                $count = fn (string $status) => (int) $rows->where('status', $status)->sum('total');
+
+                return [
+                    'category' => $first->category?->name ?? '—',
+                    'brand' => $first->brand,
+                    'model' => $first->model,
+                    'available' => $count('available'),
+                    'assigned' => $count('assigned'),
+                    'damaged' => $count('damaged') + $count('under_maintenance'),
+                    'disposed' => $count('disposed'),
+                    'in_use_total' => (int) $rows->where('status', '!=', 'disposed')->sum('total'),
+                ];
+            })
+            ->sortBy(fn (array $row) => $row['category'].' '.$row['brand'].' '.$row['model'])->values();
+
         return view('operations.index', [
             'section' => 'assets', 'pageTitle' => 'Asset register', 'assets' => $assets,
+            'purchasesToRegister' => $purchasesToRegister,
+            'stockSummary' => $stockSummary,
+            'prefillPurchaseId' => $request->integer('purchase') ?: null,
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
@@ -343,22 +370,44 @@ class AssetOperationsController extends Controller
             'condition' => ['required', Rule::in(self::CONDITIONS)],
             // A new asset starts Available, or Damaged if it arrived broken. Repairs and disposal have their own steps.
             'status' => ['required', Rule::in(['available', 'damaged'])],
+            'purchase_record_id' => ['nullable', 'integer', 'exists:asset_purchase_records,id'],
             'description' => ['nullable', 'string', 'max:10000'],
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        DB::transaction(function () use ($validated, $request, $registerAsset): void {
+        $purchase = DB::transaction(function () use ($validated, $request, $registerAsset): ?AssetPurchaseRecord {
             $remarks = $validated['remarks'] ?? null;
             unset($validated['remarks']);
+            // Phase 10: registering one unit of a purchase. Empty dates and costs come from the purchase.
+            $purchase = null;
+            if (! empty($validated['purchase_record_id'])) {
+                $purchase = AssetPurchaseRecord::query()->lockForUpdate()->findOrFail($validated['purchase_record_id']);
+                $registered = Asset::query()->where('purchase_record_id', $purchase->id)->count();
+                abort_if($registered >= $purchase->quantity, 422,
+                    "All {$purchase->quantity} items from this purchase are already registered.");
+                $validated['purchase_date'] ??= $purchase->received_at?->toDateString();
+                $validated['purchase_cost'] ??= $purchase->purchase_cost;
+                $validated['warranty_expiry_date'] ??= $purchase->warranty_expiry_date?->toDateString();
+            }
             $asset = $registerAsset->handle($validated, $request->user()->id);
             if ($remarks) {
                 $activity = $asset->activities()->latest('occurred_at')->first();
                 $activity?->update(['details' => [...($activity->details ?? []), 'remarks' => $remarks]]);
                 $asset->statusHistories()->latest('changed_at')->first()?->update(['remarks' => $remarks]);
             }
+
+            return $purchase?->loadCount('registeredAssets');
         });
 
-        return to_route('operations.assets')->with('status', 'Asset registered successfully.');
+        if ($purchase && $purchase->remainingToRegister() > 0) {
+            // Open the form again for the next unit of the same purchase.
+            return redirect()->to(route('operations.assets', ['purchase' => $purchase->id]).'#register-asset')
+                ->with('status', "Registered {$purchase->registered_assets_count} of {$purchase->quantity} × {$purchase->itemLabel()}. Fill in the next serial number.");
+        }
+
+        return to_route('operations.assets')->with('status', $purchase
+            ? "All {$purchase->quantity} × {$purchase->itemLabel()} are registered."
+            : 'Asset registered successfully.');
     }
 
     public function updateAsset(Request $request, Asset $asset): RedirectResponse
@@ -855,41 +904,49 @@ class AssetOperationsController extends Controller
     public function storePurchase(Request $request): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'purchases');
-        $validated = $request->validate([
-            'asset_id' => ['required', 'exists:assets,id'],
-            'supplier' => ['required', 'string', 'max:255'],
-            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+        $validated = $request->validate($this->purchaseRules() + [
             'invoice' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
-            'purchase_cost' => ['required', 'numeric', 'min:0'],
-            'received_at' => ['required', 'date'],
         ]);
 
-        DB::transaction(function () use ($validated, $request): void {
-            $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            $invoicePath = $request->file('invoice')?->store('asset-invoices', 'local');
-            AssetPurchaseRecord::query()->create([
-                'asset_id' => $asset->id,
-                'recorded_by_user_id' => $request->user()->id,
-                'supplier' => $validated['supplier'],
-                'purchase_order_reference' => $validated['purchase_order_reference'] ?? null,
-                'invoice_path' => $invoicePath,
-                'purchase_cost' => $validated['purchase_cost'],
-                'received_at' => $validated['received_at'],
-            ]);
-            $asset->update([
-                'purchase_cost' => $validated['purchase_cost'],
-                'purchase_date' => $validated['received_at'],
-            ]);
-            $this->recordActivity($asset, $request, 'purchase_recorded',
-                "Purchase details recorded for {$asset->asset_code}.", [
-                    'supplier' => $validated['supplier'],
-                    'purchase_order_reference' => $validated['purchase_order_reference'] ?? null,
-                    'purchase_cost' => $validated['purchase_cost'],
-                    'received_at' => $validated['received_at'],
-                ]);
-        });
+        // Phase 10: a purchase line with the asset details and a quantity. The Asset
+        // Controller registers each unit later, with its own asset code and serial number.
+        $purchase = AssetPurchaseRecord::query()->create([
+            ...collect($validated)->except('invoice')->all(),
+            'recorded_by_user_id' => $request->user()->id,
+            'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local'),
+        ]);
+        $this->notifyRoleUsers(
+            'purchase_recorded',
+            'Purchased items to register',
+            "{$purchase->quantity} × {$purchase->itemLabel()} from {$purchase->supplier} are waiting to be registered.",
+            route('operations.assets').'#purchased',
+            ['purchase_record_id' => $purchase->id],
+            [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
+        );
 
-        return to_route('operations.purchases')->with('status', 'Purchase details saved.');
+        return to_route('operations.purchases')->with('status', 'Purchase saved. The Asset Controller can now register each item.');
+    }
+
+    /**
+     * Fields of a purchase line (Phase 10).
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function purchaseRules(int $minimumQuantity = 1): array
+    {
+        return [
+            'supplier' => ['required', 'string', 'max:255'],
+            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+            'received_at' => ['required', 'date', 'before_or_equal:today'],
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'item_name' => ['required', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'model' => ['nullable', 'string', 'max:255'],
+            'quantity' => ['required', 'integer', 'min:'.$minimumQuantity, 'max:1000'],
+            'purchase_cost' => ['required', 'numeric', 'min:0'],
+            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
+            'description' => ['nullable', 'string', 'max:5000'],
+        ];
     }
 
     public function storeWarranty(Request $request): RedirectResponse
@@ -1290,15 +1347,14 @@ class AssetOperationsController extends Controller
 
     private function updatePurchaseRecord(Request $request, int $record): void
     {
-        $purchase = AssetPurchaseRecord::query()->findOrFail($record);
-        $validated = $request->validate([
-            'supplier' => ['required', 'string', 'max:255'],
-            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
-            'purchase_cost' => ['required', 'numeric', 'min:0'],
-            'received_at' => ['required', 'date'],
+        $purchase = AssetPurchaseRecord::query()->withCount('registeredAssets')->findOrFail($record);
+        // The quantity cannot drop below the units already registered.
+        $validated = $request->validate($this->purchaseRules(max(1, (int) $purchase->registered_assets_count)), [
+            'quantity.min' => "{$purchase->registered_assets_count} items from this purchase are already registered, so the quantity cannot be lower.",
         ]);
         $purchase->update($validated);
-        if (! AssetPurchaseRecord::query()->where('asset_id', $purchase->asset_id)
+        // Records made before Phase 10 belong to one asset: keep its cost and date in step.
+        if ($purchase->asset && ! AssetPurchaseRecord::query()->where('asset_id', $purchase->asset_id)
             ->where('received_at', '>', $purchase->received_at)->exists()) {
             $purchase->asset->update([
                 'purchase_cost' => $validated['purchase_cost'],
@@ -1415,11 +1471,13 @@ class AssetOperationsController extends Controller
             Storage::disk('local')->delete($purchase->invoice_path);
         }
         $purchase->delete();
-        $latest = AssetPurchaseRecord::query()->where('asset_id', $assetId)->latest('received_at')->first();
-        $purchase->asset->update([
-            'purchase_cost' => $latest?->purchase_cost,
-            'purchase_date' => $latest?->received_at,
-        ]);
+        if ($assetId && $purchase->asset) {
+            $latest = AssetPurchaseRecord::query()->where('asset_id', $assetId)->latest('received_at')->first();
+            $purchase->asset->update([
+                'purchase_cost' => $latest?->purchase_cost,
+                'purchase_date' => $latest?->received_at,
+            ]);
+        }
     }
 
     private function deleteWarrantyRecord(int $record): void

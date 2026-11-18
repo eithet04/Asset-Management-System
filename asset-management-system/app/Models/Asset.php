@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'category_id',
     'location_id',
+    'purchase_record_id',
     'current_employee_id',
     'created_by',
     'updated_by',
@@ -143,6 +144,12 @@ class Asset extends Model
     public function purchaseRecords(): HasMany
     {
         return $this->hasMany(AssetPurchaseRecord::class);
+    }
+
+    /** The purchase this asset was registered from (Phase 10), if any. */
+    public function purchaseRecord(): BelongsTo
+    {
+        return $this->belongsTo(AssetPurchaseRecord::class, 'purchase_record_id');
     }
 
     public function warranties(): HasMany

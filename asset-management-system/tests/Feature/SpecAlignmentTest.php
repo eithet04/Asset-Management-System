@@ -40,7 +40,9 @@ class SpecAlignmentTest extends TestCase
         $asset = $this->createAsset('AST-FIN');
 
         $this->actingAs($finance)->post(route('operations.purchases.store'), [
-            'asset_id' => $asset->id,
+            'item_name' => 'Finance laptop',
+            'category_id' => $asset->category_id,
+            'quantity' => 2,
             'supplier' => 'Acme Supplies',
             'purchase_order_reference' => 'PO-100',
             'purchase_cost' => '1200.50',
@@ -51,6 +53,9 @@ class SpecAlignmentTest extends TestCase
         $this->assertSame($finance->id, $purchase->recorded_by_user_id);
 
         $this->put(route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id]), [
+            'item_name' => 'Finance laptop',
+            'category_id' => $asset->category_id,
+            'quantity' => 2,
             'supplier' => 'Acme Supplies Ltd',
             'purchase_order_reference' => 'PO-100',
             'purchase_cost' => '1100',

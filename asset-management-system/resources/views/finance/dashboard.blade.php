@@ -28,9 +28,9 @@
                     @forelse ($recentPurchases as $purchase)
                         <tr>
                             <td><span class="ui-cell-main">{{ $purchase->received_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $purchase->recordedBy?->name ?? '—' }}</span></td>
-                            <td><span class="ui-cell-main">{{ $purchase->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $purchase->asset?->asset_code }}</span></td>
+                            <td><span class="ui-cell-main">{{ $purchase->quantity > 1 ? $purchase->quantity.' × ' : '' }}{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered</span></td>
                             <td><span class="ui-cell-main">{{ $purchase->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchase_order_reference ?? '—' }}</span></td>
-                            <td class="ui-col-num">{{ $money((float) $purchase->purchase_cost) }}</td>
+                            <td class="ui-col-num">{{ $money($purchase->totalCost()) }}</td>
                         </tr>
                     @empty
                         <x-table.empty colspan="4" title="No purchases recorded yet." message="Use Record purchase to add the first one." icon="purchases" />
