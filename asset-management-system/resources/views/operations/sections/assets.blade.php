@@ -75,9 +75,30 @@
                 <td>{{ $asset->location?->name ?? '—' }}</td>
                 <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
                 <td class="ui-col-actions">
+                    @php
+                        // Phase 10: only the actions this asset's status allows.
+                        $label = $asset->asset_code.' · '.$asset->name;
+                        $openAssignment = $asset->assignments->whereNull('closed_at')->first();
+                        $openRepair = $asset->maintenanceRecords->first();
+                        $returnReason = $openAssignment?->pendingReturnRequest ? $openAssignment->pendingReturnRequest->reasonLabel().': '.$openAssignment->pendingReturnRequest->reason : null;
+                    @endphp
                     <div class="ui-actions">
+                        @if ($asset->status === 'available')
+                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-assign" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}">Assign</button>
+                        @elseif ($asset->status === 'assigned' && $openAssignment)
+                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label.' from '.($formatName($asset->currentEmployee) ?? '—') }}"
+                                @if ($returnReason) data-fill-text-reason="{{ $returnReason }}" data-fill-show-reason="1" @else data-fill-hide-reason="1" @endif>Return</button>
+                        @endif
+                        @if (in_array($asset->status, ['available', 'assigned'], true) && ! ($openRepair && in_array($openRepair->status, ['requested', 'in_progress'], true)))
+                            <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="asset-transfer" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}">Transfer</button>
+                        @endif
+                        @if ($openRepair)
+                            <a class="ui-btn ui-btn-ghost ui-btn-sm" href="{{ route('operations.maintenance') }}{{ $openRepair->status === 'reported' ? '#reported' : '' }}">{{ $openRepair->status === 'reported' ? 'Problem reported' : 'With IT' }}</a>
+                        @elseif (in_array($asset->status, ['available', 'assigned', 'damaged'], true))
+                            <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="asset-send" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}">Send to IT</button>
+                        @endif
                         <a class="ui-btn ui-btn-ghost ui-btn-sm" href="{{ route('operations.history', ['asset_id' => $asset->id]) }}">History</a>
-                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-asset-{{ $asset->id }}">Edit</button>
+                        <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" data-dialog-open="edit-asset-{{ $asset->id }}">Edit</button>
                     </div>
                 </td>
             </tr>
@@ -164,6 +185,15 @@
         </tbody>
     </x-table>
 </x-card>
+
+@include('operations.partials.asset-action-dialogs', [
+    'actionDialogs' => ['assign', 'return', 'transfer', 'send'],
+    'redirectTo' => 'assets',
+    'actionEmployees' => $employees,
+    'actionDepartments' => $departments,
+    'actionLocations' => $locations,
+    'actionTechnicians' => $technicians,
+])
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')
