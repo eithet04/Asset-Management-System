@@ -52,6 +52,7 @@
 @foreach ($users as $user)
     @php($scope = 'edit-user-'.$user->id)
     <x-dialog-form :id="$scope" title="Edit user" :description="$user->name.' · '.$user->email" :action="route('admin.users.update', $user)" method="PUT">
+        <x-form.field :scope="$scope" name="email" label="Gmail address" type="email" :value="$user->email" required maxlength="255" autocomplete="off" placeholder="name@gmail.com" hint="They sign in with this address, and sign-in codes go here." />
         <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." hint="Myanmar mobile number." />
         <x-form.field :scope="$scope" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" :value="$user->role_id" />
         <x-form.field :scope="$scope" name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="Not assigned" :value="$user->employee?->department_id" />

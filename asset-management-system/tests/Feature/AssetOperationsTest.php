@@ -23,7 +23,7 @@ class AssetOperationsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_asset_controller_has_a_separate_live_dashboard_and_cannot_open_manager_approvals(): void
+    public function test_asset_controller_has_a_separate_live_dashboard_and_can_open_request_management(): void
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $category = Category::query()->create(['code' => 'CTRL-DASH', 'name' => 'Controller dashboard']);
@@ -48,7 +48,7 @@ class AssetOperationsTest extends TestCase
             ->assertOk()->assertSeeText('CTRL-DASH-01')->assertDontSeeText('No assets match these filters.');
         $this->actingAs($controller)->get(route('operations.categories'))
             ->assertOk()->assertSeeText('Controller dashboard')->assertSeeText('Read-only list');
-        $this->actingAs($controller)->get(route('operations.requests'))->assertForbidden();
+        $this->actingAs($controller)->get(route('operations.requests'))->assertOk();
         $this->actingAs($controller)->get(route('manager.dashboard'))->assertForbidden();
         $this->actingAs($controller)->get(route('admin.users'))->assertForbidden();
     }
@@ -279,19 +279,17 @@ class AssetOperationsTest extends TestCase
             'business_reason' => 'A second monitor is needed for review work.',
         ])->assertRedirect(route('employee.requests'));
         $secondRequest = AssetRequest::query()->latest('id')->firstOrFail();
-        $this->actingAs($manager)->put(route('operations.requests.review', $secondRequest), [
-            'decision' => 'approve',
-            'reviewer_remarks' => 'Approved; waiting for stock.',
-        ])->assertRedirect(route('operations.requests'));
-
         $secondAsset = Asset::query()->create([
             'category_id' => $category->id,
             'asset_code' => 'ASSET-004',
             'name' => 'Second external monitor',
             'status' => 'available',
         ]);
-        $this->actingAs($manager)->post(route('operations.requests.fulfill', $secondRequest), [
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $this->actingAs($controller)->put(route('operations.requests.review', $secondRequest), [
+            'decision' => 'approve',
             'asset_id' => $secondAsset->id,
+            'reviewer_remarks' => 'Approved and assigned.',
         ])->assertRedirect(route('operations.requests'));
         $this->assertDatabaseHas('asset_requests', [
             'id' => $secondRequest->id,
@@ -330,7 +328,7 @@ class AssetOperationsTest extends TestCase
 
     public function test_employee_request_can_be_approved_and_fulfilled_in_one_step(): void
     {
-        $manager = $this->userWithRole(User::ROLE_MANAGER);
+        $manager = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
         $category = Category::query()->create(['code' => 'MONITOR', 'name' => 'Monitor']);
         $employee = Employee::query()->create([
@@ -370,7 +368,146 @@ class AssetOperationsTest extends TestCase
             'status' => 'assigned',
             'current_employee_id' => $employee->id,
         ]);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_review')->count());
+        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_approved')->count());
+    }
+
+    public function test_admin_cancels_a_request_with_a_reason_and_the_requester_sees_it(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
+        $category = Category::query()->create(['code' => 'CANCEL-CAT', 'name' => 'Cancellation category']);
+        Employee::query()->create([
+            'user_id' => $employeeUser->id,
+            'employee_code' => 'EMP-CANCEL',
+            'first_name' => 'Casey',
+            'last_name' => 'Requester',
+        ]);
+        $this->actingAs($employeeUser)->post(route('employee.requests.store'), [
+            'category_id' => $category->id,
+            'business_reason' => 'This category is needed for the assigned project.',
+        ])->assertRedirect(route('employee.requests'));
+        $assetRequest = AssetRequest::query()->firstOrFail();
+
+        $this->actingAs($admin)->put(route('operations.requests.review', $assetRequest), [
+            'decision' => 'cancel',
+        ])->assertSessionHasErrors('cancellation_reason');
+        $this->assertSame('pending', $assetRequest->fresh()->status);
+
+        $reason = 'The request duplicates equipment already provided.';
+        $this->actingAs($admin)->put(route('operations.requests.review', $assetRequest), [
+            'decision' => 'cancel',
+            'cancellation_reason' => $reason,
+        ])->assertRedirect(route('operations.requests'));
+
+        $this->assertDatabaseHas('asset_requests', [
+            'id' => $assetRequest->id,
+            'status' => 'cancelled',
+            'cancellation_reason' => $reason,
+            'cancelled_by_user_id' => $admin->id,
+        ]);
+        $this->assertDatabaseHas('asset_request_histories', [
+            'asset_request_id' => $assetRequest->id,
+            'action' => 'cancelled',
+            'previous_status' => 'pending',
+            'new_status' => 'cancelled',
+            'performed_by_user_id' => $admin->id,
+            'remarks' => $reason,
+        ]);
+        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_cancelled')->count());
+        $this->actingAs($employeeUser)->get(route('employee.requests.show', $assetRequest))
+            ->assertOk()->assertSeeText('Cancelled')->assertSeeText($reason);
+    }
+
+    public function test_department_manager_can_submit_and_only_view_own_requests(): void
+    {
+        $department = Department::query()->create(['code' => 'REQ-DEPT-A', 'name' => 'Request department A']);
+        $otherDepartment = Department::query()->create(['code' => 'REQ-DEPT-B', 'name' => 'Request department B']);
+        $manager = $this->userWithRole(User::ROLE_DEPARTMENT_MANAGER);
+        Employee::query()->create([
+            'user_id' => $manager->id,
+            'department_id' => $department->id,
+            'employee_code' => 'REQ-MGR-A',
+            'first_name' => 'Department',
+            'last_name' => 'Manager',
+        ]);
+        $otherManager = $this->userWithRole(User::ROLE_DEPARTMENT_MANAGER);
+        Employee::query()->create([
+            'user_id' => $otherManager->id,
+            'department_id' => $otherDepartment->id,
+            'employee_code' => 'REQ-MGR-B',
+            'first_name' => 'Other',
+            'last_name' => 'Manager',
+        ]);
+        $category = Category::query()->create(['code' => 'REQ-DEPT-CAT', 'name' => 'Request category']);
+
+        $this->actingAs($manager)->post(route('operations.my-requests.store'), [
+            'category_id' => $category->id,
+            'department_id' => $otherDepartment->id,
+            'business_reason' => 'I need this category for department planning.',
+        ])->assertRedirect(route('operations.my-requests'));
+        $ownRequest = AssetRequest::query()->where('requester_user_id', $manager->id)->firstOrFail();
+
+        $this->actingAs($otherManager)->post(route('operations.my-requests.store'), [
+            'category_id' => $category->id,
+            'business_reason' => 'I need this category for a separate team.',
+        ])->assertRedirect(route('operations.my-requests'));
+
+        $this->assertSame($department->id, $ownRequest->department_id);
+        $this->actingAs($manager)->get(route('operations.my-requests'))
+            ->assertOk()->assertSeeText('department planning')->assertDontSeeText('separate team');
+        $this->actingAs($manager)->get(route('operations.requests'))->assertForbidden();
+        $this->actingAs($manager)->put(route('operations.requests.review', $ownRequest), [
+            'decision' => 'cancel', 'cancellation_reason' => 'Unauthorized action',
+        ])->assertForbidden();
+    }
+
+    public function test_requester_search_and_details_show_existing_and_available_assets(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
+        $category = Category::query()->create(['code' => 'LOOKUP-CAT', 'name' => 'Lookup category']);
+        $employee = Employee::query()->create([
+            'user_id' => $employeeUser->id,
+            'employee_code' => 'EMP-LOOKUP-7',
+            'first_name' => 'Jordan',
+            'last_name' => 'Requester',
+        ]);
+        $assigned = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'LOOKUP-ASSIGNED',
+            'name' => 'Existing assigned device',
+            'brand' => 'Acme',
+            'model' => 'One',
+            'serial_number' => 'LOOKUP-SERIAL-1',
+            'current_employee_id' => $employee->id,
+            'status' => 'assigned',
+            'condition' => 'fair',
+        ]);
+        AssetAssignment::query()->create([
+            'asset_id' => $assigned->id,
+            'employee_id' => $employee->id,
+            'assigned_at' => now()->subDays(10),
+        ]);
+        Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'LOOKUP-AVAILABLE',
+            'name' => 'Available matching device',
+            'status' => 'available',
+            'condition' => 'good',
+        ]);
+
+        $this->actingAs($employeeUser)->post(route('employee.requests.store'), [
+            'category_id' => $category->id,
+            'business_reason' => 'A second unit is needed for the project.',
+        ])->assertRedirect(route('employee.requests'));
+        $assetRequest = AssetRequest::query()->firstOrFail();
+
+        $this->actingAs($controller)->get(route('operations.requests', [
+            'q' => 'EMP-LOOKUP-7', 'requester_role' => User::ROLE_EMPLOYEE, 'category_id' => $category->id, 'status' => 'pending',
+        ]))->assertOk()->assertSeeText($employeeUser->name)->assertSeeText('EMP-LOOKUP-7');
+        $this->actingAs($controller)->get(route('operations.requests.show', $assetRequest))
+            ->assertOk()->assertSeeText('LOOKUP-ASSIGNED')->assertSeeText('LOOKUP-SERIAL-1')
+            ->assertSeeText('LOOKUP-AVAILABLE')->assertSeeText('Approve and assign');
     }
 
     public function test_employees_cannot_access_manager_operations_and_reports_export_pdf(): void

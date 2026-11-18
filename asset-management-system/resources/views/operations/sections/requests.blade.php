@@ -2,75 +2,41 @@
 
 <x-flash-messages />
 
-<x-table caption="Employee asset requests">
-    <thead><tr><th>Requester</th><th>Request</th><th>Status</th><th>Review</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+<x-table caption="Asset request management">
+    <x-slot:toolbar>
+        <form class="ui-filters" method="GET" action="{{ route('operations.requests') }}">
+            <x-form.field name="q" label="Requester" type="search" :value="$requestFilters['q'] ?? ''" placeholder="Name or employee ID" id="requester-search" />
+            <x-form.field name="department_id" label="Department" type="select" :options="$requestDepartments" placeholder="All departments" :value="$requestFilters['department_id'] ?? ''" id="request-department" />
+            <x-form.field name="requester_role" label="Requester role" type="select" :options="['employee' => 'Employee', 'department_manager' => 'Department Manager']" placeholder="All roles" :value="$requestFilters['requester_role'] ?? ''" id="request-role" />
+            <x-form.field name="category_id" label="Category" type="select" :options="$requestCategories" placeholder="All categories" :value="$requestFilters['category_id'] ?? ''" id="request-category" />
+            <x-form.field name="status" label="Status" type="select" :options="['pending' => 'Pending', 'approved' => 'Approved', 'fulfilled' => 'Fulfilled', 'cancelled' => 'Cancelled']" placeholder="All statuses" :value="$requestFilters['status'] ?? ''" id="request-status" />
+            <div class="ui-filters-actions">
+                <button class="ui-btn ui-btn-primary" type="submit">Filter</button>
+                <a class="ui-btn ui-btn-ghost" href="{{ route('operations.requests') }}">Clear</a>
+            </div>
+        </form>
+    </x-slot:toolbar>
+
+    <thead><tr><th>Request</th><th>Requester</th><th>Department</th><th>Category</th><th>Reason</th><th>Request date</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
     <tbody>
         @forelse ($requests as $assetRequest)
+            @php($requester = $assetRequest->requester)
             <tr>
+                <td><span class="ui-code">#{{ $assetRequest->id }}</span></td>
                 <td>
-                    <span class="ui-cell-main">{{ $assetRequest->requester?->name }}</span>
-                    <span class="ui-cell-sub">{{ $assetRequest->requester?->employee?->job_title ?? 'Employee' }} · {{ $assetRequest->department?->name ?? 'No department' }}</span>
-                    <span class="ui-cell-sub">{{ $assetRequest->requester?->email }}@if ($assetRequest->requester?->phone) · {{ $assetRequest->requester->phone }}@endif</span>
+                    <span class="ui-cell-main">{{ $requester?->name ?? 'Former user' }}</span>
+                    <span class="ui-cell-sub">{{ \Illuminate\Support\Str::headline($requester?->role?->slug ?? 'unknown') }}@if ($requester?->employee?->employee_code) · {{ $requester->employee->employee_code }}@endif</span>
                 </td>
-                <td><span class="ui-cell-main">{{ $assetRequest->category?->name ?? 'Any category' }}</span><span class="ui-cell-sub ui-clamp" title="{{ $assetRequest->business_reason }}">{{ $assetRequest->business_reason }}</span></td>
-                <td><x-badge :status="$assetRequest->status" />@if ($assetRequest->fulfilledAsset)<span class="ui-cell-sub ui-code">{{ $assetRequest->fulfilledAsset->asset_code }}</span>@endif</td>
-                <td>
-                    @if ($assetRequest->reviewed_at)
-                        <span class="ui-cell-main">{{ $assetRequest->reviewedBy?->name ?? 'Reviewed' }}</span>
-                        <span class="ui-cell-sub">{{ $assetRequest->reviewed_at->format('M j, Y') }}</span>
-                        @if ($assetRequest->reviewer_remarks)<span class="ui-cell-sub ui-clamp">{{ $assetRequest->reviewer_remarks }}</span>@endif
-                    @else
-                        <span class="ui-muted">Awaiting review</span>
-                    @endif
-                </td>
-                <td class="ui-col-actions">
-                    <div class="ui-actions">
-                        @if ($assetRequest->status === 'pending')
-                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="review-request-{{ $assetRequest->id }}">Review</button>
-                        @elseif ($assetRequest->status === 'approved')
-                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="fulfill-request-{{ $assetRequest->id }}">Fulfill</button>
-                        @endif
-                        <x-delete-button :action="route('operations.records.destroy', ['type' => 'request', 'record' => $assetRequest->id])" confirm="Permanently delete this asset request?" />
-                    </div>
-                </td>
+                <td>{{ $assetRequest->department?->name ?? '—' }}</td>
+                <td>{{ $assetRequest->category?->name ?? '—' }}</td>
+                <td><span class="ui-cell-sub ui-clamp" title="{{ $assetRequest->business_reason }}">{{ $assetRequest->business_reason }}</span></td>
+                <td>{{ $assetRequest->created_at?->format('M j, Y H:i') }}</td>
+                <td><x-badge :status="$assetRequest->status" /></td>
+                <td class="ui-col-actions"><a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('operations.requests.show', $assetRequest) }}">View details</a></td>
             </tr>
         @empty
-            <x-table.empty colspan="5" title="No asset requests have been submitted." message="When employees ask for equipment, their requests appear here for review." icon="requests" />
+            <x-table.empty colspan="8" title="No asset requests found." message="Change or clear the filters to see other requests." icon="requests" />
         @endforelse
     </tbody>
     <x-slot:footer>{{ $requests->links() }}</x-slot:footer>
 </x-table>
-
-@foreach ($requests as $assetRequest)
-    @if ($assetRequest->status === 'pending')
-        @php($scope = 'review-request-'.$assetRequest->id)
-        <x-dialog-form :id="$scope" title="Review request" :description="$assetRequest->requester?->name.' · '.($assetRequest->category?->name ?? 'Any category')" :action="route('operations.requests.review', $assetRequest)" method="PUT" submit="Save decision">
-            <div class="ui-field ui-field-full"><span class="ui-label">Business reason</span><p class="ui-note">{{ $assetRequest->business_reason }}</p></div>
-            <x-form.field :scope="$scope" name="decision" label="Decision" type="select" :options="['approve' => 'Approve', 'reject' => 'Reject']" required :wide="true" />
-            <x-form.field :scope="$scope" name="asset_id" label="Assign available asset (optional)" :id="$scope.'-asset'" :wide="true" hint="Assets from other categories can’t be picked.">
-                <select class="ui-control" id="{{ $scope }}-asset" name="asset_id">
-                    <option value="">Approve without assignment</option>
-                    @foreach ($availableAssets as $asset)
-                        <option value="{{ $asset->id }}" @disabled($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id) @selected(old('_dialog') === $scope && old('asset_id') == $asset->id)>{{ $asset->asset_code }} — {{ $asset->name }}</option>
-                    @endforeach
-                </select>
-            </x-form.field>
-            <x-form.field :scope="$scope" name="reviewer_remarks" label="Approval comment / rejection reason" maxlength="5000" placeholder="Required when rejecting" :wide="true" />
-        </x-dialog-form>
-    @elseif ($assetRequest->status === 'approved')
-        @php($scope = 'fulfill-request-'.$assetRequest->id)
-        <x-dialog-form :id="$scope" title="Fulfill request" :description="$assetRequest->requester?->name.' · '.($assetRequest->category?->name ?? 'Any category')" :action="route('operations.requests.fulfill', $assetRequest)" submit="Fulfill request" size="sm">
-            @if ($assetRequest->reviewer_remarks)
-                <div class="ui-field ui-field-full"><span class="ui-label">Approval comment</span><p class="ui-note">{{ $assetRequest->reviewer_remarks }}</p></div>
-            @endif
-            <x-form.field :scope="$scope" name="asset_id" label="Assign available asset" :id="$scope.'-asset'" :wide="true" required>
-                <select class="ui-control" id="{{ $scope }}-asset" name="asset_id" required>
-                    <option value="">Select asset</option>
-                    @foreach ($availableAssets as $asset)
-                        <option value="{{ $asset->id }}" @disabled($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id)>{{ $asset->asset_code }} — {{ $asset->name }}</option>
-                    @endforeach
-                </select>
-            </x-form.field>
-        </x-dialog-form>
-    @endif
-@endforeach

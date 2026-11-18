@@ -15,7 +15,7 @@
         'returns' => 'Close active assignments and set each asset’s next status.',
         'transfers' => 'Move an asset to a new holder or location. Every move is kept in the history.',
         'status' => 'Statuses: Available, Assigned, Under maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.',
-        'requests' => 'Approve or reject employee requests, and assign an available asset when you approve.',
+        'requests' => 'Review requests, inspect existing allocations, assign matching available assets, or cancel with a reason.',
         'my-requests' => 'Ask for equipment and follow each request until it is fulfilled.',
         'history' => 'Registration, assignment, return, transfer, maintenance and status events, with who did them.',
         'reports' => 'View and download the asset register, assignments, availability, grouped counts and movement history.',

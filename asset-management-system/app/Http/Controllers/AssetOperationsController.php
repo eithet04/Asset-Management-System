@@ -11,6 +11,7 @@ use App\Models\AssetAssignment;
 use App\Models\AssetDisposal;
 use App\Models\AssetPurchaseRecord;
 use App\Models\AssetRequest;
+use App\Models\AssetRequestHistory;
 use App\Models\AssetReturn;
 use App\Models\AssetReturnRequest;
 use App\Models\AssetStatusHistory;
@@ -84,6 +85,13 @@ class AssetOperationsController extends Controller
         $maintenanceStatus = $section === 'maintenance'
             ? $request->validate(['status' => ['nullable', Rule::in(['requested', 'in_progress', 'completed'])]])['status'] ?? null
             : null;
+        $requestFilters = $section === 'requests' ? $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'requester_role' => ['nullable', Rule::in([User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER])],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'fulfilled', 'cancelled'])],
+        ]) : [];
 
         $data = match ($section) {
             'assignments' => [
@@ -155,16 +163,20 @@ class AssetOperationsController extends Controller
             ],
             'reports' => $this->reportData($reportType, $request->user()),
             'requests' => [
-                'requests' => AssetRequest::query()->with(['requester.employee.department', 'category', 'department', 'reviewedBy', 'fulfilledAsset'])
-                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('requester.employee', fn (Builder $employee) => $employee->where('department_id', $this->departmentId($request->user()))))
-                    ->latest()->paginate(20),
-                'availableAssets' => $this->availableAssets($request->user())->get(),
+                'requests' => $this->assetRequestQuery($requestFilters)
+                    ->with([
+                        'requester.role', 'requester.employee.department', 'requester.employee.assets.category',
+                        'requester.employee.assets.currentAssignment', 'category', 'department', 'reviewedBy',
+                        'fulfilledAsset', 'cancelledBy',
+                    ])->latest()->paginate(20)->withQueryString(),
+                'requestFilters' => $requestFilters,
+                'requestDepartments' => Department::query()->orderBy('name')->pluck('name', 'id')->all(),
+                'requestCategories' => Category::query()->orderBy('name')->pluck('name', 'id')->all(),
             ],
             'my-requests' => [
-                'requests' => AssetRequest::query()->with(['category', 'department', 'reviewedBy', 'fulfilledAsset'])
+                'requests' => AssetRequest::query()->with(['category', 'department', 'reviewedBy', 'fulfilledAsset', 'cancelledBy'])
                     ->where('requester_user_id', $request->user()->id)->latest()->paginate(20),
                 'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
-                'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
             ],
             'purchases' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -1110,7 +1122,6 @@ class AssetOperationsController extends Controller
             'assignment' => 'assignments',
             'return' => 'returns',
             'transfer' => 'transfers',
-            'request' => 'requests',
             'purchase' => 'purchases',
             'warranty', 'claim' => 'warranties',
             'verification' => 'verification',
@@ -1119,8 +1130,7 @@ class AssetOperationsController extends Controller
             'notification' => 'notifications',
             default => abort(404),
         };
-        if (! ($type === 'request' && $request->user()->role?->slug === 'employee')
-            && ! ($type === 'notification' && $request->user()->role?->slug === 'employee')) {
+        if (! ($type === 'notification' && $request->user()->role?->slug === 'employee')) {
             $this->authorizeMutation($request->user(), $section);
         }
 
@@ -1137,9 +1147,6 @@ class AssetOperationsController extends Controller
                     abort_unless($this->departmentAssetQuery($request->user())->whereKey($transfer->asset_id)->exists(), 403);
                 }
                 $transfer->delete();
-                break;
-            case 'request':
-                $this->deleteRequestRecord($request, $record);
                 break;
             case 'purchase':
                 abort_if($request->user()->role?->slug === User::ROLE_FINANCE_OFFICER, 403,
@@ -1365,19 +1372,6 @@ class AssetOperationsController extends Controller
         });
     }
 
-    private function deleteRequestRecord(Request $request, int $record): void
-    {
-        $assetRequest = AssetRequest::query()->with('requester.employee')->findOrFail($record);
-        if ($request->user()->role?->slug === 'employee') {
-            abort_unless($assetRequest->requester_user_id === $request->user()->id
-                && $assetRequest->status === 'pending', 403);
-        }
-        if ($this->isDepartmentManager($request->user())) {
-            abort_unless($assetRequest->requester?->employee?->department_id === $this->departmentId($request->user()), 403);
-        }
-        $assetRequest->delete();
-    }
-
     private function deletePurchaseRecord(int $record): void
     {
         $purchase = AssetPurchaseRecord::query()->findOrFail($record);
@@ -1481,61 +1475,110 @@ class AssetOperationsController extends Controller
 
     public function storeRequest(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        abort_unless(in_array($user->role?->slug, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
         $validated = $request->validate([
-            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('is_active', true)],
-            'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'business_reason' => ['required', 'string', 'min:10', 'max:3500'],
-            'requested_asset' => ['required', 'string', 'max:255'],
+            'requested_asset' => ['nullable', 'string', 'max:255'],
             'additional_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
-        $businessReason = "Requested asset: {$validated['requested_asset']}\n\n{$validated['business_reason']}";
+        $employee = $user->employee;
+        $departmentId = $employee?->department_id;
+        if ($user->role?->slug === User::ROLE_DEPARTMENT_MANAGER) {
+            abort_unless($departmentId, 422, 'Your account must be linked to a department before you can submit a request.');
+        }
+
+        $businessReason = $validated['business_reason'];
+        if (! empty($validated['requested_asset'])) {
+            $businessReason = "Requested asset: {$validated['requested_asset']}\n\n{$businessReason}";
+        }
         if (! empty($validated['additional_remarks'])) {
             $businessReason .= "\n\nAdditional remarks: {$validated['additional_remarks']}";
         }
-        $departmentId = $request->user()->employee?->department_id ?? ($validated['department_id'] ?? null);
-        AssetRequest::query()->create([
-            'category_id' => $validated['category_id'] ?? null,
-            'business_reason' => $businessReason,
-            'requester_user_id' => $request->user()->id,
-            'department_id' => $departmentId,
-        ]);
+
+        $assetRequest = DB::transaction(function () use ($validated, $businessReason, $departmentId, $user): AssetRequest {
+            $assetRequest = AssetRequest::query()->create([
+                'category_id' => $validated['category_id'],
+                'business_reason' => $businessReason,
+                'requester_user_id' => $user->id,
+                'department_id' => $departmentId,
+                'status' => 'pending',
+            ]);
+            $this->recordRequestHistory($assetRequest, 'submitted', null, 'pending', $user);
+
+            return $assetRequest;
+        });
+
         $this->notifyRoleUsers(
             'asset_request',
             'New asset request',
-            "{$request->user()->name} submitted an asset request for review.",
+            "{$user->name} submitted an asset request for review.",
             route('operations.requests'),
-            ['requester_user_id' => $request->user()->id],
-            [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_DEPARTMENT_MANAGER],
+            ['request_id' => $assetRequest->id, 'requester_user_id' => $user->id],
+            [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
             $departmentId,
         );
 
-        return to_route('employee.requests')->with('status', 'Your asset request has been submitted for approval.');
+        return to_route($user->role?->slug === User::ROLE_EMPLOYEE ? 'employee.requests' : 'operations.my-requests')
+            ->with('status', 'Your asset request has been submitted for approval.');
     }
 
-    public function destroyOwnRequest(Request $request, AssetRequest $assetRequest): RedirectResponse
+    public function showRequest(Request $request, AssetRequest $assetRequest): View
     {
-        abort_unless($assetRequest->requester_user_id === $request->user()->id
-            && $assetRequest->status === 'pending', 403);
-        $assetRequest->delete();
+        $user = $request->user();
+        $role = $user->role?->slug;
+        $canManage = in_array($role, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true);
+        $canReadAll = $role === User::ROLE_MANAGER;
+        $isRequester = $assetRequest->requester_user_id === $user->id
+            && in_array($role, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true);
+        abort_unless($canManage || $canReadAll || $isRequester, 403);
 
-        return to_route('employee.requests')->with('status', 'Asset request permanently deleted.');
+        $assetRequest->load([
+            'requester.role', 'requester.employee.department', 'category', 'department', 'reviewedBy',
+            'fulfilledAsset.category', 'cancelledBy', 'history.performedBy', 'history.asset',
+        ]);
+        $requesterEmployee = $assetRequest->requester?->employee;
+        $assignedAssets = $requesterEmployee
+            ? $requesterEmployee->assets()
+                ->with(['category', 'currentAssignment'])
+                ->where('status', 'assigned')
+                ->orderBy('asset_code')
+                ->get()
+            : collect();
+        $availableAssets = Asset::query()->with(['category', 'location'])
+            ->where('status', 'available')
+            ->whereNull('current_employee_id')
+            ->when($assetRequest->category_id, fn (Builder $query, int $categoryId) => $query->where('category_id', $categoryId))
+            ->orderBy('asset_code')->get();
+
+        return view('operations.request-details', [
+            'assetRequest' => $assetRequest,
+            'assignedAssets' => $assignedAssets,
+            'availableAssets' => $availableAssets,
+            'canManage' => $canManage,
+            'requesterRole' => $assetRequest->requester?->role?->slug,
+        ]);
     }
 
     public function updateOwnRequest(Request $request, AssetRequest $assetRequest): RedirectResponse
     {
         abort_unless($assetRequest->requester_user_id === $request->user()->id
-            && $assetRequest->status === 'pending', 403);
+            && $assetRequest->status === 'pending'
+            && in_array($request->user()->role?->slug, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
         $validated = $request->validate([
-            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('is_active', true)],
-            'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'business_reason' => ['required', 'string', 'min:10', 'max:5000'],
         ]);
-        if ($request->user()->employee?->department_id) {
-            $validated['department_id'] = $request->user()->employee->department_id;
-        }
-        $assetRequest->update($validated);
+        $assetRequest->update([
+            'category_id' => $validated['category_id'],
+            'department_id' => $request->user()->employee?->department_id,
+            'business_reason' => $validated['business_reason'],
+        ]);
+        $this->recordRequestHistory($assetRequest, 'updated', 'pending', 'pending', $request->user());
 
-        return to_route('employee.requests')->with('status', 'Asset request updated.');
+        return to_route($request->user()->role?->slug === User::ROLE_EMPLOYEE ? 'employee.requests' : 'operations.my-requests')
+            ->with('status', 'Asset request updated.');
     }
 
     public function destroyOwnNotification(Request $request, string $notification): RedirectResponse
@@ -1547,76 +1590,88 @@ class AssetOperationsController extends Controller
 
     public function reviewRequest(Request $request, AssetRequest $assetRequest): RedirectResponse
     {
-        $this->authorizeMutation($request->user(), 'requests');
-        if ($this->isDepartmentManager($request->user())) {
-            abort_unless($assetRequest->requester->employee?->department_id === $this->departmentId($request->user()), 403);
-        }
+        $this->authorizeRequestManagement($request->user());
+        $decision = $request->input('decision');
         $validated = $request->validate([
-            'decision' => ['required', Rule::in(['approve', 'reject'])],
-            'asset_id' => ['nullable', 'exists:assets,id'],
-            'reviewer_remarks' => [
-                $this->isDepartmentManager($request->user()) && $request->input('decision') === 'reject' ? 'required' : 'nullable',
-                'string',
-                'max:5000',
-            ],
+            'decision' => ['required', Rule::in(['approve', 'cancel'])],
+            'asset_id' => [Rule::requiredIf($decision === 'approve'), Rule::prohibitedIf($decision !== 'approve'), 'nullable', 'integer', 'exists:assets,id'],
+            'reviewer_remarks' => ['nullable', 'string', 'max:5000'],
+            'cancellation_reason' => [Rule::requiredIf($decision === 'cancel'), Rule::prohibitedIf($decision !== 'cancel'), 'nullable', 'string', 'min:5', 'max:5000'],
         ]);
 
         DB::transaction(function () use ($validated, $request, $assetRequest): void {
             $assetRequest = AssetRequest::query()->lockForUpdate()->findOrFail($assetRequest->id);
-            abort_unless($assetRequest->status === 'pending', 422, 'Only pending requests can be reviewed.');
-            abort_if($validated['decision'] === 'reject' && ! empty($validated['asset_id']), 422,
-                'An asset can only be selected when approving a request.');
-            $state = $validated['decision'] === 'approve' ? 'approved' : 'rejected';
+            abort_unless($assetRequest->status === 'pending', 422, 'Only pending requests can be approved or cancelled.');
+
+            $requester = User::query()->with(['employee.department', 'role'])->find($assetRequest->requester_user_id);
+            abort_unless($requester, 422, 'The requester account is no longer available.');
+            $previousStatus = $assetRequest->status;
+
+            if ($validated['decision'] === 'cancel') {
+                $assetRequest->update([
+                    'status' => 'cancelled',
+                    'reviewed_by_user_id' => $request->user()->id,
+                    'reviewed_at' => now(),
+                    'cancelled_by_user_id' => $request->user()->id,
+                    'cancelled_at' => now(),
+                    'cancellation_reason' => $validated['cancellation_reason'],
+                ]);
+                $this->recordRequestHistory($assetRequest, 'cancelled', $previousStatus, 'cancelled', $request->user(), null, $validated['cancellation_reason']);
+                $requester->notify(new AssetOperationNotification(
+                    kind: 'asset_request_cancelled',
+                    title: 'Asset request cancelled',
+                    message: "Your request for {$assetRequest->category?->name} was cancelled. Reason: {$validated['cancellation_reason']}",
+                    url: $this->requesterRequestsUrl($requester),
+                    details: ['request_id' => $assetRequest->id, 'status' => 'cancelled', 'action_at' => now()->toIso8601String()],
+                ));
+
+                return;
+            }
+
+            $asset = Asset::query()->with('category')->lockForUpdate()->findOrFail($validated['asset_id']);
+            abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
+                'The selected asset is no longer available.');
+            abort_if($asset->category_id !== $assetRequest->category_id, 422,
+                'The selected asset does not match the requested category.');
+            abort_if(AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
+                'The selected asset already has an active assignment.');
+
+            $employee = Employee::query()->where('user_id', $requester->id)->where('employment_status', 'active')->first();
+            abort_unless($employee && $requester->is_active, 422,
+                'An active employee profile is required before assigning an asset.');
+
             $assetRequest->update([
-                'status' => $state,
+                'status' => 'fulfilled',
                 'reviewed_by_user_id' => $request->user()->id,
                 'reviewed_at' => now(),
                 'reviewer_remarks' => $validated['reviewer_remarks'] ?? null,
+                'fulfilled_asset_id' => $asset->id,
             ]);
-
-            if ($validated['decision'] === 'approve' && ! empty($validated['asset_id'])) {
-                $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-                abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
-                    'The selected asset is no longer available.');
-                if ($this->isDepartmentManager($request->user())) {
-                    abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
-                }
-                abort_if($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id, 422,
-                    'The selected asset does not match the requested category.');
-                $employee = Employee::query()->where('user_id', $assetRequest->requester_user_id)
-                    ->where('employment_status', 'active')
-                    ->whereHas('user', fn (Builder $query) => $query->where('is_active', true))
-                    ->first();
-                abort_unless($employee, 422,
-                    'Create and link an active employee record for this user before assigning an asset.');
-                if ($this->isDepartmentManager($request->user())) {
-                    abort_unless($employee->department_id === $this->departmentId($request->user()), 403);
-                }
-                $this->assignLockedAsset($asset, $employee, $request, 'Assigned when approving asset request #'.$assetRequest->id);
-                $assetRequest->update(['status' => 'fulfilled', 'fulfilled_asset_id' => $asset->id]);
+            $this->recordRequestHistory($assetRequest, 'approved', $previousStatus, 'fulfilled', $request->user(), $asset, $validated['reviewer_remarks'] ?? null);
+            $this->recordRequestHistory($assetRequest, 'asset_selected', 'pending', 'fulfilled', $request->user(), $asset);
+            $remarks = 'Assigned to fulfill request #'.$assetRequest->id;
+            if (! empty($validated['reviewer_remarks'])) {
+                $remarks .= ': '.$validated['reviewer_remarks'];
             }
-            if ($assetRequest->fulfilled_asset_id) {
-                $this->recordActivity($assetRequest->fulfilledAsset, $request, 'request_reviewed',
-                    "Asset request #{$assetRequest->id} was {$assetRequest->status}.", ['request_id' => $assetRequest->id]);
-            }
-            $assetRequest->requester->notify(new AssetOperationNotification(
-                kind: 'asset_request_review',
-                title: 'Asset request reviewed',
-                message: "Your asset request was {$assetRequest->status}.",
-                url: route('employee.requests'),
-                details: ['request_id' => $assetRequest->id, 'status' => $assetRequest->status],
+            $this->assignLockedAsset($asset, $employee, $request, $remarks, false);
+            $this->recordRequestHistory($assetRequest, 'asset_assigned', 'pending', 'fulfilled', $request->user(), $asset, $validated['reviewer_remarks'] ?? null);
+            $requester->notify(new AssetOperationNotification(
+                kind: 'asset_request_approved',
+                title: 'Asset request approved',
+                message: "Your request for {$asset->category?->name} was approved. {$asset->name} ({$asset->asset_code}) has been assigned to you.",
+                url: $this->requesterRequestsUrl($requester),
+                details: ['request_id' => $assetRequest->id, 'asset_id' => $asset->id, 'status' => 'fulfilled', 'action_at' => now()->toIso8601String()],
             ));
         });
 
-        return to_route('operations.requests')->with('status', 'Asset request reviewed.');
+        return to_route('operations.requests')->with('status', $validated['decision'] === 'approve'
+            ? 'Request approved and asset assigned.'
+            : 'Request cancelled with a recorded reason.');
     }
 
     public function fulfillRequest(Request $request, AssetRequest $assetRequest): RedirectResponse
     {
-        $this->authorizeMutation($request->user(), 'requests');
-        if ($this->isDepartmentManager($request->user())) {
-            abort_unless($assetRequest->requester->employee?->department_id === $this->departmentId($request->user()), 403);
-        }
+        $this->authorizeRequestManagement($request->user());
         $validated = $request->validate(['asset_id' => ['required', 'exists:assets,id']]);
 
         DB::transaction(function () use ($validated, $request, $assetRequest): void {
@@ -1626,9 +1681,8 @@ class AssetOperationsController extends Controller
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
             abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
                 'The selected asset is no longer available.');
-            if ($this->isDepartmentManager($request->user())) {
-                abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
-            }
+            abort_if(AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
+                'The selected asset already has an active assignment.');
             abort_if($assetRequest->category_id && $asset->category_id !== $assetRequest->category_id, 422,
                 'The selected asset does not match the requested category.');
             $employee = Employee::query()->where('user_id', $assetRequest->requester_user_id)
@@ -1636,27 +1690,26 @@ class AssetOperationsController extends Controller
                 ->whereHas('user', fn (Builder $query) => $query->where('is_active', true))
                 ->first();
             abort_unless($employee, 422, 'An active employee profile is required to fulfill this request.');
-            if ($this->isDepartmentManager($request->user())) {
-                abort_unless($employee->department_id === $this->departmentId($request->user()), 403);
-            }
-
-            $this->assignLockedAsset($asset, $employee, $request, 'Assigned to fulfill asset request #'.$assetRequest->id);
+            $previousStatus = $assetRequest->status;
             $assetRequest->update(['status' => 'fulfilled', 'fulfilled_asset_id' => $asset->id]);
+            $this->recordRequestHistory($assetRequest, 'asset_selected', $previousStatus, 'fulfilled', $request->user(), $asset);
+            $this->assignLockedAsset($asset, $employee, $request, 'Assigned to fulfill asset request #'.$assetRequest->id, false);
+            $this->recordRequestHistory($assetRequest, 'asset_assigned', $previousStatus, 'fulfilled', $request->user(), $asset);
             $this->recordActivity($asset, $request, 'request_fulfilled',
                 "Asset request #{$assetRequest->id} was fulfilled.", ['request_id' => $assetRequest->id]);
             $assetRequest->requester->notify(new AssetOperationNotification(
-                kind: 'asset_request_fulfilled',
-                title: 'Your asset request is fulfilled',
+                kind: 'asset_request_approved',
+                title: 'Asset request approved',
                 message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
-                url: route('employee.requests'),
-                details: ['request_id' => $assetRequest->id, 'asset_id' => $asset->id],
+                url: $this->requesterRequestsUrl($assetRequest->requester),
+                details: ['request_id' => $assetRequest->id, 'asset_id' => $asset->id, 'status' => 'fulfilled', 'action_at' => now()->toIso8601String()],
             ));
         });
 
         return to_route('operations.requests')->with('status', 'Approved request fulfilled with the selected asset.');
     }
 
-    private function assignLockedAsset(Asset $asset, Employee $employee, Request $request, string $remarks): void
+    private function assignLockedAsset(Asset $asset, Employee $employee, Request $request, string $remarks, bool $notifyEmployee = true): void
     {
         $oldStatus = $asset->status;
         AssetAssignment::query()->create([
@@ -1678,13 +1731,15 @@ class AssetOperationsController extends Controller
             'previous_status' => $oldStatus,
             'status' => $asset->status,
         ]);
-        $employee->user?->notify(new AssetOperationNotification(
+        if ($notifyEmployee) {
+            $employee->user?->notify(new AssetOperationNotification(
             kind: 'asset_assignment',
             title: 'Asset assigned to you',
             message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
             url: route('employee.dashboard'),
             details: ['asset_id' => $asset->id],
-        ));
+            ));
+        }
     }
 
     private function recordStatusChange(
@@ -1728,6 +1783,56 @@ class AssetOperationsController extends Controller
             'details' => $details ?: null,
             'occurred_at' => $occurredAt ?? now(),
         ]);
+    }
+
+    private function recordRequestHistory(
+        AssetRequest $assetRequest,
+        string $action,
+        ?string $previousStatus,
+        string $newStatus,
+        User $performedBy,
+        ?Asset $asset = null,
+        ?string $remarks = null,
+    ): void {
+        AssetRequestHistory::query()->create([
+            'asset_request_id' => $assetRequest->id,
+            'action' => $action,
+            'previous_status' => $previousStatus,
+            'new_status' => $newStatus,
+            'performed_by_user_id' => $performedBy->id,
+            'asset_id' => $asset?->id,
+            'remarks' => $remarks,
+            'created_at' => now(),
+        ]);
+    }
+
+    private function requesterRequestsUrl(User $requester): string
+    {
+        return $requester->role?->slug === User::ROLE_EMPLOYEE
+            ? route('employee.requests')
+            : route('operations.my-requests');
+    }
+
+    private function assetRequestQuery(array $filters): Builder
+    {
+        return AssetRequest::query()
+            ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
+                $like = '%'.mb_strtolower($term).'%';
+                $query->whereHas('requester', fn (Builder $requester) => $requester
+                    ->whereRaw('LOWER(name) LIKE ?', [$like])
+                    ->orWhereHas('employee', fn (Builder $employee) => $employee
+                        ->whereRaw('LOWER(employee_code) LIKE ?', [$like])
+                        ->orWhereRaw("LOWER(first_name || ' ' || last_name) LIKE ?", [$like])));
+            })
+            ->when($filters['department_id'] ?? null, fn (Builder $query, int $departmentId) => $query->where('department_id', $departmentId))
+            ->when($filters['requester_role'] ?? null, fn (Builder $query, string $role) => $query->whereHas('requester.role', fn (Builder $roleQuery) => $roleQuery->where('slug', $role)))
+            ->when($filters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->where('category_id', $categoryId))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
+    }
+
+    private function authorizeRequestManagement(User $user): void
+    {
+        abort_unless(in_array($user->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
     }
 
     private function notifyRoleUsers(
@@ -1778,15 +1883,18 @@ class AssetOperationsController extends Controller
     private function authorizeSection(User $user, string $section): void
     {
         $role = $user->role?->slug;
+        if ($section === 'my-requests') {
+            abort_unless(in_array($role, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
+        }
         $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER];
         if (in_array($role, $fullAccessRoles, true)) {
             return;
         }
 
         $allowedSections = match ($role) {
-            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories'],
+            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories', 'requests'],
             User::ROLE_EMPLOYEE => ['my-requests', 'notifications'],
-            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'requests', 'people', 'notifications'],
+            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'my-requests', 'people', 'notifications'],
             User::ROLE_IT_TECHNICIAN => ['maintenance', 'history', 'notifications'],
             User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],

@@ -6,11 +6,13 @@ use App\Models\Asset;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Department;
+use App\Models\Employee;
 use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AdminManagementTest extends TestCase
@@ -354,6 +356,50 @@ class AdminManagementTest extends TestCase
         ])->assertRedirect(route('admin.users'));
 
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_active' => true]);
+    }
+
+    public function test_admin_can_change_a_users_gmail_address(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $employee->update(['email' => 'old.name@gmail.com', 'password' => 'Secure-password1!']);
+        Employee::createForUser($employee);
+        DB::table('password_reset_tokens')->insert(['email' => 'old.name@gmail.com', 'token' => 'x', 'created_at' => now()]);
+
+        $this->actingAs($admin)->get(route('admin.users'))->assertOk()->assertSee('value="old.name@gmail.com"', false);
+        $this->actingAs($admin)->put(route('admin.users.update', $employee), [
+            'email' => '  New.Name@Gmail.com ',
+            'role_id' => $employee->role_id,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.users'))->assertSessionHasNoErrors();
+
+        $this->assertSame('new.name@gmail.com', $employee->fresh()->email);
+        $this->assertDatabaseHas('employees', ['user_id' => $employee->id, 'email' => 'new.name@gmail.com']);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'old.name@gmail.com']);
+        $this->assertSame(1, $employee->notifications()->where('data->title', 'Sign-in Gmail changed')->count());
+
+        // The new address works for signing in.
+        auth()->logout();
+        $this->post(route('login.store'), ['identifier' => 'new.name@gmail.com', 'password' => 'Secure-password1!'])
+            ->assertRedirect(route('employee.dashboard'));
+    }
+
+    public function test_a_users_gmail_must_be_a_unique_gmail_address(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $other = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $originalEmail = $employee->email;
+
+        foreach (['someone@yahoo.com', $other->email, '', 'not-an-email'] as $email) {
+            $this->actingAs($admin)->put(route('admin.users.update', $employee), [
+                'email' => $email,
+                'role_id' => $employee->role_id,
+                'is_active' => '1',
+            ])->assertSessionHasErrors('email');
+        }
+
+        $this->assertSame($originalEmail, $employee->fresh()->email);
     }
 
     public function test_admin_can_assign_a_new_role_and_department_to_a_user(): void

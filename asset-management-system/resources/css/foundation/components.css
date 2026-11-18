@@ -562,6 +562,30 @@ textarea.ui-control {
     font-weight: 600;
 }
 
+.ui-definition-list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+}
+
+.ui-definition-list > div {
+    display: grid;
+    grid-template-columns: minmax(8rem, 0.7fr) minmax(0, 1.3fr);
+    gap: var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    padding-bottom: var(--space-2);
+}
+
+.ui-definition-list dt {
+    color: var(--color-subtle);
+    font-size: var(--text-sm);
+}
+
+.ui-definition-list dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
 /* Filters bar above a table */
 
 .ui-filters {
@@ -753,6 +777,11 @@ textarea.ui-control {
 
 /* Phones: still two per row, with tighter cards so the numbers stay in view */
 @media (max-width: 640px) {
+    .ui-definition-list > div {
+        grid-template-columns: 1fr;
+        gap: var(--space-1);
+    }
+
     .ui-stat-grid {
         gap: var(--space-3);
     }

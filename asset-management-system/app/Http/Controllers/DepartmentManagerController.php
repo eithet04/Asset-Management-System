@@ -6,7 +6,6 @@ use App\Models\Asset;
 use App\Models\AssetRequest;
 use App\Models\Department;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -27,8 +26,7 @@ class DepartmentManagerController extends Controller
             ->with(['category', 'currentEmployee', 'location'])
             ->orderBy('asset_code')
             ->get();
-        $requestQuery = AssetRequest::query()
-            ->whereHas('requester.employee', fn (Builder $query) => $query->where('department_id', $departmentId));
+        $requestQuery = AssetRequest::query()->where('requester_user_id', $manager->id);
         $recentRequests = (clone $requestQuery)
             ->with(['requester.employee.department', 'category', 'reviewedBy', 'fulfilledAsset'])
             ->latest()

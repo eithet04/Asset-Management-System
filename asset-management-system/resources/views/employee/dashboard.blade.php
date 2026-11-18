@@ -71,8 +71,7 @@
     </div>
 
     <x-dialog-form id="asset-request" title="Request an asset" description="Tell your manager what equipment you need and why." :action="route('employee.requests.store')" submit="Submit request">
-        <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" scope="asset-request" />
-        <x-form.field name="requested_asset" label="Requested asset" required maxlength="255" placeholder="Asset or equipment name" scope="asset-request" />
+        <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" required scope="asset-request" />
         <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" scope="asset-request" />
         <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" scope="asset-request" />
     </x-dialog-form>
