@@ -111,18 +111,13 @@ final class Navigation
             self::link('Reports', 'reports', 'operations.reports'),
             self::link('Asset history', 'history', 'operations.history'),
         ]);
+        // Phase 11: assignments, returns, transfers and requests are one page (tabs by role).
+        $assetOperations = self::link('Asset operations', 'assignments', 'operations.assignments', ['badge' => 'pendingRequests']);
         $dailyOperations = self::group('Daily operations', 'assignments', [
-            self::link('Assignments & returns', 'assignments', 'operations.assignments'),
-            self::link('Transfers', 'transfers', 'operations.transfers'),
-            self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
+            $assetOperations,
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
-        // Phase 10: only Admin and the Asset Controller transfer assets.
-        $managerOperations = self::group('Daily operations', 'assignments', [
-            self::link('Assignments & returns', 'assignments', 'operations.assignments'),
-            self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
-            self::link('Maintenance', 'maintenance', 'operations.maintenance'),
-        ]);
+        $managerOperations = $dailyOperations;
         $purchasing = self::group('Purchasing', 'purchases', [
             self::link('Purchases', 'purchases', 'operations.purchases'),
             self::link('Warranties', 'warranties', 'operations.warranties'),
@@ -144,7 +139,9 @@ final class Navigation
                 ]),
                 $dailyOperations,
                 $purchasing,
-                $audit,
+                self::group('Disposal', 'disposals', [
+                    self::link('Disposals', 'disposals', 'operations.disposals'),
+                ]),
                 $reports,
                 self::group('Administration', 'settings', [
                     self::link('Locations', 'locations', 'admin.locations'),
@@ -163,9 +160,6 @@ final class Navigation
                 ]),
                 $managerOperations,
                 $purchasing,
-                self::group('Audit', 'verification', [
-                    self::link('Verification', 'verification', 'operations.verification'),
-                ]),
                 $reports,
             ],
             User::ROLE_ASSET_CONTROLLER => [
@@ -177,12 +171,7 @@ final class Navigation
                     self::link('Categories', 'categories', 'operations.categories'),
                     self::link('Status & condition', 'status', 'operations.status'),
                 ]),
-                self::group('Daily operations', 'assignments', [
-                    self::link('Assignments & returns', 'assignments', 'operations.assignments'),
-                    self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
-                    self::link('Transfers', 'transfers', 'operations.transfers'),
-                    self::link('Maintenance', 'maintenance', 'operations.maintenance'),
-                ]),
+                $dailyOperations,
                 $audit,
                 $reports,
             ],

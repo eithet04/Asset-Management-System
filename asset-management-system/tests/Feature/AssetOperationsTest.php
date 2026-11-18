@@ -48,7 +48,9 @@ class AssetOperationsTest extends TestCase
             ->assertOk()->assertSeeText('CTRL-DASH-01')->assertDontSeeText('No assets match these filters.');
         $this->actingAs($controller)->get(route('operations.categories'))
             ->assertOk()->assertSeeText('Controller dashboard')->assertSeeText('Read-only list');
-        $this->actingAs($controller)->get(route('operations.requests'))->assertOk();
+        // Phase 11: requests are a tab on the Asset operations page.
+        $this->actingAs($controller)->get(route('operations.requests'))->assertRedirect(route('operations.assignments').'#requests');
+        $this->actingAs($controller)->get(route('operations.assignments'))->assertOk()->assertSee('id="requests"', false);
         $this->actingAs($controller)->get(route('manager.dashboard'))->assertForbidden();
         $this->actingAs($controller)->get(route('admin.users'))->assertForbidden();
     }
@@ -502,7 +504,7 @@ class AssetOperationsTest extends TestCase
         ])->assertRedirect(route('employee.requests'));
         $assetRequest = AssetRequest::query()->firstOrFail();
 
-        $this->actingAs($controller)->get(route('operations.requests', [
+        $this->actingAs($controller)->followingRedirects()->get(route('operations.requests', [
             'q' => 'EMP-LOOKUP-7', 'requester_role' => User::ROLE_EMPLOYEE, 'category_id' => $category->id, 'status' => 'pending',
         ]))->assertOk()->assertSeeText($employeeUser->name)->assertSeeText('EMP-LOOKUP-7');
         $this->actingAs($controller)->get(route('operations.requests.show', $assetRequest))
@@ -543,7 +545,7 @@ class AssetOperationsTest extends TestCase
             'status' => 'available',
         ]);
 
-        foreach (['assignments', 'status', 'requests', 'reports', 'history'] as $page) {
+        foreach (['assignments', 'status', 'reports', 'history'] as $page) {
             $this->actingAs($manager)->get(route("operations.{$page}"))
                 ->assertOk()
                 ->assertSee('class="app-nav"', false);

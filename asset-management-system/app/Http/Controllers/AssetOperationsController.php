@@ -38,6 +38,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AssetOperationsController extends Controller
 {
@@ -54,7 +55,7 @@ class AssetOperationsController extends Controller
         $this->authorizeSection($request->user(), $section);
 
         $titles = [
-            'assignments' => 'Assignments & returns',
+            'assignments' => 'Asset operations',
             'returns' => 'Returns',
             'transfers' => 'Transfers',
             'status' => $this->isDepartmentManager($request->user()) ? 'Department assets' : 'Status & condition',
@@ -85,7 +86,7 @@ class AssetOperationsController extends Controller
         $maintenanceStatus = $section === 'maintenance'
             ? $request->validate(['status' => ['nullable', Rule::in(array_keys(MaintenanceRecord::STATUSES))]])['status'] ?? null
             : null;
-        $requestFilters = $section === 'requests' ? $request->validate([
+        $requestFilters = in_array($section, ['requests', 'assignments'], true) ? $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'requester_role' => ['nullable', Rule::in([User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER])],
@@ -93,8 +94,36 @@ class AssetOperationsController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'approved', 'fulfilled', 'cancelled'])],
         ]) : [];
 
+        $transfersData = fn (): array => [
+            'transferAssets' => Asset::query()->with(['currentEmployee', 'location'])
+                ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($request->user())))
+                ->whereNotIn('status', ['disposed', 'under_maintenance'])->orderBy('asset_code')->get(),
+            'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
+            'transfers' => AssetTransfer::query()->with([
+                'asset', 'fromEmployee', 'toEmployee', 'fromLocation', 'toLocation', 'authorizedBy',
+            ])->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
+                ->latest('transferred_at')->paginate(15, ['*'], 'transfers_page')->withQueryString()->fragment('transfers'),
+        ];
+        $requestsData = fn (): array => [
+            'requests' => $this->assetRequestQuery($requestFilters)
+                ->with([
+                    'requester.role', 'requester.employee.department', 'requester.employee.assets.category',
+                    'requester.employee.assets.currentAssignment', 'category', 'department', 'reviewedBy',
+                    'fulfilledAsset', 'cancelledBy',
+                ])->latest()->paginate(20, ['*'], 'requests_page')->withQueryString()->fragment('requests'),
+            'requestFilters' => $requestFilters,
+            'requestDepartments' => Department::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'requestCategories' => Category::query()->orderBy('name')->pluck('name', 'id')->all(),
+        ];
+        $showTransfers = $section === 'assignments' && $this->canOpenSection($request->user(), 'transfers');
+        $showRequests = $section === 'assignments' && $this->canOpenSection($request->user(), 'requests');
+
         $data = match ($section) {
             'assignments' => [
+                'showTransfers' => $showTransfers,
+                'showRequests' => $showRequests,
+                ...($showTransfers ? $transfersData() : []),
+                ...($showRequests ? $requestsData() : []),
                 'availableAssets' => $this->availableAssets($request->user())->get(),
                 'employees' => $this->activeEmployees($request->user())->get(),
                 'departments' => Department::query()->where('is_active', true)
@@ -102,13 +131,13 @@ class AssetOperationsController extends Controller
                     ->orderBy('name')->get(),
                 'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy', 'assetReturn'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
-                    ->latest('assigned_at')->paginate(15),
+                    ->latest('assigned_at')->paginate(15, ['*'], 'assignments_page')->withQueryString()->fragment('assignment-history'),
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'receivedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->where('department_id', $this->departmentId($request->user()))))
-                    ->latest('returned_at')->paginate(15),
+                    ->latest('returned_at')->paginate(15, ['*'], 'returns_page')->withQueryString()->fragment('return-history'),
             ],
             'returns' => [
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'pendingReturnRequest'])
@@ -118,17 +147,7 @@ class AssetOperationsController extends Controller
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->where('department_id', $this->departmentId($request->user()))))
                     ->latest('returned_at')->paginate(15),
             ],
-            'transfers' => [
-                'assets' => Asset::query()->with(['currentEmployee', 'location'])
-                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($request->user())))
-                    ->whereNotIn('status', ['disposed', 'under_maintenance'])->orderBy('asset_code')->get(),
-                'employees' => $this->activeEmployees($request->user())->get(),
-                'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
-                'transfers' => AssetTransfer::query()->with([
-                    'asset', 'fromEmployee', 'toEmployee', 'fromLocation', 'toLocation', 'authorizedBy',
-                ])->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
-                    ->latest('transferred_at')->paginate(15),
-            ],
+            'transfers' => ['employees' => $this->activeEmployees($request->user())->get(), ...$transfersData()],
             'status' => [
                 'assets' => Asset::query()->with(['category', 'location', 'currentEmployee.user'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($request->user())))
@@ -166,17 +185,7 @@ class AssetOperationsController extends Controller
                     ->latest('changed_at')->paginate(30)->withQueryString(),
             ],
             'reports' => $this->reportData($reportType, $request->user()),
-            'requests' => [
-                'requests' => $this->assetRequestQuery($requestFilters)
-                    ->with([
-                        'requester.role', 'requester.employee.department', 'requester.employee.assets.category',
-                        'requester.employee.assets.currentAssignment', 'category', 'department', 'reviewedBy',
-                        'fulfilledAsset', 'cancelledBy',
-                    ])->latest()->paginate(20)->withQueryString(),
-                'requestFilters' => $requestFilters,
-                'requestDepartments' => Department::query()->orderBy('name')->pluck('name', 'id')->all(),
-                'requestCategories' => Category::query()->orderBy('name')->pluck('name', 'id')->all(),
-            ],
+            'requests' => $requestsData(),
             'my-requests' => [
                 'requests' => AssetRequest::query()->with(['category', 'department', 'reviewedBy', 'fulfilledAsset', 'cancelledBy'])
                     ->where('requester_user_id', $request->user()->id)->latest()->paginate(20),
@@ -2011,9 +2020,34 @@ class AssetOperationsController extends Controller
     private const RESTRICTED_SECTIONS = [
         'transfers' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
         'disposals' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
-        'verification' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
+        // Phase 11: verification is the Asset Controller's job only (not Admin, not Manager).
+        'verification' => [User::ROLE_ASSET_CONTROLLER],
         'maintenance' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
     ];
+
+    /**
+     * Phase 11: Transfers and Asset requests live as tabs on the Asset operations page.
+     * Their old addresses (and every "back to the list" after an action) land on the right tab,
+     * keeping filters and the flash message. Roles that can't open the section still get 403.
+     */
+    public function openOperationsTab(Request $request, string $section): RedirectResponse
+    {
+        $this->authorizeSection($request->user(), $section);
+        session()->reflash();
+
+        return redirect()->to(route('operations.assignments', $request->query()).'#'.$section);
+    }
+
+    private function canOpenSection(User $user, string $section): bool
+    {
+        try {
+            $this->authorizeSection($user, $section);
+
+            return true;
+        } catch (HttpException) {
+            return false;
+        }
+    }
 
     private function authorizeSection(User $user, string $section): void
     {
@@ -2054,7 +2088,7 @@ class AssetOperationsController extends Controller
         // Disposals have their own rule (IT requests, AC records) in storeDisposal / reviewDisposal.
         $restricted = [
             'transfers' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
-            'verification' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
+            'verification' => [User::ROLE_ASSET_CONTROLLER],
         ];
         if (isset($restricted[$section])) {
             abort_unless(in_array($role, $restricted[$section], true), 403);

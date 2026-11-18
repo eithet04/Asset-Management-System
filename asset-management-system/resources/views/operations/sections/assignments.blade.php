@@ -2,17 +2,31 @@
     $isDepartmentManager = $role === 'department_manager';
 @endphp
 
-<x-page-header :title="$pageTitle" :description="$descriptions['assignments']">
+@php
+    // Phase 11: one page for assignments, returns, transfers and asset requests. Tabs follow the role.
+    $operationTabs = ['assignment-history' => 'Assignments', 'returns' => 'Record a return', 'return-history' => 'Return history'];
+    $operationCounts = ['returns' => $openAssignments->count()];
+    if ($showTransfers) {
+        $operationTabs['transfers'] = 'Transfers';
+    }
+    if ($showRequests) {
+        $operationTabs['requests'] = 'Asset requests';
+        $operationCounts['requests'] = $requests->getCollection()->where('status', 'pending')->count() ?: null;
+    }
+@endphp
+
+<x-page-header :title="$pageTitle" description="Assign and return assets, transfer them and handle asset requests, all on one page.">
     <x-slot:actions>
+        @if ($showTransfers)
+            <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="transfer-asset"><x-icon name="transfers" /> Transfer asset</button>
+        @endif
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="assign-asset"><x-icon name="plus" /> Assign asset</button>
     </x-slot:actions>
 </x-page-header>
 
 <x-flash-messages />
 
-<x-tabs label="Assignments and returns"
-    :tabs="['assignment-history' => 'Assignments', 'returns' => 'Record a return', 'return-history' => 'Return history']"
-    :counts="['returns' => $openAssignments->count()]" />
+<x-tabs label="Asset operations" :tabs="$operationTabs" :counts="array_filter($operationCounts, fn ($count) => $count !== null)" />
 
 <x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
     <x-table caption="Assignment history">
@@ -42,6 +56,12 @@
 </x-card>
 
 @include('operations.sections.returns', ['embedded' => true])
+@if ($showTransfers)
+    @include('operations.sections.transfers')
+@endif
+@if ($showRequests)
+    @include('operations.sections.requests')
+@endif
 
 <x-dialog-form id="assign-asset" title="Assign an available asset" description="Only assets marked Available can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
     <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" data-searchable :wide="true" required

@@ -8,6 +8,7 @@ use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\Role;
 use App\Models\User;
@@ -24,8 +25,10 @@ class Phase10WorkflowTest extends TestCase
 
     public function test_only_admin_and_asset_controller_can_open_transfers(): void
     {
-        $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('operations.transfers'))->assertOk();
-        $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->get(route('operations.transfers'))->assertOk();
+        // Phase 11: the Transfers page is a tab on Asset operations.
+        $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('operations.transfers'))->assertRedirect(route('operations.assignments').'#transfers');
+        $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->get(route('operations.assignments'))->assertOk()->assertSee('id="transfers"', false);
+        $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.assignments'))->assertOk()->assertDontSee('id="transfers"', false);
         $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.transfers'))->assertForbidden();
         $this->actingAs($this->departmentManager())->get(route('operations.transfers'))->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_EMPLOYEE))->get(route('operations.transfers'))->assertForbidden();
@@ -37,6 +40,8 @@ class Phase10WorkflowTest extends TestCase
         foreach (['maintenance', 'verification', 'disposals'] as $page) {
             $this->actingAs($controller)->get(route("operations.{$page}"))->assertOk();
         }
+        $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('operations.verification'))->assertForbidden();
+        $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.verification'))->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_IT_TECHNICIAN))->get(route('operations.disposals'))
             ->assertOk()->assertSee('data-dialog-open="request-disposal"', false);
         $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.disposals'))->assertForbidden();
@@ -51,6 +56,8 @@ class Phase10WorkflowTest extends TestCase
         $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->get(route('asset-controller.dashboard'))
             ->assertOk()->assertSee(route('operations.maintenance'), false)->assertSee(route('operations.disposals'), false)
             ->assertSee(route('operations.verification'), false);
+        $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('admin.dashboard'))
+            ->assertOk()->assertDontSee(route('operations.verification'), false);
         $this->actingAs($this->userWithRole(User::ROLE_IT_TECHNICIAN))->get(route('it.dashboard'))
             ->assertOk()->assertSee(route('operations.disposals'), false);
     }
@@ -285,6 +292,25 @@ class Phase10WorkflowTest extends TestCase
             'returned_condition' => 'good', 'next_status' => 'available', 'redirect_to' => 'status',
         ])->assertRedirect(route('operations.status'));
         $this->assertSame('available', $asset->fresh()->status);
+    }
+
+    public function test_asset_operations_is_one_page_and_messages_survive_the_redirect(): void
+    {
+        // Phase 11: assignments, returns, transfers and requests on one page; old links open the tab.
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $asset = $this->laptop();
+        $location = Location::query()->create(['code' => 'P11', 'name' => 'Phase 11 office']);
+
+        $html = $this->actingAs($controller)->get(route('operations.assignments'))->assertOk()
+            ->assertSee('<h1 class="ui-page-title">Asset operations</h1>', false)->getContent();
+        foreach (['assignment-history', 'returns', 'return-history', 'transfers', 'requests'] as $tab) {
+            $this->assertStringContainsString('id="tab-'.$tab.'"', $html);
+        }
+
+        $this->actingAs($controller)->followingRedirects()->post(route('operations.transfers.store'), [
+            'asset_id' => $asset->id, 'to_location_id' => $location->id,
+            'transferred_at' => now()->toDateTimeString(), 'reason' => 'Moved to the new office.',
+        ])->assertOk()->assertSeeText('Asset transfer recorded.')->assertSee('<h1 class="ui-page-title">Asset operations</h1>', false);
     }
 
     /**
