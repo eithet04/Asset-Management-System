@@ -233,6 +233,60 @@ class Phase10WorkflowTest extends TestCase
         $this->assertSame(1, $hp['disposed']);
     }
 
+    public function test_the_asset_register_offers_actions_by_status_and_comes_back_to_the_list(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $available = $this->laptop();
+        [, $assigned] = $this->employeeWithLaptop();
+        $damaged = $this->laptop(['status' => 'damaged']);
+        $colleague = Employee::createForUser($this->userWithRole(User::ROLE_EMPLOYEE));
+
+        $html = $this->actingAs($controller)->get(route('operations.assets'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-dialog-open="asset-assign" data-fill-asset_id="'.$available->id.'"', $html);
+        $this->assertStringContainsString('data-dialog-open="asset-return" data-fill-asset_id="'.$assigned->id.'"', $html);
+        $this->assertStringContainsString('data-dialog-open="asset-send" data-fill-asset_id="'.$damaged->id.'"', $html);
+        $this->assertStringNotContainsString('data-dialog-open="asset-transfer" data-fill-asset_id="'.$damaged->id.'"', $html);
+        $this->assertStringNotContainsString('data-dialog-open="asset-assign" data-fill-asset_id="'.$damaged->id.'"', $html);
+
+        // Assign from the list, then return from the list: both come back to the asset register.
+        $this->actingAs($controller)->post(route('operations.assignments.store'), [
+            'asset_id' => $available->id, 'employee_id' => $colleague->id, 'assigned_at' => now()->toDateTimeString(), 'redirect_to' => 'assets',
+        ])->assertRedirect(route('operations.assets'));
+        $this->assertSame('assigned', $available->fresh()->status);
+
+        $this->actingAs($controller)->post(route('operations.returns.store-for-asset'), [
+            'asset_id' => $available->id, 'returned_at' => now()->addMinute()->toDateTimeString(),
+            'returned_condition' => 'good', 'next_status' => 'available', 'redirect_to' => 'assets',
+        ])->assertRedirect(route('operations.assets'));
+        $this->assertSame('available', $available->fresh()->status);
+
+        $this->actingAs($controller)->post(route('operations.maintenance.store'), [
+            'asset_id' => $damaged->id, 'description' => 'Screen flickers.', 'redirect_to' => 'assets',
+        ])->assertRedirect(route('operations.assets'));
+        $this->actingAs($controller)->get(route('operations.assets'))->assertOk()->assertSeeText('With IT');
+    }
+
+    public function test_department_manager_assigns_and_returns_from_department_assets_without_transfer(): void
+    {
+        $manager = $this->departmentManager();
+        $department = Department::query()->where('code', 'IT')->firstOrFail();
+        $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
+        $employee = Employee::createForUser($employeeUser);
+        $employee->update(['department_id' => $department->id]);
+        $asset = $this->laptop(['status' => 'assigned', 'current_employee_id' => $employee->id]);
+        AssetAssignment::query()->create(['asset_id' => $asset->id, 'employee_id' => $employee->id, 'department_id' => $department->id, 'assigned_at' => now()->subDay()]);
+
+        $this->actingAs($manager)->get(route('operations.status'))->assertOk()
+            ->assertSee('data-dialog-open="asset-return" data-fill-asset_id="'.$asset->id.'"', false)
+            ->assertDontSee('asset-transfer', false);
+
+        $this->actingAs($manager)->post(route('operations.returns.store-for-asset'), [
+            'asset_id' => $asset->id, 'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'good', 'next_status' => 'available', 'redirect_to' => 'status',
+        ])->assertRedirect(route('operations.status'));
+        $this->assertSame('available', $asset->fresh()->status);
+    }
+
     /**
      * @return array{0: User, 1: Asset}
      */

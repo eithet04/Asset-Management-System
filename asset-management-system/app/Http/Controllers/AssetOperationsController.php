@@ -145,6 +145,10 @@ class AssetOperationsController extends Controller
                     ->orderBy('asset_code')->paginate(20)->withQueryString(),
                 'statusFilters' => $statusFilters,
                 'statusCategories' => Category::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
+                'employees' => $this->activeEmployees($request->user())->get(),
+                'departments' => Department::query()->where('is_active', true)
+                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
+                    ->orderBy('name')->get(),
             ],
             'history' => [
                 'assets' => $this->departmentAssetQuery($request->user())
@@ -291,7 +295,8 @@ class AssetOperationsController extends Controller
             'condition' => ['nullable', Rule::in(self::CONDITIONS)],
             'status' => ['nullable', Rule::in(self::STATUSES)],
         ]);
-        $assets = Asset::query()->with(['category', 'location', 'currentEmployee.department', 'assignments.department'])
+        $assets = Asset::query()->with(['category', 'location', 'currentEmployee.department', 'assignments.department', 'assignments.pendingReturnRequest'])
+            ->with(['maintenanceRecords' => fn (HasMany $query) => $query->open()])
             ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
                 $query->where(function (Builder $search) use ($term): void {
                     $like = '%'.mb_strtolower($term).'%';
@@ -337,6 +342,10 @@ class AssetOperationsController extends Controller
             'purchasesToRegister' => $purchasesToRegister,
             'stockSummary' => $stockSummary,
             'prefillPurchaseId' => $request->integer('purchase') ?: null,
+            // For the one-page actions (Phase 10).
+            'employees' => $this->activeEmployees($request->user())->get(),
+            'technicians' => User::query()->where('is_active', true)
+                ->whereHas('role', fn (Builder $query) => $query->where('slug', User::ROLE_IT_TECHNICIAN))->orderBy('name')->get(),
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
@@ -737,7 +746,13 @@ class AssetOperationsController extends Controller
      */
     private function redirectAfter(Request $request, string $defaultRoute, string $message): RedirectResponse
     {
-        return to_route($request->input('redirect_to') === 'assets' ? 'operations.assets' : $defaultRoute)->with('status', $message);
+        $route = match ($request->input('redirect_to')) {
+            'assets' => 'operations.assets',
+            'status' => 'operations.status',
+            default => $defaultRoute,
+        };
+
+        return to_route($route)->with('status', $message);
     }
 
     public function storeTransfer(Request $request): RedirectResponse
