@@ -1,7 +1,15 @@
-<x-page-header :title="$pageTitle" :description="$descriptions['disposals']">
-    <x-slot:actions>
-        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="request-disposal"><x-icon name="plus" /> Request disposal</button>
-    </x-slot:actions>
+@php
+    // Phase 10: IT technicians ask for disposal; the Asset Controller records it. Admin can only look.
+    $canRequestDisposal = $role === 'it_technician';
+    $canRecordDisposal = $role === 'asset_controller';
+@endphp
+
+<x-page-header :title="$pageTitle" :description="$canRequestDisposal ? 'Ask the Asset Controller to dispose of an asset that cannot be repaired.' : ($canRecordDisposal ? 'Disposal requests from IT. Record the ones that are disposed.' : $descriptions['disposals'])">
+    @if ($canRequestDisposal)
+        <x-slot:actions>
+            <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="request-disposal"><x-icon name="plus" /> Request disposal</button>
+        </x-slot:actions>
+    @endif
 </x-page-header>
 
 <x-flash-messages />
@@ -25,32 +33,35 @@
                 </td>
                 <td class="ui-col-actions">
                     <div class="ui-actions">
-                        @if ($disposal->status === 'pending')
-                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="review-disposal-{{ $disposal->id }}">Review</button>
+                        @if ($disposal->status === 'pending' && $canRecordDisposal)
+                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="review-disposal-{{ $disposal->id }}">Record</button>
                         @endif
-                        @if (in_array($disposal->status, ['pending', 'rejected'], true))
+                        @if (($canRecordDisposal && in_array($disposal->status, ['pending', 'rejected'], true))
+                            || ($canRequestDisposal && $disposal->status === 'pending' && $disposal->requested_by_user_id === auth()->id()))
                             <x-delete-button :action="route('operations.records.destroy', ['type' => 'disposal', 'record' => $disposal->id])" confirm="Permanently delete this disposal request?" />
                         @endif
                     </div>
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="5" title="No disposal requests recorded." message="Request a disposal when an asset is retired; it needs approval first."><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="request-disposal"><x-icon name="plus" /> Request disposal</button></x-table.empty>
+            <x-table.empty colspan="5" title="No disposal requests recorded." message="IT technicians ask for disposal of assets that cannot be repaired; the Asset Controller records it.">@if ($canRequestDisposal)<button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="request-disposal"><x-icon name="plus" /> Request disposal</button>@endif</x-table.empty>
         @endforelse
     </tbody>
     <x-slot:footer>{{ $disposals->links() }}</x-slot:footer>
 </x-table>
 
-<x-dialog-form id="request-disposal" title="Request asset disposal" :action="route('operations.disposals.store')" submit="Request disposal">
-    <x-form.field scope="request-disposal" name="asset_id" label="Asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select asset" required :wide="true" />
-    <x-form.field scope="request-disposal" name="reason" label="Disposal reason" type="textarea" required minlength="10" maxlength="5000" :wide="true" />
+@if ($canRequestDisposal)
+<x-dialog-form id="request-disposal" title="Request asset disposal" description="Only damaged assets that nobody holds are listed. The Asset Controller records the disposal." :action="route('operations.disposals.store')" submit="Send to Asset Controller">
+    <x-form.field scope="request-disposal" name="asset_id" label="Asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select a damaged asset" required :wide="true" data-searchable />
+    <x-form.field scope="request-disposal" name="reason" label="Why it cannot be repaired" type="textarea" required minlength="10" maxlength="5000" :wide="true" />
 </x-dialog-form>
+@endif
 
-@foreach ($disposals->where('status', 'pending') as $disposal)
+@foreach ($canRecordDisposal ? $disposals->where('status', 'pending') : [] as $disposal)
     @php($scope = 'review-disposal-'.$disposal->id)
-    <x-dialog-form :id="$scope" title="Review disposal" :description="$disposal->asset?->asset_code.' · '.$disposal->asset?->name" :action="route('operations.disposals.review', $disposal)" method="PUT" submit="Save review">
-        <div class="ui-field ui-field-full"><span class="ui-label">Reason</span><p class="ui-note">{{ $disposal->reason }}</p></div>
-        <x-form.field :scope="$scope" name="decision" label="Decision" type="select" :options="['approve' => 'Approve', 'reject' => 'Reject']" required />
+    <x-dialog-form :id="$scope" title="Record disposal" :description="$disposal->asset?->asset_code.' · '.$disposal->asset?->name" :action="route('operations.disposals.review', $disposal)" method="PUT" submit="Save">
+        <div class="ui-field ui-field-full"><span class="ui-label">IT says</span><p class="ui-note">{{ $disposal->reason }}</p></div>
+        <x-form.field :scope="$scope" name="decision" label="Decision" type="select" :options="['approve' => 'Disposed: record it', 'reject' => 'Not disposed: send back']" required />
         <x-form.field :scope="$scope" name="disposed_at" label="Disposal date" type="datetime-local" :value="now()->format('Y-m-d\TH:i')" />
         <x-form.field :scope="$scope" name="reviewer_remarks" label="Review remarks" maxlength="5000" :wide="true" />
     </x-dialog-form>
