@@ -194,7 +194,11 @@ class AssetOperationsController extends Controller
                     ->with(['verifier', 'items.asset'])->latest('verified_at')->paginate(15),
             ],
             'disposals' => [
-                'assets' => Asset::query()->where('status', '!=', 'disposed')->orderBy('asset_code')->get(),
+                // What IT may put forward: damaged, not held by anyone, no request already waiting.
+                'assets' => Asset::query()->where('status', 'damaged')->whereNull('current_employee_id')
+                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
+                    ->whereDoesntHave('disposals', fn (Builder $query) => $query->where('status', 'pending'))
+                    ->orderBy('asset_code')->get(),
                 'disposals' => AssetDisposal::query()->with(['asset', 'requestedBy', 'reviewedBy'])
                     ->latest()->paginate(20),
             ],
@@ -996,7 +1000,9 @@ class AssetOperationsController extends Controller
 
     public function storeDisposal(Request $request): RedirectResponse
     {
-        $this->authorizeMutation($request->user(), 'disposals');
+        // Phase 10: the IT technician asks for disposal of an asset that cannot be repaired.
+        abort_unless($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, 403,
+            'Only an IT technician can request a disposal.');
         $validated = $request->validate([
             'asset_id' => ['required', 'exists:assets,id'],
             'reason' => ['required', 'string', 'min:10', 'max:5000'],
@@ -1004,6 +1010,10 @@ class AssetOperationsController extends Controller
         $disposal = DB::transaction(function () use ($validated, $request): AssetDisposal {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
             abort_if($asset->status === 'disposed', 422, 'This asset has already been disposed.');
+            abort_unless($asset->status === 'damaged', 422,
+                'Only a damaged asset (one that cannot be repaired) can be put forward for disposal.');
+            abort_if($asset->current_employee_id !== null, 422,
+                'This asset is still assigned. The Asset Controller must record its return first.');
             abort_if(AssetDisposal::query()->where('asset_id', $asset->id)->where('status', 'pending')->exists(), 422,
                 'A disposal request is already awaiting approval for this asset.');
 
@@ -1023,15 +1033,16 @@ class AssetOperationsController extends Controller
             "Disposal request for {$disposal->asset->asset_code} needs review.",
             route('operations.disposals'),
             ['disposal_id' => $disposal->id, 'asset_id' => $disposal->asset_id],
-            [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
+            [User::ROLE_ASSET_CONTROLLER],
         );
 
-        return to_route('operations.disposals')->with('status', 'Disposal request submitted for approval.');
+        return to_route('operations.disposals')->with('status', 'Disposal request sent to the Asset Controller.');
     }
 
     public function reviewDisposal(Request $request, AssetDisposal $disposal): RedirectResponse
     {
-        $this->authorizeMutation($request->user(), 'disposals');
+        abort_unless($request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER, 403,
+            'Only the Asset Controller records disposals.');
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'disposed_at' => ['required_if:decision,approve', 'nullable', 'date'],
@@ -1130,7 +1141,12 @@ class AssetOperationsController extends Controller
             'notification' => 'notifications',
             default => abort(404),
         };
-        if (! ($type === 'notification' && $request->user()->role?->slug === 'employee')) {
+        if ($type === 'disposal') {
+            $role = $request->user()->role?->slug;
+            $disposal = AssetDisposal::query()->findOrFail($record);
+            abort_unless($role === User::ROLE_ASSET_CONTROLLER
+                || ($role === User::ROLE_IT_TECHNICIAN && $disposal->requested_by_user_id === $request->user()->id && $disposal->status === 'pending'), 403);
+        } elseif (! ($type === 'notification' && $request->user()->role?->slug === 'employee')) {
             $this->authorizeMutation($request->user(), $section);
         }
 
@@ -1880,11 +1896,30 @@ class AssetOperationsController extends Controller
             ->orderBy('first_name')->orderBy('last_name');
     }
 
+    /**
+     * Pages that only some roles may open, whatever their other rights (Phase 10).
+     * Transfers: Admin and Asset Controller only. Disposals: IT asks, the Asset Controller records,
+     * Admin can look. Verification and Maintenance: the Asset Controller now runs them too.
+     *
+     * @var array<string, list<string>>
+     */
+    private const RESTRICTED_SECTIONS = [
+        'transfers' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
+        'disposals' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
+        'verification' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
+        'maintenance' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER, User::ROLE_IT_TECHNICIAN],
+    ];
+
     private function authorizeSection(User $user, string $section): void
     {
         $role = $user->role?->slug;
         if ($section === 'my-requests') {
             abort_unless(in_array($role, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
+        }
+        if (isset(self::RESTRICTED_SECTIONS[$section])) {
+            abort_unless(in_array($role, self::RESTRICTED_SECTIONS[$section], true), 403);
+
+            return;
         }
         $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER];
         if (in_array($role, $fullAccessRoles, true)) {
@@ -1894,7 +1929,7 @@ class AssetOperationsController extends Controller
         $allowedSections = match ($role) {
             User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'notifications', 'assets', 'categories', 'requests'],
             User::ROLE_EMPLOYEE => ['my-requests', 'notifications'],
-            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'status', 'history', 'reports', 'my-requests', 'people', 'notifications'],
+            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'status', 'history', 'reports', 'my-requests', 'people', 'notifications'],
             User::ROLE_IT_TECHNICIAN => ['maintenance', 'history', 'notifications'],
             User::ROLE_HR_ADMIN_STAFF => ['people', 'notifications'],
             User::ROLE_MANAGEMENT_VIEWER => ['reports', 'notifications'],
@@ -1910,14 +1945,25 @@ class AssetOperationsController extends Controller
     private function authorizeMutation(User $user, string $section): void
     {
         $role = $user->role?->slug;
+        // Changes on these pages: transfers by Admin/AC; verification by Admin/Manager/AC.
+        // Disposals have their own rule (IT requests, AC records) in storeDisposal / reviewDisposal.
+        $restricted = [
+            'transfers' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
+            'verification' => [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
+        ];
+        if (isset($restricted[$section])) {
+            abort_unless(in_array($role, $restricted[$section], true), 403);
+
+            return;
+        }
         $fullAccessRoles = [User::ROLE_ADMIN, User::ROLE_MANAGER];
         if (in_array($role, $fullAccessRoles, true)) {
             return;
         }
 
         $allowedSections = match ($role) {
-            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'notifications'],
-            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'transfers', 'requests'],
+            User::ROLE_ASSET_CONTROLLER => ['assignments', 'returns', 'transfers', 'status', 'notifications', 'maintenance'],
+            User::ROLE_DEPARTMENT_MANAGER => ['assignments', 'returns', 'requests'],
             User::ROLE_FINANCE_OFFICER => ['purchases'],
             User::ROLE_IT_TECHNICIAN => [],
             default => [],

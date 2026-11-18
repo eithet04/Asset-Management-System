@@ -156,12 +156,27 @@ class AssetManagementModulesTest extends TestCase
         ]))->assertRedirect(route('operations.verification'));
         $this->assertDatabaseMissing('asset_verification_sessions', ['id' => $session->id]);
 
+        // Phase 10: IT asks for disposal of a damaged asset, the Asset Controller records it.
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $this->actingAs($technician)->post(route('operations.disposals.store'), [
+            'asset_id' => $asset->id,
+            'reason' => 'The asset is beyond economical repair.',
+        ])->assertSessionHas('error');
+        $asset->update(['status' => 'damaged']);
         $this->actingAs($manager)->post(route('operations.disposals.store'), [
+            'asset_id' => $asset->id,
+            'reason' => 'The asset is beyond economical repair.',
+        ])->assertForbidden();
+        $this->actingAs($technician)->post(route('operations.disposals.store'), [
             'asset_id' => $asset->id,
             'reason' => 'The asset is beyond economical repair.',
         ])->assertRedirect(route('operations.disposals'));
         $disposal = AssetDisposal::query()->firstOrFail();
         $this->actingAs($admin)->put(route('operations.disposals.review', $disposal), [
+            'decision' => 'approve',
+        ])->assertForbidden();
+        $this->actingAs($controller)->put(route('operations.disposals.review', $disposal), [
             'decision' => 'approve',
             'disposed_at' => now()->format('Y-m-d\TH:i'),
             'reviewer_remarks' => 'Approved after verification.',
@@ -171,7 +186,7 @@ class AssetManagementModulesTest extends TestCase
         $this->assertDatabaseHas('asset_disposals', ['id' => $disposal->id, 'status' => 'approved']);
         $this->assertDatabaseHas('asset_status_histories', ['asset_id' => $asset->id, 'new_status' => 'disposed']);
         $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed']);
-        $this->assertSame(1, $manager->notifications()->where('data->kind', 'disposal_review')->count());
+        $this->assertSame(1, $technician->notifications()->where('data->kind', 'disposal_review')->count());
     }
 
     public function test_operations_module_pages_and_notifications_are_role_scoped(): void

@@ -117,6 +117,12 @@ final class Navigation
             self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
+        // Phase 10: only Admin and the Asset Controller transfer assets.
+        $managerOperations = self::group('Daily operations', 'assignments', [
+            self::link('Assignments & returns', 'assignments', 'operations.assignments'),
+            self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
+            self::link('Maintenance', 'maintenance', 'operations.maintenance'),
+        ]);
         $purchasing = self::group('Purchasing', 'purchases', [
             self::link('Purchases', 'purchases', 'operations.purchases'),
             self::link('Warranties', 'warranties', 'operations.warranties'),
@@ -155,9 +161,11 @@ final class Navigation
                     self::link('Status & condition', 'status', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
                 ]),
-                $dailyOperations,
+                $managerOperations,
                 $purchasing,
-                $audit,
+                self::group('Audit', 'verification', [
+                    self::link('Verification', 'verification', 'operations.verification'),
+                ]),
                 $reports,
             ],
             User::ROLE_ASSET_CONTROLLER => [
@@ -173,7 +181,9 @@ final class Navigation
                     self::link('Assignments & returns', 'assignments', 'operations.assignments'),
                     self::link('Asset requests', 'requests', 'operations.requests', ['badge' => 'pendingRequests']),
                     self::link('Transfers', 'transfers', 'operations.transfers'),
+                    self::link('Maintenance', 'maintenance', 'operations.maintenance'),
                 ]),
+                $audit,
                 $reports,
             ],
             User::ROLE_DEPARTMENT_MANAGER => [
@@ -183,7 +193,6 @@ final class Navigation
                     self::link('Department assets', 'assets', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
                     self::link('My requests', 'requests', 'operations.my-requests', ['badge' => 'pendingOwnRequests']),
-                    self::link('Transfers', 'transfers', 'operations.transfers'),
                 ]),
                 self::link('Reports', 'reports', 'operations.reports'),
             ],
@@ -205,6 +214,7 @@ final class Navigation
                 ]),
                 self::group('Technical work', 'maintenance', [
                     self::link('Maintenance', 'maintenance', 'operations.maintenance'),
+                    self::link('Disposal requests', 'disposals', 'operations.disposals'),
                     self::link('Asset history', 'history', 'operations.history'),
                     self::link('IT reports', 'reports', 'it.reports'),
                 ]),

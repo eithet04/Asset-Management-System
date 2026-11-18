@@ -543,7 +543,7 @@ class AssetOperationsTest extends TestCase
             'status' => 'available',
         ]);
 
-        foreach (['assignments', 'transfers', 'status', 'requests', 'reports', 'history'] as $page) {
+        foreach (['assignments', 'status', 'requests', 'reports', 'history'] as $page) {
             $this->actingAs($manager)->get(route("operations.{$page}"))
                 ->assertOk()
                 ->assertSee('class="app-nav"', false);
@@ -553,7 +553,15 @@ class AssetOperationsTest extends TestCase
         $this->actingAs($employeeUser)->get(route('employee.requests'))->assertOk()
             ->assertSee('class="app-nav"', false);
 
+        // Phase 10: only Admin and the Asset Controller transfer assets.
+        $this->actingAs($manager)->get(route('operations.transfers'))->assertForbidden();
         $this->actingAs($manager)->post(route('operations.transfers.store'), [
+            'asset_id' => $asset->id,
+            'to_employee_id' => $employee->id,
+            'transferred_at' => now()->format('Y-m-d\TH:i'),
+            'reason' => 'Issued for field work',
+        ])->assertForbidden();
+        $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->post(route('operations.transfers.store'), [
             'asset_id' => $asset->id,
             'to_employee_id' => $employee->id,
             'to_location_id' => $location->id,
