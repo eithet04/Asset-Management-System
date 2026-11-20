@@ -42,8 +42,12 @@ class AuthenticationController extends Controller
     public function storeLogin(LoginRequest $request): RedirectResponse
     {
         $identifier = $request->validated('identifier');
+        $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
         $user = User::query()
-            ->where('email', $identifier)
+            ->when($isEmail,
+                fn ($query) => $query->where('email', $identifier),
+                fn ($query) => $query->whereHas('employee', fn ($employee) => $employee->where('employee_code', mb_strtoupper($identifier))),
+            )
             ->first();
 
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)
@@ -60,6 +64,10 @@ class AuthenticationController extends Controller
 
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
+
+        if ($user->must_change_password) {
+            return to_route('password.change');
+        }
 
         return redirect()->route($user->dashboardRoute());
     }
@@ -98,6 +106,10 @@ class AuthenticationController extends Controller
         }
 
         if ($user->is_active && $user->dashboardRoute() !== null) {
+            if ($user->must_change_password) {
+                return to_route('password.change');
+            }
+
             return redirect()->route($user->dashboardRoute());
         }
 

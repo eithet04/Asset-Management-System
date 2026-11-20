@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AssetController;
 use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
 use App\Http\Controllers\Auth\AuthenticationController;
+use App\Http\Controllers\Auth\FirstPasswordController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\DepartmentManagerController;
@@ -47,6 +48,11 @@ Route::post('/logout', [AuthenticationController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
+Route::middleware('auth')->group(function (): void {
+    Route::get('/change-password', [FirstPasswordController::class, 'show'])->name('password.change');
+    Route::post('/change-password', [FirstPasswordController::class, 'update'])->name('password.change.update');
+});
+
 Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::get('/admin', [AssetController::class, 'index'])->name('admin.dashboard');
     Route::get('/admin/assets/export', [AssetController::class, 'export'])->name('admin.assets.export');
@@ -78,6 +84,7 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::get('/admin/users', [ManagementController::class, 'index'])
         ->defaults('section', 'users')
         ->name('admin.users');
+    Route::get('/admin/users/import-template', [ManagementController::class, 'employeeImportTemplate'])->name('admin.users.import-template');
     Route::get('/admin/maintenance', function (): RedirectResponse {
         session()->reflash();
 
@@ -102,6 +109,7 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::delete('/admin/users/{user}', [ManagementController::class, 'destroyUser'])->name('admin.users.destroy');
     Route::post('/admin/maintenance', [ManagementController::class, 'storeMaintenance'])->name('admin.maintenance.store');
     Route::post('/admin/users', [ManagementController::class, 'storeUser'])->name('admin.users.store');
+    Route::post('/admin/users/import', [ManagementController::class, 'importEmployees'])->name('admin.users.import');
     Route::put('/admin/settings', [ManagementController::class, 'updateSettings'])->name('admin.settings.update');
 });
 

@@ -5,11 +5,27 @@
 
 <x-page-header :title="$pageTitle" :description="$descriptions['users']">
     <x-slot:actions>
+        <a class="ui-btn ui-btn-secondary" href="{{ route('admin.users.import-template') }}">Download import template</a>
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="add-user"><x-icon name="plus" /> Add user</button>
     </x-slot:actions>
 </x-page-header>
 
 <x-flash-messages />
+
+<x-card title="Import employee list" description="Upload a CSV or Excel workbook (.xlsx). Each employee gets an active Employee account linked to their profile.">
+    <form method="POST" action="{{ route('admin.users.import') }}" enctype="multipart/form-data" class="ui-form">
+        @csrf
+        <x-form.field name="employee_file" label="Employee file" type="file" accept=".csv,.xlsx,text/csv" required :wide="true" hint="Required columns: employee_code, first_name, last_name, email. Optional: phone, department, job_title. Emails must be Gmail addresses. Department names must match an active department." />
+        <p class="ui-note">Each successful row creates an active Employee account and sends that employee the default password Axora123# by email. They must change it at first sign-in. Rows with errors are skipped. A secure mail transport must be configured for credential delivery.</p>
+        <button class="ui-btn ui-btn-primary" type="submit">Import employees</button>
+    </form>
+</x-card>
+
+@if (session('import_failures'))
+    <x-card title="Import failures" description="No credentials are shown here. Correct the listed rows and import them again.">
+        <ul class="ui-list">@foreach (session('import_failures') as $failure)<li>{{ $failure }}</li>@endforeach</ul>
+    </x-card>
+@endif
 
 <x-table caption="User accounts">
     <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
