@@ -67,6 +67,10 @@ class TwoFactorController extends Controller
         Auth::login($user, (bool) $challenge['remember']);
         $request->session()->regenerate();
 
+        if ($user->must_change_password) {
+            return to_route('password.change');
+        }
+
         return redirect()->route($user->dashboardRoute());
     }
 
