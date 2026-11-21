@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\CompanySetting;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,6 +54,8 @@ class AuthenticationController extends Controller
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)
             || $user->dashboardRoute() === null
             || ! $user->is_active) {
+            app(AuditLogger::class)->recordFailedLogin((string) $identifier, $request);
+
             return back()
                 ->withErrors(['identifier' => 'These credentials do not match an active account.'])
                 ->onlyInput('identifier');

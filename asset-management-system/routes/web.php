@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AssetController;
 use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\AssetOperationsController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\FirstPasswordController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -117,6 +118,9 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
 
 Route::middleware(['auth', 'role:admin,asset_controller'])->get('/operations/analytics', ReportsDashboardController::class)
     ->name('operations.analytics');
+
+Route::middleware(['auth', 'role:admin,asset_controller,manager,department_manager,it_technician,hr_admin_staff,finance_officer,employee'])
+    ->get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs');
 
 Route::middleware(['auth', 'role:manager,department_manager'])->group(function (): void {
     Route::get('/manager', ManagerDashboardController::class)->name('manager.dashboard');

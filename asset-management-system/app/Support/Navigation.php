@@ -153,6 +153,7 @@ final class Navigation
                     self::link('Branches', 'branches', 'admin.branches'),
                     self::link('Departments', 'departments', 'admin.departments'),
                     self::link('Users', 'users', 'admin.users'),
+                    self::link('Audit Logs', 'history', 'audit-logs'),
                     self::link('Settings', 'settings', 'admin.settings'),
                 ]),
             ],
@@ -166,6 +167,7 @@ final class Navigation
                 $managerOperations,
                 $purchasing,
                 $reports,
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_ASSET_CONTROLLER => [
                 $dashboard('asset-controller.dashboard'),
@@ -179,6 +181,7 @@ final class Navigation
                 $dailyOperations,
                 $audit,
                 $adminReports,
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_DEPARTMENT_MANAGER => [
                 $dashboard('department.dashboard'),
@@ -190,6 +193,7 @@ final class Navigation
                     self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 ]),
                 self::link('Reports', 'reports', 'operations.reports'),
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_EMPLOYEE => [
                 $dashboard('employee.dashboard'),
@@ -200,6 +204,7 @@ final class Navigation
                     self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
                     self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
                 ]),
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_IT_TECHNICIAN => [
                 $dashboard('it.dashboard'),
@@ -214,11 +219,13 @@ final class Navigation
                     self::link('Asset history', 'history', 'operations.history'),
                     self::link('IT reports', 'reports', 'it.reports'),
                 ]),
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_HR_ADMIN_STAFF => [
                 self::link('Employee assets', 'people', 'operations.people'),
                 self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 $notifications,
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_MANAGEMENT_VIEWER => [
                 $dashboard('viewer.dashboard'),
@@ -233,6 +240,7 @@ final class Navigation
                 self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 self::link('Purchases', 'purchases', 'operations.purchases'),
                 self::link('Reports', 'reports', 'operations.reports'),
+                self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             default => [],
         };
