@@ -27,6 +27,7 @@ use App\Models\MaintenanceRecord;
 use App\Models\User;
 use App\Models\WarrantyClaim;
 use App\Notifications\AssetOperationNotification;
+use App\Support\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -524,6 +525,19 @@ class AssetOperationsController extends Controller
             return ['purchase' => $purchase?->loadCount('registeredAssets'), 'registered' => $registrationQuantity];
         });
         $purchase = $registration['purchase'];
+
+        if ($purchase) {
+            $actor = $request->user();
+            app(AuditLogger::class)->record(
+                actor: $actor,
+                module: 'assets',
+                action: 'registered',
+                description: "{$actor->name} registered {$registration['registered']} assets from purchase PUR-".str_pad((string) $purchase->id, 3, '0', STR_PAD_LEFT).'.',
+                subject: $purchase,
+                details: ['registered_quantity' => $registration['registered'], 'total_quantity' => $purchase->quantity],
+                request: $request,
+            );
+        }
 
         if ($purchase && $purchase->remainingToRegister() > 0) {
             // Open the form again for the next unit of the same purchase.

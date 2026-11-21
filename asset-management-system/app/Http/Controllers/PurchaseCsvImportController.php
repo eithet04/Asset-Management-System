@@ -7,6 +7,7 @@ use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +147,14 @@ class PurchaseCsvImportController extends Controller
             'duplicates' => count($duplicateRows),
             'failed_path' => $failedPath,
         ];
+        app(AuditLogger::class)->record(
+            actor: $request->user(),
+            module: 'purchasing',
+            action: 'imported',
+            description: "{$request->user()->name} imported {$imported} purchase records from CSV; {$summary['failed']} failed and {$summary['duplicates']} were duplicates.",
+            details: ['total_rows' => $summary['total'], 'imported' => $imported, 'failed' => $summary['failed'], 'duplicates' => $summary['duplicates']],
+            request: $request,
+        );
         $request->session()->put('purchase_csv_results.'.$token, $summary);
         $request->session()->forget('purchase_csv_imports.'.$token);
         $disk->delete($staged['path']);
