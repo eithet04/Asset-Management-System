@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -419,6 +420,8 @@ class AssetOperationsController extends Controller
             'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
+            'registration_quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'registration_serial_numbers' => ['nullable', 'string', 'max:256000'],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
@@ -430,29 +433,97 @@ class AssetOperationsController extends Controller
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $purchase = DB::transaction(function () use ($validated, $request, $registerAsset): ?AssetPurchaseRecord {
+        $registrationQuantity = (int) ($validated['registration_quantity'] ?? 1);
+        $purchaseRecordId = $validated['purchase_record_id'] ?? null;
+        if (! $purchaseRecordId && $registrationQuantity !== 1) {
+            throw ValidationException::withMessages([
+                'registration_quantity' => 'Quantity can be greater than one only when registering items from a purchase record.',
+            ]);
+        }
+        if ($registrationQuantity > 1 && filled($validated['asset_code'] ?? null)) {
+            throw ValidationException::withMessages([
+                'registration_quantity' => 'Leave Asset Code blank when registering multiple items. A unique code will be generated for each asset.',
+            ]);
+        }
+
+        if ($registrationQuantity > 1) {
+            if (filled($validated['serial_number'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => 'Use the one-serial-number-per-line field when registering multiple items.',
+                ]);
+            }
+            $serialText = trim((string) ($validated['registration_serial_numbers'] ?? ''));
+            $serialNumbers = $serialText === ''
+                ? array_fill(0, $registrationQuantity, null)
+                : array_map('trim', preg_split('/\R/', $serialText) ?: []);
+            if (count($serialNumbers) !== $registrationQuantity || in_array('', $serialNumbers, true)) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => "Enter exactly {$registrationQuantity} non-empty serial numbers, one per line, or leave the field empty if serial numbers do not apply.",
+                ]);
+            }
+            $providedSerials = array_values(array_filter($serialNumbers));
+            if (count(array_unique(array_map('mb_strtolower', $providedSerials))) !== count($providedSerials)) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => 'Each serial number must be unique.',
+                ]);
+            }
+            if (collect($providedSerials)->contains(fn (string $serialNumber): bool => mb_strlen($serialNumber) > 255)) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => 'Each serial number must be 255 characters or fewer.',
+                ]);
+            }
+            if ($providedSerials !== [] && Asset::query()->whereIn(DB::raw('LOWER(serial_number)'), array_map('mb_strtolower', $providedSerials))->exists()) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => 'One or more serial numbers are already used by another asset.',
+                ]);
+            }
+        } else {
+            if (filled($validated['registration_serial_numbers'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'registration_serial_numbers' => 'Use the Serial Number field when registering one item.',
+                ]);
+            }
+            $serialNumbers = [$validated['serial_number'] ?? null];
+        }
+
+        $registration = DB::transaction(function () use ($validated, $request, $registerAsset, $registrationQuantity, $purchaseRecordId, $serialNumbers): array {
             $remarks = $validated['remarks'] ?? null;
             unset($validated['remarks']);
-            // Phase 10: registering one unit of a purchase. Empty dates and costs come from the purchase.
             $purchase = null;
-            if (! empty($validated['purchase_record_id'])) {
-                $purchase = AssetPurchaseRecord::query()->lockForUpdate()->findOrFail($validated['purchase_record_id']);
+            if ($purchaseRecordId) {
+                $purchase = AssetPurchaseRecord::query()->lockForUpdate()->findOrFail($purchaseRecordId);
                 $registered = Asset::query()->where('purchase_record_id', $purchase->id)->count();
-                abort_if($registered >= $purchase->quantity, 422,
-                    "All {$purchase->quantity} items from this purchase are already registered.");
+                $remaining = max(0, (int) $purchase->quantity - $registered);
+                if ($remaining < $registrationQuantity) {
+                    throw ValidationException::withMessages([
+                        'registration_quantity' => $remaining === 0
+                            ? 'All items from this purchase are already registered.'
+                            : "Only {$remaining} unregistered items remain in this purchase.",
+                    ]);
+                }
                 $validated['purchase_date'] ??= $purchase->received_at?->toDateString();
                 $validated['purchase_cost'] ??= $purchase->purchase_cost;
                 $validated['warranty_expiry_date'] ??= $purchase->warranty_expiry_date?->toDateString();
             }
-            $asset = $registerAsset->handle($validated, $request->user()->id);
-            if ($remarks) {
-                $activity = $asset->activities()->latest('occurred_at')->first();
-                $activity?->update(['details' => [...($activity->details ?? []), 'remarks' => $remarks]]);
-                $asset->statusHistories()->latest('changed_at')->first()?->update(['remarks' => $remarks]);
+            unset($validated['registration_quantity'], $validated['registration_serial_numbers']);
+
+            for ($index = 0; $index < $registrationQuantity; $index++) {
+                $assetAttributes = $validated;
+                $assetAttributes['serial_number'] = $serialNumbers[$index] ?? null;
+                if ($registrationQuantity > 1) {
+                    $assetAttributes['asset_code'] = null;
+                }
+                $asset = $registerAsset->handle($assetAttributes, $request->user()->id);
+                if ($remarks) {
+                    $activity = $asset->activities()->latest('occurred_at')->first();
+                    $activity?->update(['details' => [...($activity->details ?? []), 'remarks' => $remarks]]);
+                    $asset->statusHistories()->latest('changed_at')->first()?->update(['remarks' => $remarks]);
+                }
             }
 
-            return $purchase?->loadCount('registeredAssets');
+            return ['purchase' => $purchase?->loadCount('registeredAssets'), 'registered' => $registrationQuantity];
         });
+        $purchase = $registration['purchase'];
 
         if ($purchase && $purchase->remainingToRegister() > 0) {
             // Open the form again for the next unit of the same purchase.

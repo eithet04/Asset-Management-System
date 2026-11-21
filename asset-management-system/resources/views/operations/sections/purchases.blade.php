@@ -2,10 +2,14 @@
     // Phase 10: a purchase line holds the asset details and a quantity; each unit is registered later.
     $categoryOptions = $categories->pluck('name', 'id')->all();
     $canRegister = in_array($role, ['admin', 'asset_controller'], true);
+    $canImport = in_array($role, ['admin', 'asset_controller'], true);
 @endphp
 
 <x-page-header :title="$pageTitle" description="What was bought, from whom and for how much. The Asset Controller registers each item, with its own asset code and serial number.">
     <x-slot:actions>
+        @if ($canImport)
+            <a class="ui-btn ui-btn-secondary" href="{{ route('operations.purchases.import') }}">Import CSV</a>
+        @endif
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="record-purchase"><x-icon name="plus" /> Record purchase</button>
     </x-slot:actions>
 </x-page-header>
@@ -29,11 +33,14 @@
                 <td class="ui-col-num">{{ number_format($purchase->totalCost(), 2) }}</td>
                 <td>
                     @if ($remaining === 0)
-                        <x-badge tone="success">All {{ $purchase->quantity }} registered</x-badge>
+                        <x-badge tone="success">Fully Registered</x-badge>
+                    @elseif ((int) $purchase->registered_assets_count === 0)
+                        <x-badge tone="neutral">Not Registered</x-badge>
                     @else
-                        <x-badge tone="warning">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }}</x-badge>
-                        <span class="ui-cell-sub">{{ $remaining }} to register</span>
+                        <x-badge tone="warning">Partially Registered</x-badge>
                     @endif
+                    <span class="ui-cell-sub">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered</span>
+                    @if ($remaining > 0)<span class="ui-cell-sub">{{ $remaining }} remaining</span>@endif
                 </td>
                 <td>@if ($purchase->invoice_path)<a class="ui-link" href="{{ route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->id]) }}">Download</a>@else<span class="ui-muted">—</span>@endif</td>
                 <td class="ui-col-actions">
