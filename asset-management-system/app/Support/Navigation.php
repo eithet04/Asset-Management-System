@@ -111,6 +111,11 @@ final class Navigation
             self::link('Reports', 'reports', 'operations.reports'),
             self::link('Asset history', 'history', 'operations.history'),
         ]);
+        $adminReports = self::group('Reports', 'reports', [
+            self::link('Reports', 'reports', 'operations.analytics'),
+            self::link('Report records', 'history', 'operations.reports'),
+            self::link('Asset history', 'history', 'operations.history'),
+        ]);
         // Phase 11: assignments, returns, transfers and requests are one page (tabs by role).
         $assetOperations = self::link('Asset operations', 'assignments', 'operations.assignments', ['badge' => 'pendingRequests']);
         $dailyOperations = self::group('Daily operations', 'assignments', [
@@ -142,7 +147,7 @@ final class Navigation
                 self::group('Disposal', 'disposals', [
                     self::link('Disposals', 'disposals', 'operations.disposals'),
                 ]),
-                $reports,
+                $adminReports,
                 self::group('Administration', 'settings', [
                     self::link('Locations', 'locations', 'admin.locations'),
                     self::link('Branches', 'branches', 'admin.branches'),
@@ -173,7 +178,7 @@ final class Navigation
                 ]),
                 $dailyOperations,
                 $audit,
-                $reports,
+                $adminReports,
             ],
             User::ROLE_DEPARTMENT_MANAGER => [
                 $dashboard('department.dashboard'),
