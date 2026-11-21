@@ -14,6 +14,7 @@ use App\Http\Controllers\ItTechnicianDashboardController;
 use App\Http\Controllers\MaintenanceWorkflowController;
 use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportsDashboardController;
 use App\Http\Controllers\ViewerDashboardController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
@@ -112,6 +113,9 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::post('/admin/users/import', [ManagementController::class, 'importEmployees'])->name('admin.users.import');
     Route::put('/admin/settings', [ManagementController::class, 'updateSettings'])->name('admin.settings.update');
 });
+
+Route::middleware(['auth', 'role:admin,asset_controller'])->get('/operations/analytics', ReportsDashboardController::class)
+    ->name('operations.analytics');
 
 Route::middleware(['auth', 'role:manager,department_manager'])->group(function (): void {
     Route::get('/manager', ManagerDashboardController::class)->name('manager.dashboard');
