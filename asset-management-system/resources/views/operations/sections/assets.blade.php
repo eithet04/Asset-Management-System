@@ -28,7 +28,7 @@
                         <td><span class="ui-cell-main">{{ $purchase->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchase_order_reference ?? '—' }}</span></td>
                         <td>{{ $purchase->received_at?->format('M j, Y') }}</td>
                         <td><x-badge tone="warning">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }}</x-badge></td>
-                        <td class="ui-col-actions"><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="register-asset" data-fill-purchase_record_id="{{ $purchase->id }}">Register next</button></td>
+                        <td class="ui-col-actions"><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="register-asset" data-fill-purchase_record_id="{{ $purchase->id }}">Register quantity</button></td>
                     </tr>
                 @endforeach
             </tbody>
@@ -111,7 +111,7 @@
 </x-table>
 
 {{-- Register --}}
-<x-dialog-form id="register-asset" title="Register a new asset" description="Leave the asset code blank and one is generated for you. Codes and serial numbers must be unique." :action="route('operations.assets.store')" submit="Register asset" size="lg">
+<x-dialog-form id="register-asset" title="Register assets" description="Choose how many items from the selected purchase to register. Each asset receives its own unique code." :action="route('operations.assets.store')" submit="Register selected quantity" size="lg" data-next-asset-code="{{ $nextAssetCode }}" data-confirm="Register the selected quantity of assets? Each item will be created as its own asset record.">
     @php($selectedPurchase = old('_dialog') === 'register-asset' ? old('purchase_record_id') : $prefillPurchaseId)
     <x-form.field scope="register-asset" name="purchase_record_id" label="From a purchase (optional)" :wide="true" id="register-purchase"
         hint="Pick a purchased item to fill in its details; each unit gets its own code and serial number. Leave empty to register an asset on its own.">
@@ -121,18 +121,47 @@
                 <option value="{{ $purchase->id }}" @selected((string) $selectedPurchase === (string) $purchase->id)
                     data-name="{{ $purchase->itemLabel() }}" data-category="{{ $purchase->category_id }}" data-brand="{{ $purchase->brand }}"
                     data-model="{{ $purchase->model }}" data-date="{{ $purchase->received_at?->format('Y-m-d') }}" data-cost="{{ $purchase->purchase_cost }}"
-                    data-warranty="{{ $purchase->warranty_expiry_date?->format('Y-m-d') }}">
+                    data-warranty="{{ $purchase->warranty_expiry_date?->format('Y-m-d') }}" data-supplier="{{ $purchase->supplier }}"
+                    data-quantity="{{ $purchase->quantity }}" data-registered="{{ $purchase->registered_assets_count }}" data-remaining="{{ $purchase->remainingToRegister() }}">
                     {{ $purchase->itemLabel() }} · {{ $purchase->supplier }} ({{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered)
                 </option>
             @endforeach
         </select>
     </x-form.field>
-    <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
+    <div class="ui-field ui-field-full purchase-registration-summary" data-purchase-registration-summary hidden role="status">
+        <strong data-purchase-item></strong>
+        <div class="purchase-registration-counts">
+            <span>Purchased <strong data-purchased-quantity>0</strong></span>
+            <span>Already registered <strong data-registered-quantity>0</strong></span>
+            <span>Remaining <strong data-remaining-quantity>0</strong></span>
+        </div>
+        <div class="purchase-code-preview" data-batch-code-preview hidden>
+            <strong>Asset codes</strong>
+            <span class="ui-hint">Generated automatically for each item. Preview only; codes may change before saving.</span>
+            <ul data-batch-code-list></ul>
+        </div>
+    </div>
+    <div data-purchase-quantity-field hidden>
+        <x-form.field scope="register-asset" name="registration_quantity" label="Quantity to register" type="number" min="1" max="1" value="1" required data-registration-quantity disabled hint="Select the number of purchased items to register now." />
+    </div>
+    <div data-asset-code-field>
+        <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
+    </div>
     <x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" />
     <x-form.field scope="register-asset" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
     <x-form.field scope="register-asset" name="brand" label="Brand" maxlength="255" placeholder="e.g. Dell" />
     <x-form.field scope="register-asset" name="model" label="Model" maxlength="255" placeholder="e.g. Latitude 5440" />
-    <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
+    <div data-single-serial-field>
+        <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
+    </div>
+    <div @class(['ui-field', 'ui-field-full', 'has-error' => old('_dialog') === 'register-asset' && $errors->has('registration_serial_numbers')]) data-batch-serial-field hidden>
+        <label class="ui-label" for="register-serial-numbers">Serial numbers</label>
+        <textarea class="ui-control" id="register-serial-numbers" name="registration_serial_numbers" rows="4" maxlength="256000" disabled aria-describedby="register-serial-numbers-hint">{{ old('_dialog') === 'register-asset' ? old('registration_serial_numbers') : '' }}</textarea>
+        <p class="ui-hint" id="register-serial-numbers-hint">Enter one serial number per line, in the same order as the items. Leave empty if serial numbers do not apply.</p>
+        @if (old('_dialog') === 'register-asset' && $errors->has('registration_serial_numbers'))
+            <p class="ui-error">{{ $errors->first('registration_serial_numbers') }}</p>
+        @endif
+    </div>
     <x-form.field scope="register-asset" name="purchase_date" label="Purchase date" type="date" :max="now()->toDateString()" />
     <x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" />
     <x-form.field scope="register-asset" name="warranty_expiry_date" label="Warranty expiry" type="date" />
@@ -143,24 +172,104 @@
     <x-form.field scope="register-asset" name="remarks" label="Remarks" maxlength="5000" />
 </x-dialog-form>
 
+<style>
+    #register-asset [hidden] { display: none !important; }
+    #register-asset .purchase-registration-summary { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); }
+    #register-asset .purchase-registration-summary > strong { color: var(--color-ink); }
+    #register-asset .purchase-registration-counts { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--color-muted); font-size: var(--text-sm); }
+    #register-asset .purchase-registration-counts strong { color: var(--color-ink); }
+    #register-asset .purchase-code-preview { display: grid; gap: 6px; padding-top: 4px; }
+    #register-asset .purchase-code-preview ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    #register-asset .purchase-code-preview li { padding: 4px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-ink); background: var(--color-surface); font-family: var(--font-mono); font-size: var(--text-xs); }
+</style>
+
 <script>
-    // Phase 10: choosing a purchased item fills in its details (the serial number stays for you to type).
+    // The chosen purchase controls the allowed quantity and per-unit serial fields.
     (() => {
         const picker = document.querySelector('[data-purchase-picker]');
         if (!picker) return;
         const form = picker.form;
         const fields = { name: 'name', category: 'category_id', brand: 'brand', model: 'model', date: 'purchase_date', cost: 'purchase_cost', warranty: 'warranty_expiry_date' };
+        const quantityField = form.elements.namedItem('registration_quantity');
+        const summary = form.querySelector('[data-purchase-registration-summary]');
+        const quantityWrapper = form.querySelector('[data-purchase-quantity-field]');
+        const codeWrapper = form.querySelector('[data-asset-code-field]');
+        const codeField = form.elements.namedItem('asset_code');
+        const codePreview = form.querySelector('[data-batch-code-preview]');
+        const codeList = form.querySelector('[data-batch-code-list]');
+        const singleSerialWrapper = form.querySelector('[data-single-serial-field]');
+        const singleSerialField = form.elements.namedItem('serial_number');
+        const batchSerialWrapper = form.querySelector('[data-batch-serial-field]');
+        const batchSerialField = form.elements.namedItem('registration_serial_numbers');
+
+        const syncRegistrationFields = () => {
+            const option = picker.selectedOptions[0];
+            const hasPurchase = Boolean(option?.value);
+            const remaining = hasPurchase ? Number(option.dataset.remaining) : 0;
+            summary.hidden = !hasPurchase;
+            quantityWrapper.hidden = !hasPurchase;
+            quantityField.disabled = !hasPurchase;
+            if (hasPurchase) {
+                summary.querySelector('[data-purchase-item]').textContent = `${option.dataset.name} from ${option.dataset.supplier}`;
+                summary.querySelector('[data-purchased-quantity]').textContent = option.dataset.quantity;
+                summary.querySelector('[data-registered-quantity]').textContent = option.dataset.registered;
+                summary.querySelector('[data-remaining-quantity]').textContent = option.dataset.remaining;
+                quantityField.max = String(remaining);
+                if (!quantityField.value || Number(quantityField.value) > remaining) quantityField.value = '1';
+            }
+            const batch = hasPurchase && Number(quantityField.value || 1) > 1;
+            const single = !batch;
+            codeWrapper.hidden = batch;
+            codeField.disabled = batch;
+            if (batch) codeField.value = '';
+            codePreview.hidden = !batch;
+            codePreview.style.display = batch ? 'grid' : 'none';
+            codeList.replaceChildren();
+            if (batch) {
+                const match = (form.dataset.nextAssetCode || '').match(/^(.*?)(\d+)$/);
+                if (match) {
+                    const visibleCodes = Math.min(Number(quantityField.value), 5);
+                    for (let index = 0; index < visibleCodes; index++) {
+                        const item = document.createElement('li');
+                        item.textContent = `${match[1]}${String(Number(match[2]) + index).padStart(match[2].length, '0')}`;
+                        codeList.append(item);
+                    }
+                    const remainingCodes = Number(quantityField.value) - visibleCodes;
+                    if (remainingCodes > 0) {
+                        const more = document.createElement('li');
+                        more.textContent = `and ${remainingCodes} more`;
+                        codeList.append(more);
+                    }
+                }
+            }
+            singleSerialWrapper.hidden = !single;
+            singleSerialField.disabled = !single;
+            batchSerialWrapper.hidden = !batch;
+            batchSerialField.disabled = !batch;
+            form.dataset.confirm = hasPurchase
+                ? `Register ${quantityField.value || 1} item${Number(quantityField.value || 1) === 1 ? '' : 's'} from ${option.dataset.name}? Each item will be created as a separate asset.`
+                : 'Register this asset? It will be created as its own asset record.';
+            form.querySelector('button[type="submit"]').textContent = hasPurchase
+                ? `Register ${quantityField.value || 1} item${Number(quantityField.value || 1) === 1 ? '' : 's'}`
+                : 'Register asset';
+        };
+
         const fill = () => {
             const option = picker.selectedOptions[0];
-            if (!option || !option.value) return;
-            Object.entries(fields).forEach(([key, name]) => {
-                const field = form.elements.namedItem(name);
-                if (field) field.value = option.dataset[key] || '';
-            });
-            form.elements.namedItem('serial_number')?.focus();
+            if (option?.value) {
+                Object.entries(fields).forEach(([key, name]) => {
+                    const field = form.elements.namedItem(name);
+                    if (field) field.value = option.dataset[key] || '';
+                });
+                quantityField.value = '1';
+            }
+            syncRegistrationFields();
+            if (option?.value) (Number(quantityField.value) > 1 ? batchSerialField : singleSerialField).focus();
         };
         picker.addEventListener('change', fill);
+        quantityField.addEventListener('input', syncRegistrationFields);
         if (picker.value && !document.querySelector('#register-asset .has-error')) fill();
+        else syncRegistrationFields();
     })();
 </script>
 

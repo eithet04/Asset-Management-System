@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\Purchases\PurchaseCsvImport;
+use App\Models\AssetPurchaseRecord;
+use App\Models\Category;
+use App\Models\User;
+use App\Notifications\AssetOperationNotification;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
+
+class PurchaseCsvImportController extends Controller
+{
+    private const STORAGE_DIRECTORY = 'purchase-csv-imports';
+
+    public function index(Request $request, PurchaseCsvImport $importer): View
+    {
+        $token = $request->query('token');
+        $preview = null;
+        $result = null;
+
+        if (is_string($token) && Str::isUuid($token)) {
+            $result = $this->storedSessionValue($request, 'purchase_csv_results', $token);
+            if (! $result) {
+                $staged = $this->storedSessionValue($request, 'purchase_csv_imports', $token);
+                abort_unless($staged, 404);
+                abort_unless(Storage::disk('local')->exists($staged['path']), 404);
+                $parsed = $importer->parse(Storage::disk('local')->path($staged['path']));
+                $parsed['rows'] = $importer->markDuplicates($parsed['rows']);
+                $preview = $parsed;
+            }
+        }
+
+        return view('operations.purchase-import', compact('preview', 'result', 'token'));
+    }
+
+    public function template(): StreamedResponse
+    {
+        $category = Category::query()->where('is_active', true)->orderBy('name')->value('name') ?? '';
+
+        return response()->streamDownload(function () use ($category): void {
+            $stream = fopen('php://output', 'wb');
+            fputcsv($stream, ['Item Name', 'Category', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Warranty Expiry', 'Description'], ',', '"', '');
+            fputcsv($stream, ['Laptop', $category, 'Dell', 'Latitude 5440', '2', '850.00', 'Example Supplier', 'PO-2026-001', now()->subMonth()->toDateString(), now()->addYear()->toDateString(), '14-inch business laptop'], ',', '"', '');
+            fclose($stream);
+        }, 'purchase-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function preview(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        ]);
+        $token = (string) Str::uuid();
+        $path = Storage::disk('local')->putFileAs(self::STORAGE_DIRECTORY, $validated['csv_file'], $token.'.csv');
+
+        abort_unless(is_string($path), 500, 'The uploaded CSV could not be staged.');
+        $request->session()->put('purchase_csv_imports.'.$token, [
+            'path' => $path,
+            'user_id' => $request->user()->id,
+        ]);
+
+        return to_route('operations.purchases.import', ['token' => $token]);
+    }
+
+    public function confirm(Request $request, PurchaseCsvImport $importer): RedirectResponse
+    {
+        $validated = $request->validate(['token' => ['required', 'uuid']]);
+        $token = $validated['token'];
+        $staged = $this->storedSessionValue($request, 'purchase_csv_imports', $token);
+        abort_unless($staged, 404);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($staged['path']), 404);
+
+        $parsed = $importer->parse($disk->path($staged['path']));
+        $rows = $importer->markDuplicates($parsed['rows']);
+        if ($parsed['fileErrors'] !== []) {
+            return to_route('operations.purchases.import', ['token' => $token])
+                ->withErrors(['csv_file' => implode(' ', $parsed['fileErrors'])]);
+        }
+
+        $validRows = array_values(array_filter($rows, fn (array $row): bool => $row['errors'] === [] && ! $row['duplicate']));
+        $failedRows = array_values(array_filter($rows, fn (array $row): bool => $row['errors'] !== []));
+        $duplicateRows = array_values(array_filter($rows, fn (array $row): bool => $row['duplicate']));
+        $imported = 0;
+
+        foreach (array_chunk($validRows, 100) as $chunk) {
+            try {
+                DB::transaction(function () use ($chunk, $request): void {
+                    foreach ($chunk as $row) {
+                        AssetPurchaseRecord::query()->create([
+                            ...$row['data'],
+                            'recorded_by_user_id' => $request->user()->id,
+                        ]);
+                    }
+                });
+                $imported += count($chunk);
+            } catch (Throwable) {
+                foreach ($chunk as $row) {
+                    try {
+                        DB::transaction(fn () => AssetPurchaseRecord::query()->create([
+                            ...$row['data'],
+                            'recorded_by_user_id' => $request->user()->id,
+                        ]));
+                        $imported++;
+                    } catch (Throwable) {
+                        $row['errors'][] = 'The database could not save this purchase record. Check the row values and try again.';
+                        $failedRows[] = $row;
+                    }
+                }
+            }
+        }
+
+        $failedPath = null;
+        if ($failedRows !== [] || $duplicateRows !== []) {
+            $failedPath = self::STORAGE_DIRECTORY.'/'.$token.'-failed.csv';
+            $disk->put($failedPath, $this->failedCsv([...$failedRows, ...$duplicateRows]));
+        }
+
+        if ($imported > 0) {
+            $recipients = User::query()->where('is_active', true)
+                ->whereHas('role', fn ($query) => $query->whereIn('slug', [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER]))
+                ->get();
+            Notification::send($recipients, new AssetOperationNotification(
+                'purchase_recorded',
+                'Purchase records imported',
+                "{$imported} purchase records were imported and are ready for asset registration.",
+                route('operations.purchases'),
+                ['imported_count' => $imported],
+            ));
+        }
+
+        $summary = [
+            'user_id' => $request->user()->id,
+            'total' => count($rows),
+            'imported' => $imported,
+            'failed' => count($failedRows),
+            'duplicates' => count($duplicateRows),
+            'failed_path' => $failedPath,
+        ];
+        $request->session()->put('purchase_csv_results.'.$token, $summary);
+        $request->session()->forget('purchase_csv_imports.'.$token);
+        $disk->delete($staged['path']);
+
+        return to_route('operations.purchases.import', ['token' => $token]);
+    }
+
+    public function failedRows(Request $request, string $token): StreamedResponse
+    {
+        abort_unless(Str::isUuid($token), 404);
+        $result = $this->storedSessionValue($request, 'purchase_csv_results', $token);
+        abort_unless($result && $result['failed_path'] && Storage::disk('local')->exists($result['failed_path']), 404);
+
+        return Storage::disk('local')->download($result['failed_path'], 'purchase-import-failed-rows.csv');
+    }
+
+    /**
+     * @param  list<array{number: int, values: list<string>, data: array<string, mixed>, errors: list<string>, duplicate: bool}>  $rows
+     */
+    private function failedCsv(array $rows): string
+    {
+        $stream = fopen('php://temp', 'w+b');
+        fputcsv($stream, ['Item Name', 'Category', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Warranty Expiry', 'Description', 'Import Error'], ',', '"', '');
+        foreach ($rows as $row) {
+            if ($row['errors'] === [] && ! $row['duplicate']) {
+                continue;
+            }
+            $values = array_map(fn (string $value): string => preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value, $row['values']);
+            $values = array_pad(array_slice($values, 0, 11), 11, '');
+            $message = $row['duplicate'] ? 'Duplicate purchase record; skipped.' : implode(' ', $row['errors']);
+            fputcsv($stream, [...$values, 'CSV row '.$row['number'].': '.$message], ',', '"', '');
+        }
+        rewind($stream);
+        $contents = stream_get_contents($stream);
+        fclose($stream);
+
+        return $contents === false ? '' : $contents;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function storedSessionValue(Request $request, string $collection, string $token): ?array
+    {
+        $value = $request->session()->get($collection.'.'.$token);
+
+        return is_array($value) && (int) ($value['user_id'] ?? 0) === (int) $request->user()->id ? $value : null;
+    }
+}

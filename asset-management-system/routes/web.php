@@ -14,6 +14,7 @@ use App\Http\Controllers\ItTechnicianDashboardController;
 use App\Http\Controllers\MaintenanceWorkflowController;
 use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseCsvImportController;
 use App\Http\Controllers\ReportsDashboardController;
 use App\Http\Controllers\ViewerDashboardController;
 use Illuminate\Http\RedirectResponse;
@@ -145,6 +146,14 @@ Route::middleware(['auth', 'role:management_viewer'])->prefix('viewer')->name('v
     Route::get('/assets/{asset}', [ViewerDashboardController::class, 'show'])->name('assets.show');
     Route::put('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
     Route::put('/password', [ProfileController::class, 'updatePassword'])->name('password.update');
+});
+
+Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations/purchases/import')->name('operations.purchases.')->group(function (): void {
+    Route::get('/', [PurchaseCsvImportController::class, 'index'])->name('import');
+    Route::get('/template', [PurchaseCsvImportController::class, 'template'])->name('import.template');
+    Route::post('/preview', [PurchaseCsvImportController::class, 'preview'])->name('import.preview');
+    Route::post('/confirm', [PurchaseCsvImportController::class, 'confirm'])->name('import.confirm');
+    Route::get('/{token}/failed', [PurchaseCsvImportController::class, 'failedRows'])->whereUuid('token')->name('import.failed');
 });
 
 Route::middleware(['auth', 'role:it_technician'])->prefix('it-technician')->name('it.')->group(function (): void {
