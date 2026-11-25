@@ -26,6 +26,7 @@ class EmployeeDashboardTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('employee.dashboard');
         $response->assertSeeText('My assigned assets');
+        $response->assertSeeText('Admin or Asset Controller review');
         $response->assertDontSeeText('Admin view');
         $response->assertDontSeeText('Manager view');
         $response->assertDontSeeText('Need a hand?');
@@ -84,7 +85,8 @@ class EmployeeDashboardTest extends TestCase
             'current_employee_id' => $otherProfile->id,
         ]);
         $this->actingAs($employee)->get(route('employee.dashboard'))
-            ->assertOk()->assertSeeText('EMP-OWN-1')->assertDontSeeText('EMP-OTHER-1');
+            ->assertOk()->assertSeeText('EMP-OWN-1')->assertDontSeeText('EMP-OTHER-1')
+            ->assertSeeText('Admin or the Asset Controller reviews your request.');
 
         $this->actingAs($employee)->post(route('employee.requests.store'), [
             'category_id' => $category->id,

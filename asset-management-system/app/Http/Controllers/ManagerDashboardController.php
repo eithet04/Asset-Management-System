@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetActivity;
-use App\Models\AssetDisposal;
 use App\Models\AssetRequest;
 use App\Models\AssetWarranty;
 use App\Models\User;
@@ -29,7 +28,6 @@ class ManagerDashboardController extends Controller
         return view('manager.dashboard', [
             'statusCounts' => $statusCounts,
             'pendingRequestCount' => AssetRequest::query()->where('status', 'pending')->count(),
-            'pendingDisposalCount' => AssetDisposal::query()->where('status', 'pending')->count(),
             'expiringWarrantyCount' => AssetWarranty::query()->whereBetween('expires_at', [today(), today()->addDays(30)])->count(),
             'pendingRequests' => AssetRequest::query()->with(['requester', 'category', 'department'])
                 ->where('status', 'pending')->latest()->limit(5)->get(),

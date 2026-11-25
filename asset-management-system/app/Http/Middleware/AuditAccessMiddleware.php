@@ -79,7 +79,7 @@ class AuditAccessMiddleware
             'operations.analytics', 'operations.reports' => 'asset reports',
             'admin.users' => 'user accounts',
             'admin.departments' => 'departments',
-            'admin.categories', 'operations.categories' => 'asset categories',
+            'admin.categories', 'operations.categories' => 'asset items',
             'it.reports' => 'IT reports',
             'viewer.dashboard' => 'the asset dashboard',
             default => $this->moduleLabel($module),

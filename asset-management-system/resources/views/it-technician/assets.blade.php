@@ -23,7 +23,7 @@
                 @endphp
                 <x-filter-bar :action="route('it.assets')" :more-active="$moreActive" :active="collect($filters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty()" id="it-asset-filters">
                     <x-form.field name="search" label="Search" type="search" :value="$filters['search'] ?? ''" placeholder="Code, name or serial" id="filter-search" />
-                    <x-form.field name="category" label="Category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="All IT categories" :value="$filters['category'] ?? ''" id="filter-category" />
+                    <x-form.field name="category" label="Item" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="All IT items" :value="$filters['category'] ?? ''" id="filter-category" />
                     <x-form.field name="status" label="Status" type="select" :options="$statusOptions" placeholder="All statuses" :value="$filters['status'] ?? ''" id="filter-status" />
                     <x-slot:more>
                         <x-form.field name="department" label="Department" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="All departments" :value="$filters['department'] ?? ''" id="filter-department" />
@@ -32,7 +32,7 @@
                     </x-slot:more>
                 </x-filter-bar>
             </x-slot:toolbar>
-            <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Asset</th><th>Item</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
                 @forelse ($assets as $asset)
                     @php($department = $asset->currentEmployee?->department?->name ?? $asset->currentAssignment?->department?->name)

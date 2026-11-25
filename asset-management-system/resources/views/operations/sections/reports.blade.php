@@ -1,7 +1,7 @@
 @php
     $reportTypes = $role === 'department_manager'
         ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee asset allocation', 'available' => 'Available assets', 'movements' => 'Asset movement history', 'department_summary' => 'Department asset summary']
-        : ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'department' => 'By department', 'location' => 'By location', 'category' => 'By category', 'movements' => 'Movement history'];
+        : ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Movement history'];
 @endphp
 
 <x-page-header :title="$pageTitle" :description="$descriptions['reports']">
@@ -66,7 +66,7 @@
                 @endforelse
             </tbody>
         @else
-            <thead><tr><th>Asset</th><th>Category</th><th>Location</th><th>Holder</th><th>Status</th><th>Condition</th></tr></thead>
+            <thead><tr><th>Asset</th><th>Item</th><th>Location</th><th>Holder</th><th>Status</th><th>Condition</th></tr></thead>
             <tbody>
                 @forelse ($reportRows as $row)
                     <tr>

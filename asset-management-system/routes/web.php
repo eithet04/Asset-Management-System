@@ -186,6 +186,8 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->defaults('section', 'my-requests')->name('employee.requests');
     Route::get('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])
         ->name('employee.requests.show');
+    Route::get('/employee/maintenance-requests/{maintenanceRecord}', [AssetOperationsController::class, 'showMaintenance'])
+        ->name('employee.maintenance.show');
     Route::post('/employee/asset-requests', [AssetOperationsController::class, 'storeRequest'])
         ->name('employee.requests.store');
     Route::post('/employee/return-requests', [AssetOperationsController::class, 'storeEmployeeReturnRequest'])
@@ -220,8 +222,6 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::get('/requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])->name('requests.show');
     Route::get('/my-requests', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'my-requests')->name('my-requests');
-    Route::get('/my-maintenance', [AssetOperationsController::class, 'index'])
-        ->defaults('section', 'my-maintenance')->name('my-maintenance');
     Route::post('/my-maintenance', [MaintenanceWorkflowController::class, 'report'])->name('my-maintenance.store');
     Route::post('/my-requests', [AssetOperationsController::class, 'storeRequest'])->name('my-requests.store');
     Route::put('/my-requests/{assetRequest}', [AssetOperationsController::class, 'updateOwnRequest'])->name('my-requests.update');
@@ -258,12 +258,21 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'notification'])
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
-    Route::get('/maintenance/{maintenanceRecord}', [AssetOperationsController::class, 'showMaintenance'])->name('maintenance.show');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');
     Route::put('/maintenance/{maintenanceRecord}/approve', [MaintenanceWorkflowController::class, 'approve'])->name('maintenance.approve');
     Route::put('/maintenance/{maintenanceRecord}/send-to-it', [MaintenanceWorkflowController::class, 'sendToIt'])->name('maintenance.send');
     Route::put('/maintenance/{maintenanceRecord}/reject', [MaintenanceWorkflowController::class, 'reject'])->name('maintenance.reject');
     Route::put('/maintenance/{maintenanceRecord}/confirm-receipt', [MaintenanceWorkflowController::class, 'confirmReceipt'])->name('maintenance.confirm-receipt');
-    Route::get('/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
-        ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('attachments.download');
 });
+
+// The maintenance list is always scoped to the signed-in reporter. Employees use
+// this read-only page to follow requests they submitted from their dashboard.
+Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer,employee'])
+    ->get('/operations/my-maintenance', [AssetOperationsController::class, 'index'])
+    ->defaults('section', 'my-maintenance')->name('operations.my-maintenance');
+Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer,employee'])
+    ->get('/operations/maintenance/{maintenanceRecord}', [AssetOperationsController::class, 'showMaintenance'])
+    ->name('operations.maintenance.show');
+Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer,employee'])
+    ->get('/operations/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
+    ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('operations.attachments.download');

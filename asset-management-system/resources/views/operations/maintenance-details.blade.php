@@ -11,7 +11,7 @@
                 <div><dt>Requester</dt><dd>{{ $record->createdBy?->name ?? '—' }} · {{ str($record->createdBy?->role?->name ?? '')->headline() }}</dd></div>
                 <div><dt>Department</dt><dd>{{ $record->createdBy?->employee?->department?->name ?? '—' }}</dd></div>
                 <div><dt>Asset</dt><dd>{{ $record->asset?->name }} <span class="ui-code">{{ $record->asset?->asset_code }}</span></dd></div>
-                <div><dt>Category / condition</dt><dd>{{ $record->asset?->category?->name ?? '—' }} / {{ str($record->asset?->condition ?? '—')->headline() }}</dd></div>
+                <div><dt>Item / condition</dt><dd>{{ $record->asset?->category?->name ?? '—' }} / {{ str($record->asset?->condition ?? '—')->headline() }}</dd></div>
                 <div><dt>Status</dt><dd><x-badge :status="$record->status">{{ $record->statusLabel() }}</x-badge> · Asset: <x-badge :status="$record->asset?->status ?? 'unknown'" /></dd></div>
                 <div><dt>Assigned IT staff</dt><dd>{{ $record->assignedTo?->name ?? 'Not assigned' }}</dd></div>
                 <div><dt>Problem description</dt><dd>{{ $record->description }}</dd></div>

@@ -15,7 +15,7 @@
         <x-slot:toolbar>
             <form class="ui-filters" method="GET" action="{{ route('it.reports') }}">
                 <x-form.field name="type" label="Report" type="select" :options="$reportTypes" :value="$reportType" id="filter-type" />
-                <x-form.field name="search" label="Search" type="search" :value="$filters['search'] ?? ''" placeholder="Code, name, serial or category" id="filter-search" />
+                <x-form.field name="search" label="Search" type="search" :value="$filters['search'] ?? ''" placeholder="Code, name, serial or item" id="filter-search" />
                 <x-form.field name="from" label="From" type="date" :value="$filters['from'] ?? ''" id="filter-from" />
                 <x-form.field name="to" label="To" type="date" :value="$filters['to'] ?? ''" id="filter-to" />
                 <div class="ui-filters-actions">
@@ -66,7 +66,7 @@
                 @endforelse
             </tbody>
         @else
-            <thead><tr><th>Asset</th><th>Category</th><th>Serial number</th><th>Department</th><th>Location</th><th>Status</th></tr></thead>
+            <thead><tr><th>Asset</th><th>Item</th><th>Serial number</th><th>Department</th><th>Location</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse ($rows as $row)
                     <tr>

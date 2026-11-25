@@ -2,7 +2,7 @@
     <x-slot:head>
         <link rel="stylesheet" href="{{ asset('css/audit-logs.css') }}?v=3">
     </x-slot:head>
-    <div class="audit-page">
+    <div class="ui-page audit-page">
     <x-page-header title="Audit Logs" description="A clear history of account access and important changes across your organization." />
 
     <section class="ui-stat-grid audit-summary" aria-label="Audit log summary">

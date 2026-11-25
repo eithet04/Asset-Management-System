@@ -3,18 +3,18 @@
 @section('breadcrumb', 'Breakdown')
 
 @section('content')
-    <x-page-header title="Breakdown" description="How many assets each category, department and location holds." />
+    <x-page-header title="Breakdown" description="How many assets each item, department and location holds." />
 
     <x-flash-messages />
 
-        <x-card title="Asset categories" id="asset-categories">
-            <x-table caption="Asset categories">
-                <thead><tr><th>Category</th><th class="ui-col-num">Assets</th></tr></thead>
+        <x-card title="Items" id="asset-categories">
+            <x-table caption="Items">
+                <thead><tr><th>Item</th><th class="ui-col-num">Assets</th></tr></thead>
                 <tbody>
                     @forelse ($categories as $category)
                         <tr><td><span class="ui-cell-main">{{ $category->name }} <span class="ui-code">{{ $category->code }}</span></span>@if ($category->description)<span class="ui-cell-sub">{{ $category->description }}</span>@endif</td><td class="ui-col-num">{{ number_format($category->assets_count) }}</td></tr>
                     @empty
-                        <x-table.empty colspan="2" title="No categories to display." />
+                        <x-table.empty colspan="2" title="No items to display." />
                     @endforelse
                 </tbody>
             </x-table>

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 class PurchaseCsvImport
 {
     private const HEADERS = [
-        'item name', 'category', 'brand', 'model', 'quantity', 'unit cost', 'supplier', 'purchase order reference', 'received date', 'warranty expiry', 'description',
+        'item name', 'item', 'brand', 'model', 'quantity', 'unit cost', 'supplier', 'purchase order reference', 'received date', 'warranty expiry', 'description',
     ];
 
     /**
@@ -167,9 +167,9 @@ class PurchaseCsvImport
             $errors[] = 'Item Name cannot exceed 255 characters.';
         }
         if ($categoryName === '') {
-            $errors[] = 'Category is required.';
+            $errors[] = 'Item is required.';
         } elseif ($categoryId === null) {
-            $errors[] = 'Category must match an active category in Asset Management.';
+            $errors[] = 'Item must match an active item in Asset Management.';
         }
         if ($supplier === '') {
             $errors[] = 'Supplier is required.';

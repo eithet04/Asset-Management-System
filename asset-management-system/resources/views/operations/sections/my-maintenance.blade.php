@@ -1,11 +1,11 @@
 <x-page-header title="My maintenance requests" description="Report problems with assets you are authorized to access and follow repair progress." />
 <x-flash-messages />
 
-<x-card title="Report an asset problem" description="Your request is sent to the System Admin and Asset Controller. The asset keeps its current status until they approve it.">
+<x-card title="Report an asset problem" description="Admin or the Asset Controller reviews your report. If approved, it is assigned to IT; you can follow its progress below.">
     @if ($reportableAssets->isEmpty())
         <x-empty-state title="No reportable assets" message="You can report problems for assets assigned to you. Department managers can also report department assets." icon="maintenance" />
     @else
-        <form method="POST" action="{{ route('operations.my-maintenance.store') }}" enctype="multipart/form-data" class="ui-form-grid">
+        <form method="POST" action="{{ auth()->user()->role?->slug === 'employee' ? route('employee.maintenance.report') : route('operations.my-maintenance.store') }}" enctype="multipart/form-data" class="ui-form-grid">
             @csrf
             <x-form.field name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select an authorized asset"
                 :options="$reportableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" />
@@ -29,7 +29,7 @@
                 <td>{{ $record->assignedTo?->name ?? 'Not assigned yet' }}</td>
                 <td>{{ $record->reported_at?->format('M j, Y H:i') }}</td>
                 <td><x-badge :status="$record->status">{{ $record->statusLabel() }}</x-badge></td>
-                <td class="ui-col-actions"><a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('operations.maintenance.show', $record) }}">View progress</a></td>
+                <td class="ui-col-actions"><a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ auth()->user()->role?->slug === 'employee' ? route('employee.maintenance.show', $record) : route('operations.maintenance.show', $record) }}">View progress</a></td>
             </tr>
         @empty
             <x-table.empty colspan="7" title="No maintenance requests yet." message="Your submitted requests and their progress will appear here." icon="maintenance" />

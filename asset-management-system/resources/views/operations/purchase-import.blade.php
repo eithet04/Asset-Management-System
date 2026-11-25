@@ -53,10 +53,10 @@
                     </x-alert>
                 @endif
 
-                <x-alert tone="info">These columns match the Record a purchase form. Category must match an active category by name; Brand, Model, Purchase Order Reference, Warranty Expiry, and Description are saved to their matching purchase fields.</x-alert>
+                <x-alert tone="info">These columns match the Record a purchase form. Item must match an active item by name; Brand, Model, Purchase Order Reference, Warranty Expiry, and Description are saved to their matching purchase fields.</x-alert>
 
                 <x-table caption="CSV preview">
-                    <thead><tr><th>Row</th><th>Received</th><th>Item</th><th>Category</th><th>Brand / model</th><th>Supplier</th><th class="ui-col-num">Qty</th><th class="ui-col-num">Unit cost</th><th>Review</th></tr></thead>
+                    <thead><tr><th>Row</th><th>Received</th><th>Item</th><th>Item</th><th>Brand / model</th><th>Supplier</th><th class="ui-col-num">Qty</th><th class="ui-col-num">Unit cost</th><th>Review</th></tr></thead>
                     <tbody>
                         @forelse (array_slice($preview['rows'], 0, 100) as $row)
                             <tr>
@@ -109,7 +109,7 @@
                 <form method="POST" action="{{ route('operations.purchases.import.preview') }}" enctype="multipart/form-data">
                     @csrf
                     <x-form.field scope="purchase-csv-import" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required :wide="true" />
-                    <p class="ui-hint">Use the sample template, which follows the Record a purchase form column order. Received Date and Warranty Expiry use YYYY-MM-DD. Category must match an active category by name.</p>
+                    <p class="ui-hint">Use the sample template, which follows the Record a purchase form column order. Received Date and Warranty Expiry use YYYY-MM-DD. Item must match an active item by name.</p>
                     <div class="ui-page-actions" style="margin-top: 18px">
                         <button class="ui-btn ui-btn-primary" type="submit">Preview CSV</button>
                         <a class="ui-btn ui-btn-secondary" href="{{ route('operations.purchases') }}">Cancel</a>

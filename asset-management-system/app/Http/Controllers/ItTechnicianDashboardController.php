@@ -403,7 +403,7 @@ class ItTechnicianDashboardController extends Controller
             'condition' => ['Condition', 'IT assets'],
             'inspections' => ['Date', 'Asset code', 'Asset name', 'Previous condition', 'Updated condition', 'Technical notes', 'Inspected by'],
             'maintenance' => ['Maintenance ID', 'Asset code', 'Asset name', 'Problem', 'Reported by', 'Technician', 'Request date', 'Status', 'Cost', 'Completed'],
-            default => ['Asset code', 'Asset name', 'Category', 'Serial number', 'Department', 'Location', 'Condition', 'Status'],
+            default => ['Asset code', 'Asset name', 'Item', 'Serial number', 'Department', 'Location', 'Condition', 'Status'],
         };
     }
 

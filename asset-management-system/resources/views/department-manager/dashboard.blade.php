@@ -27,7 +27,7 @@
         <x-card title="Department assets" description="Assets assigned to this department and assets returned to its pool.">
             <x-slot:actions><a class="ui-link" href="{{ route('operations.status') }}">View all</a></x-slot:actions>
             <x-table caption="Department assets">
-                <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Location</th><th>Status</th></tr></thead>
+                <thead><tr><th>Asset</th><th>Item</th><th>Holder</th><th>Location</th><th>Status</th></tr></thead>
                 <tbody>
                     @forelse ($assets->take(8) as $asset)
                         <tr>
@@ -52,7 +52,7 @@
                     @forelse ($recentRequests as $assetRequest)
                         <tr>
                             <td><span class="ui-cell-main">{{ $assetRequest->requester?->name }}</span><span class="ui-cell-sub">{{ $assetRequest->requester?->email }}</span></td>
-                            <td><span class="ui-cell-main">{{ $assetRequest->category?->name ?? 'Any category' }}</span><span class="ui-cell-sub ui-clamp">{{ $assetRequest->business_reason }}</span></td>
+                            <td><span class="ui-cell-main">{{ $assetRequest->category?->name ?? 'Any item' }}</span><span class="ui-cell-sub ui-clamp">{{ $assetRequest->business_reason }}</span></td>
                             <td><x-badge :status="$assetRequest->status" /></td>
                             <td><span class="ui-cell-main">{{ $assetRequest->reviewedBy?->name ?? 'Awaiting review' }}</span>@if ($assetRequest->reviewer_remarks)<span class="ui-cell-sub ui-clamp">{{ $assetRequest->reviewer_remarks }}</span>@endif</td>
                         </tr>

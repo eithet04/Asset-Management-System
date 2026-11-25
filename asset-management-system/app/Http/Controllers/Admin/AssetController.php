@@ -136,7 +136,7 @@ class AssetController extends Controller
                 fputcsv($stream, [
                     'Asset',
                     'Asset code',
-                    'Category',
+                    'Item',
                     'Serial number',
                     'Location',
                     'Purchase Date',

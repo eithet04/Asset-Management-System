@@ -7,7 +7,7 @@
             <x-form.field name="q" label="Requester" type="search" :value="$requestFilters['q'] ?? ''" placeholder="Name or employee ID" id="requester-search" />
             <x-form.field name="department_id" label="Department" type="select" :options="$requestDepartments" placeholder="All departments" :value="$requestFilters['department_id'] ?? ''" id="request-department" />
             <x-form.field name="requester_role" label="Requester role" type="select" :options="['employee' => 'Employee', 'department_manager' => 'Department Manager']" placeholder="All roles" :value="$requestFilters['requester_role'] ?? ''" id="request-role" />
-            <x-form.field name="category_id" label="Category" type="select" :options="$requestCategories" placeholder="All categories" :value="$requestFilters['category_id'] ?? ''" id="request-category" />
+            <x-form.field name="category_id" label="Item" type="select" :options="$requestCategories" placeholder="All items" :value="$requestFilters['category_id'] ?? ''" id="request-category" />
             <x-form.field name="status" label="Status" type="select" :options="['pending' => 'Pending', 'approved' => 'Approved', 'fulfilled' => 'Fulfilled', 'cancelled' => 'Cancelled']" placeholder="All statuses" :value="$requestFilters['status'] ?? ''" id="request-status" />
             <div class="ui-filters-actions">
                 <button class="ui-btn ui-btn-primary" type="submit">Filter</button>
@@ -16,7 +16,7 @@
         </form>
     </x-slot:toolbar>
 
-    <thead><tr><th>Request</th><th>Requester</th><th>Department</th><th>Category</th><th>Reason</th><th>Request date</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
+    <thead><tr><th>Request</th><th>Requester</th><th>Department</th><th>Item</th><th>Reason</th><th>Request date</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
     <tbody>
         @forelse ($requests as $assetRequest)
             @php($requester = $assetRequest->requester)

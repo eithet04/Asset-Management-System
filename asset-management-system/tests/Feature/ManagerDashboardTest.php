@@ -20,7 +20,9 @@ class ManagerDashboardTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('manager.dashboard');
         $response->assertSeeText('Pending requests');
-        $response->assertSeeText('Open maintenance');
+        $response->assertSeeText('read-only');
+        $response->assertDontSeeText('Pending disposals');
+        $response->assertSeeText('Admin and the Asset Controller make the review decision.');
         $response->assertSeeText('Assets by status');
         $response->assertSeeText('Asset operations');
         $response->assertSee(route('operations.assignments').'#assign-asset', false);

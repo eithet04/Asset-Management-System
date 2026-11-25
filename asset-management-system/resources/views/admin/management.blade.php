@@ -1,11 +1,11 @@
 {{--
     Admin set-up pages. Each section lives in admin/sections/{section}.blade.php.
-    (Categories and Maintenance now open the shared operations pages; their
+    (Items and Maintenance now open the shared operations pages; their
     sections are kept here so the Phase 3 page merge can still be undone.)
 --}}
 @php
     $descriptions = [
-        'categories' => 'Archive categories instead of deleting them, so asset history stays intact.',
+        'categories' => 'Archive items instead of deleting them, so asset history stays intact.',
         'locations' => 'Organize assets by branch, office, room or storage area.',
         'branches' => 'Company branches. Locations and employees stay linked when a branch is made inactive.',
         'departments' => 'Employees and assignment history stay linked when a department is made inactive.',

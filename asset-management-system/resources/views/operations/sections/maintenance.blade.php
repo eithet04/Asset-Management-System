@@ -51,13 +51,13 @@
             <x-form.field name="q" label="Search" type="search" :value="$maintenanceFilters['q'] ?? ''" placeholder="Request ID, requester or asset code" />
             @if ($canReview)
                 <x-form.field name="department_id" label="Department" type="select" :options="$maintenanceDepartments" :value="$maintenanceFilters['department_id'] ?? ''" placeholder="All departments" />
-                <x-form.field name="category_id" label="Category" type="select" :options="$maintenanceCategories" :value="$maintenanceFilters['category_id'] ?? ''" placeholder="All categories" />
+                <x-form.field name="category_id" label="Item" type="select" :options="$maintenanceCategories" :value="$maintenanceFilters['category_id'] ?? ''" placeholder="All items" />
             @endif
             <x-form.field name="status" label="Status" type="select" :options="$statusOptions" :value="$maintenanceFilters['status'] ?? ''" placeholder="All statuses" />
             <div class="ui-filters-actions"><button class="ui-btn ui-btn-primary" type="submit">Filter</button><a class="ui-btn ui-btn-ghost" href="{{ route('operations.maintenance') }}">Clear</a></div>
         </form>
     </x-slot:toolbar>
-    <thead><tr><th>Maintenance / request</th><th>Requester</th><th>Role</th><th>Department</th><th>Asset</th><th>Category</th><th>Problem description</th><th>Request date</th><th>Status</th><th>Assigned IT staff</th><th class="ui-col-actions">Actions</th></tr></thead>
+    <thead><tr><th>Maintenance / request</th><th>Requester</th><th>Role</th><th>Department</th><th>Asset</th><th>Item</th><th>Problem description</th><th>Request date</th><th>Status</th><th>Assigned IT staff</th><th class="ui-col-actions">Actions</th></tr></thead>
     <tbody>
         @forelse ($maintenanceRecords as $record)
             <tr>

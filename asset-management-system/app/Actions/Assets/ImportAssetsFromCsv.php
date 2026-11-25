@@ -44,7 +44,7 @@ class ImportAssetsFromCsv
             $expectedColumns = [
                 'asset' => 'name',
                 'asset code' => 'asset_code',
-                'category' => 'category',
+                'item' => 'category',
                 'serial number' => 'serial_number',
                 'location' => 'location',
                 'purchase date' => 'purchase_date',
@@ -65,7 +65,7 @@ class ImportAssetsFromCsv
                 || count(array_unique($headerNames)) !== count($headerNames)
             ) {
                 $this->fail([
-                    'CSV headers must be Asset, Asset code, Category, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model columns are optional.',
+                    'CSV headers must be Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model columns are optional.',
                 ]);
             }
 
@@ -143,7 +143,7 @@ class ImportAssetsFromCsv
             ], [], [
                 'name' => 'Asset',
                 'asset_code' => 'Asset code',
-                'category' => 'Category',
+                'category' => 'Item',
                 'serial_number' => 'Serial number',
                 'location' => 'Location',
                 'purchase_date' => 'Purchase date',
@@ -190,7 +190,7 @@ class ImportAssetsFromCsv
             $category = $categoriesByName->get(mb_strtolower($data['category']));
 
             if ($category === null) {
-                $errors[] = "Row {$row['line']}: Category '{$data['category']}' was not found or is inactive.";
+                $errors[] = "Row {$row['line']}: Item '{$data['category']}' was not found or is inactive.";
             } else {
                 $row['category_id'] = $category->id;
             }

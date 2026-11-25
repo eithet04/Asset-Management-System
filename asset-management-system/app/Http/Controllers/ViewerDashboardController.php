@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetAssignment;
+use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
+use App\Models\CompanySetting;
 use App\Models\Department;
 use App\Models\Location;
+use App\Models\MaintenanceRecord;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\JoinClause;
@@ -93,6 +96,11 @@ class ViewerDashboardController extends Controller
             );
         }
 
+        $canViewStatistics = $user->can('viewStatistics', Asset::class);
+        $dashboardInsights = $page === 'dashboard' && $canViewStatistics
+            ? $this->dashboardInsights($departments)
+            : null;
+
         return view('viewer.'.$page, [
             'user' => $user->load('role'),
             'avatarUrl' => $user->profile_photo_path ? Storage::disk('public')->url($user->profile_photo_path) : null,
@@ -102,8 +110,117 @@ class ViewerDashboardController extends Controller
             'locations' => $locations,
             'filters' => $filters,
             'statusCounts' => $statusCounts,
-            'canViewStatistics' => $user->can('viewStatistics', Asset::class),
+            'canViewStatistics' => $canViewStatistics,
+            'dashboardInsights' => $dashboardInsights,
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function dashboardInsights(EloquentCollection $departments): array
+    {
+        $categories = Category::query()->withCount([
+            'assets' => fn (Builder $query) => $query->whereNotIn('status', ['disposed', 'retired']),
+        ])->orderBy('name')->get();
+        $locations = Location::query()
+            ->whereHas('assets', fn (Builder $query) => $query->whereNotIn('status', ['disposed', 'retired']))
+            ->withCount([
+                'assets' => fn (Builder $query) => $query->whereNotIn('status', ['disposed', 'retired']),
+            ])
+            ->orderBy('name')->get();
+        $today = now()->toImmutable()->startOfDay();
+        $monthStart = $today->startOfMonth()->subMonths(11);
+        $monthEnd = $today->endOfMonth();
+        $months = collect(range(0, 11))->map(fn (int $offset) => $monthStart->addMonths($offset));
+        $activeAssets = Asset::query()->whereNotIn('status', ['disposed', 'retired']);
+        $assetValue = (float) (clone $activeAssets)->sum('purchase_cost');
+        $assignedCount = (clone $activeAssets)->where('status', 'assigned')->count();
+        $availableCount = (clone $activeAssets)->where('status', 'available')->count();
+        $serviceableCount = $assignedCount + $availableCount;
+
+        $departmentValue = DB::table('assets')
+            ->leftJoin('employees as current_employee', 'current_employee.id', '=', 'assets.current_employee_id')
+            ->leftJoinSub(
+                AssetAssignment::query()->selectRaw('asset_id, MAX(id) AS latest_id')->groupBy('asset_id'),
+                'latest_assignment_ids',
+                'latest_assignment_ids.asset_id',
+                '=',
+                'assets.id',
+            )
+            ->leftJoin('asset_assignments as latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
+            ->leftJoin('departments', function (JoinClause $join): void {
+                $join->on('departments.id', '=', DB::raw('COALESCE(current_employee.department_id, latest_assignment.department_id)'));
+            })
+            ->whereNotIn('assets.status', ['disposed', 'retired'])
+            ->selectRaw("COALESCE(departments.name, 'Unassigned') as department_name, COALESCE(SUM(assets.purchase_cost), 0) as total")
+            ->groupBy('departments.id', 'departments.name')->orderByDesc('total')->get();
+
+        $dateExpression = $this->monthBucketExpression('received_at');
+        $monthlyExpenditure = AssetPurchaseRecord::query()
+            ->whereBetween('received_at', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->selectRaw("{$dateExpression} as report_month, COALESCE(SUM(purchase_cost * quantity), 0) as total")
+            ->groupByRaw($dateExpression)->pluck('total', 'report_month');
+
+        $maintenanceExpression = $this->monthBucketExpression('completed_at');
+        $monthlyMaintenanceCosts = MaintenanceRecord::query()
+            ->whereIn('status', ['completed', 'awaiting_receipt'])
+            ->whereNotNull('completed_at')
+            ->whereBetween('completed_at', [$monthStart, $monthEnd])
+            ->selectRaw("{$maintenanceExpression} as report_month, COALESCE(SUM(cost), 0) as total")
+            ->groupByRaw($maintenanceExpression)->pluck('total', 'report_month');
+
+        $fourYearsAgo = $today->subYears(4)->toDateString();
+        $fiveYearsAgo = $today->subYears(5)->toDateString();
+        $lifecycleQuery = fn () => Asset::query()->whereNotIn('status', ['disposed', 'retired']);
+
+        return [
+            'currency' => CompanySetting::query()->value('currency') ?: 'USD',
+            'assetValue' => $assetValue,
+            'utilizationRate' => $serviceableCount > 0 ? round($assignedCount / $serviceableCount * 100, 1) : 0.0,
+            'departmentValueChart' => [
+                'labels' => $departmentValue->pluck('department_name')->values(),
+                'values' => $departmentValue->map(fn ($row): float => (float) $row->total)->values(),
+            ],
+            'categoryChart' => [
+                'labels' => $categories->pluck('name')->values(),
+                'values' => $categories->map(fn (Category $category): int => (int) $category->assets_count)->values(),
+            ],
+            'locationChart' => [
+                'labels' => $locations->sortByDesc('assets_count')->take(10)->pluck('name')->values(),
+                'values' => $locations->sortByDesc('assets_count')->take(10)->map(fn (Location $location): int => (int) $location->assets_count)->values(),
+            ],
+            'departmentChart' => [
+                'labels' => $departments->pluck('name')->values(),
+                'assigned' => $departments->map(fn (Department $department): int => (int) $department->assigned_assets_count)->values(),
+                'available' => $departments->map(fn (Department $department): int => (int) $department->available_assets_count)->values(),
+                'other' => $departments->map(fn (Department $department): int => max(0, (int) $department->assets_count - (int) $department->assigned_assets_count - (int) $department->available_assets_count))->values(),
+            ],
+            'lifecycleChart' => [
+                'labels' => ['Under 4 years', '4 to under 5 years', '5+ years', 'Purchase date unknown'],
+                'values' => [
+                    (clone $lifecycleQuery())->whereDate('purchase_date', '>', $fourYearsAgo)->count(),
+                    (clone $lifecycleQuery())->whereDate('purchase_date', '<=', $fourYearsAgo)->whereDate('purchase_date', '>', $fiveYearsAgo)->count(),
+                    (clone $lifecycleQuery())->whereDate('purchase_date', '<=', $fiveYearsAgo)->count(),
+                    (clone $lifecycleQuery())->whereNull('purchase_date')->count(),
+                ],
+            ],
+            'expenditureChart' => [
+                'labels' => $months->map(fn ($month): string => $month->format('M Y'))->values(),
+                'values' => $months->map(fn ($month): float => (float) ($monthlyExpenditure[$month->format('Y-m')] ?? 0))->values(),
+            ],
+            'maintenanceChart' => [
+                'labels' => $months->map(fn ($month): string => $month->format('M Y'))->values(),
+                'values' => $months->map(fn ($month): float => (float) ($monthlyMaintenanceCosts[$month->format('Y-m')] ?? 0))->values(),
+            ],
+        ];
+    }
+
+    private function monthBucketExpression(string $column): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', {$column})",
+            'pgsql' => "TO_CHAR({$column}, 'YYYY-MM')",
+            default => "DATE_FORMAT({$column}, '%Y-%m')",
+        };
     }
 
     public function show(Request $request, Asset $asset): View

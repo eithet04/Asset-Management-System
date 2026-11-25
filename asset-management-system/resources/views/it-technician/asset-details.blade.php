@@ -2,7 +2,7 @@
 
 @section('breadcrumb', 'Asset details')
 @section('content')
-    <x-page-header :title="$asset->name" :description="$asset->asset_code.' · '.($asset->category?->name ?? 'Uncategorized')">
+    <x-page-header :title="$asset->name" :description="$asset->asset_code.' · '.($asset->category?->name ?? 'No item assigned')">
         <x-slot:actions>
             <a class="ui-btn ui-btn-secondary" href="{{ route('it.dashboard') }}#asset-overview"><x-icon name="chevron-left" /> Back to IT assets</a>
             <a class="ui-btn ui-btn-primary" href="#inspect"><x-icon name="inspection" /> Record inspection</a>
@@ -16,7 +16,7 @@
             <dl class="ui-details">
                 <div><dt>Asset code</dt><dd>{{ $asset->asset_code }}</dd></div>
                 <div><dt>Asset name</dt><dd>{{ $asset->name }}</dd></div>
-                <div><dt>Category</dt><dd>{{ $asset->category?->name ?? '—' }}</dd></div>
+                <div><dt>Item</dt><dd>{{ $asset->category?->name ?? '—' }}</dd></div>
                 @if ($canViewSensitiveDetails)<div><dt>Serial number</dt><dd>{{ $asset->serial_number ?? '—' }}</dd></div>@endif
                 <div><dt>Department</dt><dd>{{ $departmentName ?? '—' }}</dd></div>
                 <div><dt>Location</dt><dd>{{ $asset->location?->name ?? '—' }}</dd></div>

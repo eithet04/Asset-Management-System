@@ -15,7 +15,7 @@
 <x-flash-messages />
 
 <x-table caption="My request history">
-    <thead><tr><th>Request</th><th>Category</th><th>Status</th><th>Review</th><th>Submitted</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Request</th><th>Item</th><th>Status</th><th>Review</th><th>Submitted</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
         @forelse ($requests as $assetRequest)
             <tr>
@@ -44,15 +44,15 @@
     <x-slot:footer>{{ $requests->links() }}</x-slot:footer>
 </x-table>
 
-<x-dialog-form id="new-request" title="Submit an asset request" description="Choose a category and explain the business need. Your request will be sent for review." :action="route($storeRoute)" submit="Submit request">
-    <x-form.field scope="new-request" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select a category" required />
+<x-dialog-form id="new-request" title="Submit an asset request" description="Choose an item and explain the business need. Your request will be sent for review." :action="route($storeRoute)" submit="Submit request">
+    <x-form.field scope="new-request" name="category_id" label="Item" type="select" :options="$categoryOptions" placeholder="Select an item" required />
     <x-form.field scope="new-request" name="business_reason" label="Request reason" type="textarea" minlength="10" maxlength="3500" required placeholder="Explain what you need and why" :wide="true" />
 </x-dialog-form>
 
 @foreach ($requests->where('status', 'pending') as $assetRequest)
     @php($scope = 'edit-request-'.$assetRequest->id)
     <x-dialog-form :id="$scope" title="Edit request" :action="route($updateRoute, $assetRequest)" method="PUT">
-        <x-form.field :scope="$scope" name="category_id" label="Category" type="select" :options="$categoryOptions" :value="$assetRequest->category_id" required />
+        <x-form.field :scope="$scope" name="category_id" label="Item" type="select" :options="$categoryOptions" :value="$assetRequest->category_id" required />
         <x-form.field :scope="$scope" name="business_reason" label="Request reason" type="textarea" :value="$assetRequest->business_reason" minlength="10" maxlength="5000" required :wide="true" />
     </x-dialog-form>
 @endforeach

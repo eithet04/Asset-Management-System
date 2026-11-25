@@ -13,12 +13,12 @@
     <x-slot:toolbar>
         <x-filter-bar :action="route('operations.status')" :active="collect($statusFilters)->filter(fn ($value) => filled($value))->isNotEmpty()" id="status-filters">
             <x-form.field name="q" label="Search" type="search" :value="$statusFilters['q'] ?? ''" placeholder="Code, name or serial" id="status-filter-q" />
-            <x-form.field name="category_id" label="Category" type="select" :options="$statusCategories" placeholder="All categories" :value="$statusFilters['category_id'] ?? ''" id="status-filter-category" />
+            <x-form.field name="category_id" label="Item" type="select" :options="$statusCategories" placeholder="All items" :value="$statusFilters['category_id'] ?? ''" id="status-filter-category" />
             <x-form.field name="status" label="Status" type="select" :options="['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'damaged' => 'Damaged', 'disposed' => 'Disposed']" placeholder="All statuses" :value="$statusFilters['status'] ?? ''" id="status-filter-status" />
             <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="All conditions" :value="$statusFilters['condition'] ?? ''" id="status-filter-condition" />
         </x-filter-bar>
     </x-slot:toolbar>
-    <thead><tr><th>Asset</th><th>Category</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($hasActions)<th class="ui-col-actions"><span class="sr-only">Actions</span></th>@endif</tr></thead>
+    <thead><tr><th>Asset</th><th>Item</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($hasActions)<th class="ui-col-actions"><span class="sr-only">Actions</span></th>@endif</tr></thead>
     <tbody>
         @forelse ($assets as $asset)
             <tr>

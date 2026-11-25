@@ -10,7 +10,7 @@
     $formatName = fn ($person) => $person ? trim($person->first_name.' '.$person->last_name) : null;
     $descriptions = [
         'assets' => 'Register, search and update every asset in the company register.',
-        'categories' => $role === 'admin' ? 'Archive categories instead of deleting them, so asset history stays intact.' : 'Read-only list. The System Admin manages category setup.',
+        'categories' => $role === 'admin' ? 'Archive items instead of deleting them, so asset history stays intact.' : 'Read-only list. The System Admin manages item setup.',
         'assignments' => 'Give available assets to employees and record returns.',
         'returns' => 'Close active assignments and set each asset’s next status.',
         'transfers' => 'Move an asset to a new holder or location. Every move is kept in the history.',

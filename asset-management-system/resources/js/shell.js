@@ -312,7 +312,8 @@ document.querySelectorAll('.ui-alert.ui-tone-success').forEach((alert) => {
 });
 
 /*
- * Searchable selects (Phase 10): <select data-searchable> gets a search box above it.
+ * Searchable selects (Phase 10): <select data-searchable> gets a search field
+ * with a small button to reveal the native options list.
  * Typing hides the options that don't match and picks the first match, so a long
  * "Select asset" list can be narrowed by code, name or serial.
  */
@@ -323,12 +324,39 @@ function makeSelectSearchable(select) {
     search.type = 'search';
     search.className = 'ui-control ui-select-search';
     search.placeholder = 'Type to search…';
-    search.setAttribute('aria-label', 'Search the list below');
+    search.setAttribute('aria-label', 'Search options');
     search.autocomplete = 'off';
-    select.before(search);
+    const controls = document.createElement('div');
+    controls.className = 'ui-searchable-select';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ui-btn ui-btn-secondary ui-btn-sm ui-searchable-select-toggle';
+    toggle.textContent = '▾';
+    toggle.setAttribute('aria-label', 'Show options');
+    toggle.setAttribute('aria-expanded', 'false');
+    controls.append(search, toggle);
+    select.before(controls);
+    select.classList.add('ui-searchable-options');
+    select.hidden = true;
+
+    const setOptionsOpen = (open) => {
+        select.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Hide options' : 'Show options');
+    };
+
+    toggle.addEventListener('click', () => {
+        setOptionsOpen(select.hidden);
+        if (!select.hidden) select.focus();
+    });
+
+    select.addEventListener('change', () => {
+        if (document.activeElement === select) setOptionsOpen(false);
+    });
 
     search.addEventListener('input', () => {
         const query = search.value.trim().toLowerCase();
+        if (query) setOptionsOpen(true);
         let firstMatch = null;
         Array.from(select.options).forEach((option) => {
             const isPlaceholder = option.value === '';
@@ -346,6 +374,7 @@ function makeSelectSearchable(select) {
     search.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
+            setOptionsOpen(true);
             select.focus();
         }
     });
