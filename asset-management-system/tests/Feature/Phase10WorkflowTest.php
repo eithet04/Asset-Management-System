@@ -186,6 +186,32 @@ class Phase10WorkflowTest extends TestCase
         }
     }
 
+    public function test_employee_can_follow_only_their_own_maintenance_requests(): void
+    {
+        [$employee, $asset] = $this->employeeWithLaptop();
+        [$otherEmployee, $otherAsset] = $this->employeeWithLaptop();
+        $ownRecord = MaintenanceRecord::query()->create([
+            'asset_id' => $asset->id,
+            'created_by_user_id' => $employee->id,
+            'description' => 'My keyboard is sticking.',
+            'status' => 'reported',
+            'reported_at' => now(),
+        ]);
+        $otherRecord = MaintenanceRecord::query()->create([
+            'asset_id' => $otherAsset->id,
+            'created_by_user_id' => $otherEmployee->id,
+            'description' => 'Another employee display is flickering.',
+            'status' => 'reported',
+            'reported_at' => now(),
+        ]);
+
+        $this->actingAs($employee)->get(route('operations.my-maintenance'))
+            ->assertOk()->assertSeeText('My keyboard is sticking.')
+            ->assertDontSeeText('Another employee display is flickering.');
+        $this->actingAs($employee)->get(route('employee.maintenance.show', $ownRecord))->assertOk();
+        $this->actingAs($employee)->get(route('employee.maintenance.show', $otherRecord))->assertForbidden();
+    }
+
     public function test_the_asset_controller_can_turn_a_report_down(): void
     {
         [$employeeUser, $asset] = $this->employeeWithLaptop();

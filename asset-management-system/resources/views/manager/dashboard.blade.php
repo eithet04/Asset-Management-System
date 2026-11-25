@@ -15,8 +15,7 @@
         <x-flash-messages />
 
         <section class="ui-stat-grid" aria-label="Waiting for you">
-            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="requests" tone="warning" hint="Waiting for a decision" :href="route('operations.requests')" />
-            <x-stat-card label="Pending disposals" :value="$pendingDisposalCount" icon="disposals" tone="danger" hint="Waiting for approval" :href="route('operations.disposals')" />
+            <x-stat-card label="Pending requests (read-only)" :value="$pendingRequestCount" icon="requests" tone="warning" hint="Admin or Asset Controller review" :href="route('operations.requests')" />
             <x-stat-card label="Warranties expiring" :value="$expiringWarrantyCount" icon="warranties" tone="neutral" hint="In the next 30 days" :href="route('operations.warranties')" />
         </section>
 
@@ -26,7 +25,7 @@
                 <x-status-meters :counts="$statusCounts" />
             </x-card>
 
-            <x-card title="Requests awaiting admin review" description="The newest pending asset requests.">
+            <x-card title="Recent pending requests (read-only)" description="Admin and the Asset Controller make the review decision.">
                 <x-slot:actions><a class="ui-link" href="{{ route('operations.requests') }}">View request list</a></x-slot:actions>
                 @if ($pendingRequests->isEmpty())
                     <x-empty-state title="No pending requests." message="New asset requests appear here." icon="requests" />
@@ -36,7 +35,7 @@
                             <li>
                                 <span class="ui-feed-dot" aria-hidden="true"></span>
                                 <div>
-                                    <span class="ui-cell-main">{{ $assetRequest->requester?->name }} · {{ $assetRequest->category?->name ?? 'Any category' }}</span>
+                                    <span class="ui-cell-main">{{ $assetRequest->requester?->name }} · {{ $assetRequest->category?->name ?? 'Any item' }}</span>
                                     <span class="ui-cell-sub ui-clamp">{{ $assetRequest->business_reason }}</span>
                                 </div>
                                 <time datetime="{{ $assetRequest->created_at?->toIso8601String() }}">{{ $assetRequest->created_at?->diffForHumans() }}</time>

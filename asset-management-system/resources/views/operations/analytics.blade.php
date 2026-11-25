@@ -74,6 +74,13 @@
         .analytics-trend-canvas { height: 300px; }
         .analytics-donut-canvas { height: 260px; }
         .analytics-bar-canvas { height: 270px; }
+        .analytics-life-stat { margin: -5px 0 14px; color: #526db8; font-size: 13px; font-weight: 700; }
+        .analytics-insight-note { margin: 0 0 14px; color: #748197; font-size: 12px; line-height: 1.5; }
+        .analytics-insight-table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; }
+        .analytics-insight-table th, .analytics-insight-table td { padding: 10px 9px; border-bottom: 1px solid #edf0f5; text-align: left; vertical-align: top; }
+        .analytics-insight-table th { color: #748197; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+        .analytics-insight-table td { color: #34445f; }
+        .analytics-priority { display: inline-block; padding: 4px 8px; border-radius: 999px; color: #8e4b2d; background: #fff1e8; font-size: 10px; font-weight: 700; }
         html[data-theme="dark"] .analytics-page { --analytics-ink: #e1e9f7; --analytics-muted: #9aa8be; --analytics-border: #29364a; }
         html[data-theme="dark"] .analytics-toolbar,
         html[data-theme="dark"] .analytics-chart-card,
@@ -86,6 +93,9 @@
         html[data-theme="dark"] .analytics-activity-grid span { color: #a4b0c2; }
         html[data-theme="dark"] .analytics-activity-grid > div { border-color: #263448; background: #172335; }
         html[data-theme="dark"] .analytics-activity-grid strong { color: #dce6f7; }
+        html[data-theme="dark"] .analytics-insight-table th, html[data-theme="dark"] .analytics-insight-note { color: #a4b0c2; }
+        html[data-theme="dark"] .analytics-insight-table td { color: #dce6f7; border-color: #263448; }
+        html[data-theme="dark"] .analytics-priority { color: #ffd1b9; background: #402b25; }
         html[data-theme="dark"] .analytics-filters .ui-control { border-color: #344258; color: #e1e9f7; background: #172335; }
         @media (max-width: 1050px) {
             .analytics-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -172,12 +182,86 @@
                 <div class="analytics-chart-canvas analytics-donut-canvas"><canvas id="report-condition" aria-label="Doughnut chart showing assets by condition" role="img"></canvas></div>
             </article>
             <article class="analytics-chart-card">
-                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Distribution</span><h2>Assets by category</h2></div></div>
-                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-category" aria-label="Bar chart showing assets by category" role="img"></canvas></div>
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Distribution</span><h2>Assets by item</h2></div></div>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-category" aria-label="Bar chart showing assets by item" role="img"></canvas></div>
             </article>
             <article class="analytics-chart-card">
                 <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Distribution</span><h2>Assigned assets by department</h2></div></div>
                 <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-department" aria-label="Bar chart showing currently assigned assets by department" role="img"></canvas></div>
+            </article>
+        </section>
+
+        <section class="analytics-chart-grid" aria-label="Asset cost, lifecycle and maintenance reports">
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Acquisition</span><h2>Asset purchase cost by year</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
+                <p class="analytics-insight-note">Last five calendar years, based on purchase dates and costs recorded on asset records.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-purchase-cost" aria-label="Bar chart of recorded asset purchase cost by year" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Current allocation</span><h2>Recorded asset value by department</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
+                <p class="analytics-insight-note">Acquisition cost for assets currently held by employees in each department. Assets without a current department appear as Unassigned.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-department-value" aria-label="Bar chart of recorded asset acquisition value by current department" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Service cost · last 12 months</span><h2>Maintenance expenses by month</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-maintenance-expense" aria-label="Line chart of maintenance expenses by month over the last 12 months" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Service cost · last 12 months</span><h2>Repair cost by asset item</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-repair-category" aria-label="Bar chart of repair costs by asset item over the last 12 months" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Current inventory</span><h2>Asset utilization rate</h2></div></div>
+                <p class="analytics-life-stat">{{ number_format($utilizationChart['rate'], 1) }}% of serviceable assets are assigned</p>
+                <p class="analytics-insight-note">Calculated as assigned ÷ (assigned + available). Damaged, under-repair, retired and disposed assets are excluded.</p>
+                <div class="analytics-chart-canvas analytics-donut-canvas"><canvas id="report-utilization" aria-label="Doughnut chart comparing assigned and available serviceable assets" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Planning estimate</span><h2>Assets by useful-life age</h2></div></div>
+                <p class="analytics-insight-note">Uses a 5-year planning life because asset-specific useful-life data is not recorded.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-life-cycle" aria-label="Bar chart of asset age bands based on a five-year planning life" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Coverage · next 12 months</span><h2>Warranty expiration timeline</h2></div><span class="analytics-period-chip">{{ number_format($warrantyChart['expired']) }} expired</span></div>
+                <p class="analytics-insight-note">Based on warranty expiry dates stored on asset records.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-warranty-timeline" aria-label="Bar chart of asset warranty expirations by month over the next 12 months" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Repair frequency · last 12 months</span><h2>Most frequently repaired assets</h2></div></div>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-repair-frequency" aria-label="Bar chart of the ten assets with the most completed repairs in the last 12 months" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Exceptions</span><h2>Lost and damaged asset statistics</h2></div></div>
+                <p class="analytics-insight-note">Missing means a missing finding recorded during a verification session in the last 12 months; confirm it before treating an asset as lost.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-loss-damage" aria-label="Bar chart comparing currently damaged assets and assets with recent missing verification findings" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Planning estimate</span><h2>Assets nearing end of useful life</h2></div><span class="analytics-period-chip">{{ number_format($endOfLifeCount) }} assets</span></div>
+                <p class="analytics-insight-note">Assets at least 4 years old are shown so teams can plan before the 5-year estimate. This is a planning signal, not an automatic retirement date. Showing {{ min(15, $endOfLifeCount) }} oldest assets.</p>
+                <table class="analytics-insight-table">
+                    <thead><tr><th>Asset</th><th>Item</th><th>Purchase date</th><th>Estimate</th></tr></thead>
+                    <tbody>
+                        @forelse ($endOfLifeAssets as $asset)
+                            <tr><td><strong>{{ $asset->asset_code }}</strong><br>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ $asset->purchase_date?->format('M j, Y') }}</td><td>{{ $asset->purchase_date?->addYears(5)->format('M Y') }}</td></tr>
+                        @empty
+                            <tr><td colspan="4">No active assets have reached the 4-year planning window.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </article>
+            <article class="analytics-chart-card analytics-chart-wide">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Decision support</span><h2>Asset replacement recommendations</h2></div><span class="analytics-period-chip">{{ number_format($replacementCount) }} flagged</span></div>
+                <p class="analytics-insight-note">Rule-based screening for review: damaged or poor condition, 5+ years old, 3+ completed repairs, or repair cost at least 50% of recorded purchase cost. These are recommendations for human review, not purchasing decisions. Showing up to 30 flagged assets, with damaged assets first.</p>
+                <table class="analytics-insight-table">
+                    <thead><tr><th>Asset</th><th>Item</th><th>Signals</th><th>Priority</th></tr></thead>
+                    <tbody>
+                        @forelse ($replacementRecommendations as $recommendation)
+                            <tr><td><strong>{{ $recommendation['asset_code'] }}</strong><br>{{ $recommendation['name'] }}</td><td>{{ $recommendation['category'] }}</td><td>{{ implode(' · ', $recommendation['reasons']) }}</td><td><span class="analytics-priority">{{ $recommendation['priority'] }}</span></td></tr>
+                        @empty
+                            <tr><td colspan="4">No assets currently match the replacement review rules.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </article>
         </section>
     </div>
@@ -199,8 +283,20 @@
             category: {{ Illuminate\Support\Js::from($categoryChart) }},
             department: {{ Illuminate\Support\Js::from($departmentChart) }},
             trend: {{ Illuminate\Support\Js::from($trendChart) }},
+            purchaseCost: {{ Illuminate\Support\Js::from($purchaseCostChart) }},
+            departmentValue: {{ Illuminate\Support\Js::from($departmentValueChart) }},
+            maintenanceExpense: {{ Illuminate\Support\Js::from($maintenanceExpenseChart) }},
+            repairCategory: {{ Illuminate\Support\Js::from($repairCategoryChart) }},
+            utilization: {{ Illuminate\Support\Js::from($utilizationChart) }},
+            lifeCycle: {{ Illuminate\Support\Js::from($lifeCycleChart) }},
+            warranty: {{ Illuminate\Support\Js::from($warrantyChart) }},
+            repairFrequency: {{ Illuminate\Support\Js::from($repairFrequencyChart) }},
+            lossDamage: {{ Illuminate\Support\Js::from($lossDamageChart) }},
         };
         const chartColors = ['#4f77e8', '#22a882', '#f0a544', '#e26f83', '#8a70d6', '#3ca8bd', '#e28b45', '#718096'];
+        const currency = {{ Illuminate\Support\Js::from($currency) }};
+        const moneyLabel = (value) => `${currency} ${Number(value).toLocaleString()}`;
+        const moneyTooltip = (context) => `${context.dataset.label}: ${moneyLabel(context.raw)}`;
         const showChart = (id, config) => {
             const canvas = document.getElementById(id);
             if (canvas && window.Chart) new Chart(canvas, config);
@@ -230,6 +326,17 @@
             { label: 'Returns', data: reportCharts.trend.returns, borderColor: '#8a70d6', backgroundColor: '#8a70d6', tension: .35 },
             { label: 'Disposals', data: reportCharts.trend.disposals, borderColor: '#3ca8bd', backgroundColor: '#3ca8bd', tension: .35 },
         ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 18 } } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 14 } } } } });
+        const moneyAxis = () => ({ beginAtZero: true, ticks: { callback: (value) => `${currency} ${Number(value).toLocaleString()}` } });
+        const moneyChartOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: moneyTooltip } } } };
+        showChart('report-purchase-cost', { type: 'bar', data: { labels: reportCharts.purchaseCost.labels, datasets: [{ label: 'Purchase cost', data: reportCharts.purchaseCost.values, backgroundColor: '#5d7dea', borderRadius: 7, maxBarThickness: 36 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });
+        showChart('report-department-value', { type: 'bar', data: { labels: reportCharts.departmentValue.labels, datasets: [{ label: 'Recorded acquisition value', data: reportCharts.departmentValue.values, backgroundColor: '#22a882', borderRadius: 7, maxBarThickness: 30 }] }, options: { ...moneyChartOptions, indexAxis: 'y', scales: { x: moneyAxis(), y: { grid: { display: false } } } } });
+        showChart('report-maintenance-expense', { type: 'line', data: { labels: reportCharts.maintenanceExpense.labels, datasets: [{ label: 'Maintenance expenses', data: reportCharts.maintenanceExpense.values, borderColor: '#df6f82', backgroundColor: 'rgb(223 111 130 / 16%)', fill: true, tension: .3 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });
+        showChart('report-repair-category', { type: 'bar', data: { labels: reportCharts.repairCategory.labels, datasets: [{ label: 'Repair cost', data: reportCharts.repairCategory.values, backgroundColor: '#e2a13b', borderRadius: 7, maxBarThickness: 32 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });
+        showChart('report-utilization', { type: 'doughnut', data: { labels: reportCharts.utilization.labels, datasets: [{ data: reportCharts.utilization.values, backgroundColor: ['#4f77e8', '#dfe6f2'], borderWidth: 0 }] }, options: doughnutOptions });
+        showChart('report-life-cycle', { type: 'bar', data: { labels: reportCharts.lifeCycle.labels, datasets: [{ label: 'Assets', data: reportCharts.lifeCycle.values, backgroundColor: '#8a70d6', borderRadius: 7, maxBarThickness: 38 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
+        showChart('report-warranty-timeline', { type: 'bar', data: { labels: reportCharts.warranty.labels, datasets: [{ label: 'Warranty expirations', data: reportCharts.warranty.values, backgroundColor: '#3ca8bd', borderRadius: 7, maxBarThickness: 28 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
+        showChart('report-repair-frequency', { type: 'bar', data: { labels: reportCharts.repairFrequency.labels, datasets: [{ label: 'Completed repairs', data: reportCharts.repairFrequency.values, backgroundColor: '#e26f83', borderRadius: 7, maxBarThickness: 24 }] }, options: { ...moneyChartOptions, indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } } } });
+        showChart('report-loss-damage', { type: 'bar', data: { labels: reportCharts.lossDamage.labels, datasets: [{ label: 'Assets / findings', data: reportCharts.lossDamage.values, backgroundColor: ['#e26f83', '#f0a544'], borderRadius: 7, maxBarThickness: 42 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
         });
     </script>
 </x-layouts.app>

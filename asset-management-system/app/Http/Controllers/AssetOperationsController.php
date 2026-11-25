@@ -405,7 +405,7 @@ class AssetOperationsController extends Controller
     public function categories(): View
     {
         return view('operations.index', [
-            'section' => 'categories', 'pageTitle' => 'Categories',
+            'section' => 'categories', 'pageTitle' => 'Items',
             'categories' => Category::query()->withCount('assets')->orderBy('name')->paginate(20),
         ]);
     }
@@ -2435,8 +2435,8 @@ class AssetOperationsController extends Controller
             'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
             'department' => ['Department', 'Current assignments'],
             'location' => ['Location', 'Assets'],
-            'category' => ['Category', 'Assets'],
-            default => ['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition'],
+            'category' => ['Item', 'Assets'],
+            default => ['Asset code', 'Asset', 'Item', 'Location', 'Holder', 'Status', 'Condition'],
         };
         $rows = $query->get()->map(fn ($row) => match ($type) {
             'assignments' => [

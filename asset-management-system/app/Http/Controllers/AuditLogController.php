@@ -124,7 +124,9 @@ class AuditLogController extends Controller
         }
         $modules = self::ROLE_MODULES[$role] ?? [];
         if ($role === User::ROLE_IT_TECHNICIAN) {
-            $itAssetIds = Asset::query()->itAssets()->select('id');
+            $itAssetIds = Asset::query()->itAssets()->selectRaw('CAST(id AS TEXT)');
+            // audit_logs.subject_id is text (morph columns are polymorphic), while assets.id
+            // is bigint on PostgreSQL. Cast the subquery to text to keep PostgreSQL comparisons valid.
 
             return $query->where(function (Builder $scope) use ($itAssetIds): void {
                 $scope->whereIn('module', ['maintenance', 'verification'])

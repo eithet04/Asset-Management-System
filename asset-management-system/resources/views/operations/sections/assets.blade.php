@@ -49,8 +49,8 @@
             $moreActive = collect(['department_id', 'location_id', 'condition'])->filter(fn ($key) => filled($filters[$key] ?? null))->count();
         @endphp
         <x-filter-bar :action="route('operations.assets')" :more-active="$moreActive" :active="collect($filters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty()" id="asset-filters">
-            <x-form.field name="q" label="Search" :value="$filters['q'] ?? ''" placeholder="Code, name, serial or category" type="search" id="filter-q" />
-            <x-form.field name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="All categories" :value="$filters['category_id'] ?? ''" id="filter-category" />
+            <x-form.field name="q" label="Search" :value="$filters['q'] ?? ''" placeholder="Code, name, serial or item" type="search" id="filter-q" />
+            <x-form.field name="category_id" label="Item" type="select" :options="$categoryOptions" placeholder="All items" :value="$filters['category_id'] ?? ''" id="filter-category" />
             <x-form.field name="status" label="Status" type="select" :options="$statusOptions" placeholder="All statuses" :value="$filters['status'] ?? ''" id="filter-status" />
             <x-slot:more>
                 <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="All departments" :value="$filters['department_id'] ?? ''" id="filter-department" />
@@ -61,7 +61,7 @@
     </x-slot:toolbar>
 
     <thead>
-        <tr><th>Asset</th><th>Category</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr>
+        <tr><th>Asset</th><th>Item</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr>
     </thead>
     <tbody>
         @forelse ($assets as $asset)
@@ -148,7 +148,7 @@
         <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
     </div>
     <x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" />
-    <x-form.field scope="register-asset" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
+    <x-form.field scope="register-asset" name="category_id" label="Item" type="select" :options="$categoryOptions" placeholder="Select item" required />
     <x-form.field scope="register-asset" name="brand" label="Brand" maxlength="255" placeholder="e.g. Dell" />
     <x-form.field scope="register-asset" name="model" label="Model" maxlength="255" placeholder="e.g. Latitude 5440" />
     <div data-single-serial-field>
@@ -276,7 +276,7 @@
 {{-- Stock by model (Phase 10): how many of each laptop, phone... there are. --}}
 <x-card title="Stock by model" description="How many of each model there are, by status. Disposed assets are not counted in the total." id="stock">
     <x-table caption="Stock by model">
-        <thead><tr><th>Category</th><th>Model</th><th class="ui-col-num">Total</th><th class="ui-col-num">Available</th><th class="ui-col-num">Assigned</th><th class="ui-col-num">Damaged</th><th class="ui-col-num">Disposed</th></tr></thead>
+        <thead><tr><th>Item</th><th>Model</th><th class="ui-col-num">Total</th><th class="ui-col-num">Available</th><th class="ui-col-num">Assigned</th><th class="ui-col-num">Damaged</th><th class="ui-col-num">Disposed</th></tr></thead>
         <tbody>
             @forelse ($stockSummary as $row)
                 <tr>
@@ -306,7 +306,7 @@
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')
-    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Import Asset, Asset code, Category, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model are optional. Each row needs an asset code." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
+    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Import Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model are optional. Each row needs an asset code." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
         <x-form.field scope="import-assets" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required />
     </x-dialog-form>
 @endif
@@ -317,7 +317,7 @@
     <x-dialog-form :id="$scope" title="Edit asset" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.assets.update', $asset)" method="PUT" size="lg">
         <x-form.field :scope="$scope" name="asset_code" label="Asset code" :value="$asset->asset_code" required maxlength="255" />
         <x-form.field :scope="$scope" name="name" label="Asset name" :value="$asset->name" required maxlength="255" />
-        <x-form.field :scope="$scope" name="category_id" label="Category" type="select" :options="$categoryOptions" :value="$asset->category_id" required />
+        <x-form.field :scope="$scope" name="category_id" label="Item" type="select" :options="$categoryOptions" :value="$asset->category_id" required />
         <x-form.field :scope="$scope" name="brand" label="Brand" :value="$asset->brand" maxlength="255" />
         <x-form.field :scope="$scope" name="model" label="Model" :value="$asset->model" maxlength="255" />
         <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />

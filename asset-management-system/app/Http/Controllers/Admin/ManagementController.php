@@ -39,7 +39,7 @@ class ManagementController extends Controller
     public function index(string $section = 'categories'): View
     {
         $pageTitles = [
-            'categories' => 'Categories',
+            'categories' => 'Items',
             'locations' => 'Locations',
             'branches' => 'Branches',
             'departments' => 'Departments',
@@ -100,7 +100,7 @@ class ManagementController extends Controller
             'code' => $this->categoryCodeFor($validated['name']),
         ]);
 
-        return $this->backTo('categories', 'Category created.');
+        return $this->backTo('categories', 'Item created.');
     }
 
     public function updateCategory(Request $request, Category $category): RedirectResponse
@@ -112,14 +112,14 @@ class ManagementController extends Controller
 
         $category->update($validated);
 
-        return $this->backTo('categories', 'Category updated.');
+        return $this->backTo('categories', 'Item updated.');
     }
 
     public function destroyCategory(Category $category): RedirectResponse
     {
         $category->update(['is_active' => false]);
 
-        return $this->backTo('categories', 'Category deleted from active use. Existing asset records were retained.');
+        return $this->backTo('categories', 'Item deleted from active use. Existing asset records were retained.');
     }
 
     private function categoryCodeFor(string $name): string
@@ -771,7 +771,7 @@ class ManagementController extends Controller
                 ->exists();
 
             if ($exists) {
-                $fail('A category with this name already exists.');
+                $fail('An item with this name already exists.');
             }
         };
     }

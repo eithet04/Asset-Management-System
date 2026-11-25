@@ -64,7 +64,7 @@
 
 <x-dialog-form id="record-purchase" title="Record a purchase" description="One line per kind of item. Buying 5 of the same laptop? Enter quantity 5; each laptop is registered separately later." :action="route('operations.purchases.store')" submit="Save purchase" :files="true" size="lg">
     <x-form.field scope="record-purchase" name="item_name" label="Item name" required maxlength="255" placeholder="e.g. Dell Latitude 5440" />
-    <x-form.field scope="record-purchase" name="category_id" label="Category" type="select" :options="$categoryOptions" placeholder="Select category" required />
+    <x-form.field scope="record-purchase" name="category_id" label="Item" type="select" :options="$categoryOptions" placeholder="Select item" required />
     <x-form.field scope="record-purchase" name="brand" label="Brand" maxlength="255" placeholder="e.g. Dell" />
     <x-form.field scope="record-purchase" name="model" label="Model" maxlength="255" placeholder="e.g. Latitude 5440" />
     <x-form.field scope="record-purchase" name="quantity" label="Quantity" type="number" min="1" max="1000" value="1" required />
@@ -81,7 +81,7 @@
     @php($scope = 'edit-purchase-'.$purchase->id)
     <x-dialog-form :id="$scope" title="Edit purchase" :description="$purchase->itemLabel().' · '.$purchase->supplier" :action="route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id])" method="PUT" size="lg">
         <x-form.field :scope="$scope" name="item_name" label="Item name" :value="$purchase->itemLabel()" required maxlength="255" />
-        <x-form.field :scope="$scope" name="category_id" label="Category" type="select" :options="$categoryOptions" :value="$purchase->category_id" placeholder="Select category" required />
+        <x-form.field :scope="$scope" name="category_id" label="Item" type="select" :options="$categoryOptions" :value="$purchase->category_id" placeholder="Select item" required />
         <x-form.field :scope="$scope" name="brand" label="Brand" :value="$purchase->brand" maxlength="255" />
         <x-form.field :scope="$scope" name="model" label="Model" :value="$purchase->model" maxlength="255" />
         <x-form.field :scope="$scope" name="quantity" label="Quantity" type="number" :min="max(1, $purchase->registered_assets_count)" max="1000" :value="$purchase->quantity" required :hint="$purchase->registered_assets_count ? $purchase->registered_assets_count.' already registered.' : null" />

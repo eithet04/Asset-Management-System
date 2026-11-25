@@ -138,7 +138,7 @@ final class Navigation
                 $notifications,
                 self::group('Assets', 'assets', [
                     self::link('Asset register', 'assets', 'operations.assets'),
-                    self::link('Categories', 'categories', 'operations.categories'),
+                    self::link('Items', 'categories', 'operations.categories'),
                     self::link('Status & condition', 'status', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
                 ]),
@@ -175,7 +175,7 @@ final class Navigation
                 self::group('Assets', 'assets', [
                     self::link('Asset register', 'assets', 'operations.assets'),
                     self::link('Register an asset', 'plus', 'operations.assets', ['fragment' => 'register-asset']),
-                    self::link('Categories', 'categories', 'operations.categories'),
+                    self::link('Items', 'categories', 'operations.categories'),
                     self::link('Status & condition', 'status', 'operations.status'),
                 ]),
                 $dailyOperations,

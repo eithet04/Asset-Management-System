@@ -19,13 +19,13 @@
 
         <section class="ui-stat-grid" aria-label="My workspace summary">
             <x-stat-card label="My assigned assets" :value="$assignedAssets->count()" icon="assets" :hint="Str::plural('unit', $assignedAssets->count()).' in your care'" />
-            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="clock" tone="warning" :href="route('employee.requests')" hint="Waiting for a manager" />
+            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="clock" tone="warning" :href="route('employee.requests')" hint="Admin or Asset Controller review" />
             <x-stat-card label="Approved requests" :value="$approvedRequestCount" icon="check-circle" tone="success" :href="route('employee.requests')" />
         </section>
 
         <x-card title="My assigned assets" description="Assets currently assigned to your account." id="my-assets">
             <x-table caption="My assigned assets">
-                <thead><tr><th>Asset</th><th>Category</th><th>Brand / model</th><th>Serial number</th><th>Assigned</th><th>Location</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
+                <thead><tr><th>Asset</th><th>Item</th><th>Brand / model</th><th>Serial number</th><th>Assigned</th><th>Location</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
                 <tbody>
                     @forelse ($assignedAssets as $asset)
                         <tr>
@@ -86,8 +86,8 @@
         </x-card>
     </div>
 
-    <x-dialog-form id="asset-request" title="Request an asset" description="Tell your manager what equipment you need and why." :action="route('employee.requests.store')" submit="Submit request">
-        <x-form.field name="category_id" label="Asset category" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select a category" required scope="asset-request" />
+    <x-dialog-form id="asset-request" title="Request an asset" description="Admin or the Asset Controller reviews your request. You’ll be notified of the decision; if approved, an available matching asset will be assigned to you." :action="route('employee.requests.store')" submit="Submit request">
+        <x-form.field name="category_id" label="Asset item" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select an item" required scope="asset-request" />
         <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" scope="asset-request" />
         <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" scope="asset-request" />
     </x-dialog-form>

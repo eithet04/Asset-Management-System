@@ -35,7 +35,7 @@
     </header>
     <table>
         <thead>
-            <tr><th>Asset</th><th>Asset code</th><th>Category</th><th>Serial number</th><th>Location</th><th>Purchase date</th><th>Purchase cost</th><th>Warranty expiry</th><th>Condition</th><th>Status</th><th>Brand</th><th>Model</th></tr>
+            <tr><th>Asset</th><th>Asset code</th><th>Item</th><th>Serial number</th><th>Location</th><th>Purchase date</th><th>Purchase cost</th><th>Warranty expiry</th><th>Condition</th><th>Status</th><th>Brand</th><th>Model</th></tr>
         </thead>
         <tbody>
             @forelse ($assets as $asset)

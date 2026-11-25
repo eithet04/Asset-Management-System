@@ -37,7 +37,7 @@
             <div><dt>Role</dt><dd>{{ $roleLabel }}</dd></div>
             <div><dt>Employee ID</dt><dd>{{ $requester?->employee?->employee_code ?? '—' }}</dd></div>
             <div><dt>Department</dt><dd>{{ $assetRequest->department?->name ?? '—' }}</dd></div>
-            <div><dt>Category</dt><dd>{{ $assetRequest->category?->name ?? '—' }}</dd></div>
+            <div><dt>Item</dt><dd>{{ $assetRequest->category?->name ?? '—' }}</dd></div>
             <div><dt>Request date</dt><dd>{{ $assetRequest->created_at?->format('M j, Y H:i') }}</dd></div>
             <div><dt>Status</dt><dd><x-badge :status="$assetRequest->status" /></dd></div>
         </dl>
@@ -67,7 +67,7 @@
 
 <x-card title="Requester's currently assigned assets" description="Review these assets before deciding whether the request is appropriate.">
     <x-table caption="Assets currently assigned to requester">
-        <thead><tr><th>Asset code</th><th>Asset name</th><th>Category</th><th>Brand / model</th><th>Serial number</th><th>Assignment date</th><th>Condition</th><th>Status</th></tr></thead>
+        <thead><tr><th>Asset code</th><th>Asset name</th><th>Item</th><th>Brand / model</th><th>Serial number</th><th>Assignment date</th><th>Condition</th><th>Status</th></tr></thead>
         <tbody>
             @forelse ($assignedAssets as $asset)
                 <tr>
@@ -83,14 +83,14 @@
 </x-card>
 
 @if ($canReviewPending || $canFulfillLegacy)
-    <x-card title="Available assets" :description="$assetRequest->category ? 'Only available '.$assetRequest->category->name.' assets can be selected.' : 'Available assets matching this request.'">
-        <x-table caption="Available assets matching requested category">
-            <thead><tr><th>Asset code</th><th>Asset name</th><th>Category</th><th>Brand / model</th><th>Serial number</th><th>Condition</th><th>Status</th></tr></thead>
+    <x-card title="Available assets" :description="$assetRequest->category ? 'Only available '.$assetRequest->category->name.' items can be selected.' : 'Available assets matching this request.'">
+        <x-table caption="Available assets matching requested item">
+            <thead><tr><th>Asset code</th><th>Asset name</th><th>Item</th><th>Brand / model</th><th>Serial number</th><th>Condition</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse ($availableAssets as $asset)
                     <tr><td class="ui-code">{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) ?: '—' }}</td><td class="ui-code">{{ $asset->serial_number ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td><td><x-badge :status="$asset->status" /></td></tr>
                 @empty
-                    <x-table.empty colspan="7" title="No matching assets are available." message="The request cannot be approved until an asset in this category is available." />
+                    <x-table.empty colspan="7" title="No matching assets are available." message="The request cannot be approved until an asset in this item is available." />
                 @endforelse
             </tbody>
         </x-table>

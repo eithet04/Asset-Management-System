@@ -1350,7 +1350,24 @@ textarea.ui-control {
     display: none !important;
 }
 
-/* Search box above a searchable select (Phase 10). */
+/* Search field and compact options toggle for searchable selects. */
+.ui-searchable-select {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+}
+
 .ui-select-search {
-    margin-bottom: var(--space-2);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ui-searchable-select-toggle {
+    flex: 0 0 auto;
+    min-width: 2.5rem;
+    padding-inline: var(--space-2);
+}
+
+.ui-searchable-options {
+    margin-top: var(--space-2);
 }
