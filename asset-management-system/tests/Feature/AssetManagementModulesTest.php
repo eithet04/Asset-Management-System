@@ -43,9 +43,9 @@ class AssetManagementModulesTest extends TestCase
         $purchase = AssetPurchaseRecord::query()->firstOrFail();
         $this->actingAs($manager)->get(route('operations.purchases'))
             ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
-        Storage::disk('local')->assertExists($purchase->invoice_path);
+        Storage::disk('local')->assertExists($purchase->purchaseMaster->invoice_path);
         $this->assertSame(3, $purchase->quantity);
-        $this->actingAs($manager)->get(route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->id]))->assertOk();
+        $this->actingAs($manager)->get(route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->purchase_master_id]))->assertOk();
         $this->actingAs($manager)->put(route('operations.records.update', [
             'type' => 'purchase',
             'record' => $purchase->id,
@@ -58,7 +58,8 @@ class AssetManagementModulesTest extends TestCase
             'purchase_cost' => '950.00',
             'received_at' => today()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
-        $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id, 'supplier' => 'Updated supplier', 'purchase_cost' => '950.00']);
+        $this->assertDatabaseHas('purchase_masters', ['id' => $purchase->purchase_master_id, 'supplier' => 'Updated supplier']);
+        $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id, 'purchase_cost' => '950.00']);
 
         $this->actingAs($manager)->post(route('operations.warranties.store'), [
             'asset_id' => $asset->id,
@@ -99,7 +100,7 @@ class AssetManagementModulesTest extends TestCase
         ]))->assertRedirect(route('operations.purchases'));
         $this->assertDatabaseMissing('asset_purchase_records', ['id' => $purchase->id]);
         $this->assertDatabaseHas('assets', ['id' => $asset->id, 'purchase_cost' => null]);
-        Storage::disk('local')->assertMissing($purchase->invoice_path);
+        Storage::disk('local')->assertMissing($purchase->purchaseMaster->invoice_path);
     }
 
     public function test_warranty_reminders_are_persisted_once_per_threshold(): void

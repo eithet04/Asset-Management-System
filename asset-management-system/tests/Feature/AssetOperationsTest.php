@@ -373,6 +373,58 @@ class AssetOperationsTest extends TestCase
         $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_approved')->count());
     }
 
+    public function test_asset_can_be_assigned_to_a_location_and_cannot_receive_a_second_active_assignment(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $category = Category::query()->create(['code' => 'LOC-ASSET', 'name' => 'Location asset']);
+        $location = Location::query()->create(['code' => 'LOC-ASSIGN', 'name' => 'Records room']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'LOC-ASSET-001',
+            'name' => 'Shared printer',
+            'status' => 'available',
+        ]);
+        $payload = [
+            'asset_id' => $asset->id,
+            'assignment_type' => 'location',
+            'location_id' => $location->id,
+            'assigned_at' => now()->format('Y-m-d\\TH:i'),
+            'remarks' => 'Shared office equipment',
+        ];
+
+        $this->actingAs($controller)->post(route('operations.assignments.store'), $payload)
+            ->assertRedirect(route('operations.assignments'));
+
+        $assignment = AssetAssignment::query()->where('asset_id', $asset->id)->firstOrFail();
+        $this->assertSame('location', $assignment->assignment_type);
+        $this->assertSame($location->id, $assignment->location_id);
+        $this->assertNull($assignment->employee_id);
+        $this->assertSame($location->id, $asset->fresh()->location_id);
+        $this->assertSame('assigned', $asset->fresh()->status);
+
+        $this->actingAs($controller)->get(route('operations.assignments'))
+            ->assertOk()->assertSeeText('Records room')->assertSeeText('Location assignment');
+        $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
+        $employee = Employee::query()->create([
+            'user_id' => $employeeUser->id,
+            'employee_code' => 'EMP-LOC-001',
+            'first_name' => 'Location',
+            'last_name' => 'Employee',
+            'email' => $employeeUser->email,
+        ]);
+        $this->actingAs($controller)->post(route('operations.assignments.store'), [
+            ...$payload,
+            'assignment_type' => 'employee',
+            'employee_id' => $employee->id,
+        ])->assertRedirect(route('operations.assignments'));
+        $this->assertDatabaseCount('asset_assignments', 1);
+        $this->assertDatabaseHas('asset_assignments', [
+            'id' => $assignment->id,
+            'assignment_type' => 'location',
+            'closed_at' => null,
+        ]);
+    }
+
     public function test_admin_cancels_a_request_with_a_reason_and_the_requester_sees_it(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
@@ -522,7 +574,7 @@ class AssetOperationsTest extends TestCase
             ->assertOk()
             ->assertViewIs('operations.reports-pdf')
             ->assertSeeText('Assets report')
-            ->assertSeeTextInOrder(['Asset code', 'Asset', 'Category', 'Location', 'Holder', 'Status', 'Condition']);
+            ->assertSeeTextInOrder(['Asset code', 'Asset', 'Item', 'Location', 'Holder', 'Status', 'Condition']);
     }
 
     public function test_operations_pages_render_and_manager_can_transfer_and_update_status(): void

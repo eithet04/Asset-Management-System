@@ -69,7 +69,6 @@ class AuditAccessMiddleware
         $page = match ($routeName) {
             'admin.dashboard' => 'the Admin dashboard',
             'manager.dashboard' => 'the Manager dashboard',
-            'department.dashboard' => 'the department dashboard',
             'asset-controller.dashboard' => 'the asset controller dashboard',
             'finance.dashboard' => 'the finance dashboard',
             'operations.assets', 'viewer.assets' => 'the asset inventory',
@@ -78,7 +77,6 @@ class AuditAccessMiddleware
             'operations.assignments' => 'asset assignments',
             'operations.analytics', 'operations.reports' => 'asset reports',
             'admin.users' => 'user accounts',
-            'admin.departments' => 'departments',
             'admin.categories', 'operations.categories' => 'asset items',
             'it.reports' => 'IT reports',
             'viewer.dashboard' => 'the asset dashboard',

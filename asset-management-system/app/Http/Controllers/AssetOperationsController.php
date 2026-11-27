@@ -9,6 +9,7 @@ use App\Models\AssetActivity;
 use App\Models\AssetAssignment;
 use App\Models\AssetDisposal;
 use App\Models\AssetPurchaseRecord;
+use App\Models\PurchaseMaster;
 use App\Models\AssetRequest;
 use App\Models\AssetRequestHistory;
 use App\Models\AssetReturn;
@@ -93,7 +94,7 @@ class AssetOperationsController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(array_keys(MaintenanceRecord::STATUSES))],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:items,id'],
         ]) : [];
         $maintenanceQuery = fn (): Builder => MaintenanceRecord::query()
             ->when($maintenanceFilters['q'] ?? null, function (Builder $query, string $term): void {
@@ -110,7 +111,7 @@ class AssetOperationsController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'requester_role' => ['nullable', Rule::in([User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER])],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:items,id'],
             'status' => ['nullable', Rule::in(['pending', 'approved', 'fulfilled', 'cancelled'])],
         ]) : [];
 
@@ -146,13 +147,14 @@ class AssetOperationsController extends Controller
                 ...($showRequests ? $requestsData() : []),
                 'availableAssets' => $this->availableAssets($request->user())->get(),
                 'employees' => $this->activeEmployees($request->user())->get(),
+                'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
                 'departments' => Department::query()->where('is_active', true)
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
                     ->orderBy('name')->get(),
-                'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy', 'assetReturn'])
+                'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location', 'department', 'assignedBy', 'assetReturn'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->latest('assigned_at')->paginate(15, ['*'], 'assignments_page')->withQueryString()->fragment('assignment-history'),
-                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'pendingReturnRequest'])
+                'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'location', 'department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'receivedBy'])
@@ -213,8 +215,8 @@ class AssetOperationsController extends Controller
             ],
             'purchases' => [
                 'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
-                'purchaseRecords' => AssetPurchaseRecord::query()->with(['asset', 'category', 'recordedBy'])->withCount('registeredAssets')
-                    ->latest('received_at')->latest('id')->paginate(20),
+                'purchaseRecords' => AssetPurchaseRecord::query()->with(['purchaseMaster.recordedBy', 'category'])->withCount('registeredAssets')
+                    ->latest('id')->paginate(20),
             ],
             'warranties' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -316,7 +318,6 @@ class AssetOperationsController extends Controller
             'activities' => $activities,
             'filters' => $filters,
             'user' => $request->user(),
-            'avatarUrl' => $request->user()->profile_photo_path ? Storage::disk('public')->url($request->user()->profile_photo_path) : null,
         ]);
     }
 
@@ -324,7 +325,7 @@ class AssetOperationsController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:items,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'condition' => ['nullable', Rule::in(self::CONDITIONS)],
@@ -349,8 +350,8 @@ class AssetOperationsController extends Controller
             ->orderBy('asset_code')->paginate(15)->withQueryString();
 
         // Phase 10: purchased items still to register, and how many of each model there are.
-        $purchasesToRegister = AssetPurchaseRecord::query()->with('category')->withCount('registeredAssets')
-            ->orderBy('received_at')->get()->filter(fn (AssetPurchaseRecord $purchase) => $purchase->remainingToRegister() > 0)->values();
+        $purchasesToRegister = AssetPurchaseRecord::query()->with(['category', 'purchaseMaster'])->withCount('registeredAssets')
+            ->orderBy('id')->get()->filter(fn (AssetPurchaseRecord $purchase) => $purchase->remainingToRegister() > 0)->values();
         // Grouped by category + model name. The name is brand + model without repeating the brand
         // ("Dell" + "Dell Inspiron 15" = "Dell Inspiron 15"); assets with neither use their own name.
         $modelLabel = function (Asset $row): string {
@@ -415,14 +416,17 @@ class AssetOperationsController extends Controller
         $this->authorizeAssetRegistry($request->user());
         $validated = $request->validate([
             'asset_code' => ['nullable', 'string', 'max:255', 'unique:assets,asset_code'],
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'model' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'category_id' => ['nullable', Rule::exists('items', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
             'registration_quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'registration_serial_numbers' => ['nullable', 'string', 'max:256000'],
+            'unit_details' => ['nullable', 'array'],
+            'unit_details.*.location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
+            'unit_details.*.condition' => ['nullable', Rule::in(self::CONDITIONS)],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
@@ -436,6 +440,9 @@ class AssetOperationsController extends Controller
 
         $registrationQuantity = (int) ($validated['registration_quantity'] ?? 1);
         $purchaseRecordId = $validated['purchase_record_id'] ?? null;
+        if (! $purchaseRecordId && (blank($validated['name'] ?? null) || blank($validated['category_id'] ?? null))) {
+            throw ValidationException::withMessages(['name' => 'Asset name and item are required for standalone registration.']);
+        }
         if (! $purchaseRecordId && $registrationQuantity !== 1) {
             throw ValidationException::withMessages([
                 'registration_quantity' => 'Quantity can be greater than one only when registering items from a purchase record.',
@@ -502,15 +509,24 @@ class AssetOperationsController extends Controller
                             : "Only {$remaining} unregistered items remain in this purchase.",
                     ]);
                 }
-                $validated['purchase_date'] ??= $purchase->received_at?->toDateString();
-                $validated['purchase_cost'] ??= $purchase->purchase_cost;
+                $validated['name'] = $purchase->itemLabel();
+                $validated['category_id'] = $purchase->category_id;
+                $validated['brand'] = $purchase->brand;
+                $validated['model'] = $purchase->model;
+                $validated['purchase_date'] = $purchase->purchaseMaster->received_at?->toDateString();
+                $validated['purchase_cost'] = $purchase->purchase_cost;
                 $validated['warranty_expiry_date'] ??= $purchase->warranty_expiry_date?->toDateString();
             }
-            unset($validated['registration_quantity'], $validated['registration_serial_numbers']);
+            $unitDetails = $validated['unit_details'] ?? [];
+            unset($validated['registration_quantity'], $validated['registration_serial_numbers'], $validated['unit_details']);
 
             for ($index = 0; $index < $registrationQuantity; $index++) {
                 $assetAttributes = $validated;
                 $assetAttributes['serial_number'] = $serialNumbers[$index] ?? null;
+                if ($registrationQuantity > 1) {
+                    $assetAttributes['location_id'] = $unitDetails[$index]['location_id'] ?? $validated['location_id'] ?? null;
+                    $assetAttributes['condition'] = $unitDetails[$index]['condition'] ?? $validated['condition'];
+                }
                 if ($registrationQuantity > 1) {
                     $assetAttributes['asset_code'] = null;
                 }
@@ -558,7 +574,7 @@ class AssetOperationsController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'model' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['required', Rule::exists('categories', 'id')],
+            'category_id' => ['required', Rule::exists('items', 'id')],
             'location_id' => ['nullable', Rule::exists('locations', 'id')],
             'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
@@ -661,7 +677,7 @@ class AssetOperationsController extends Controller
             return AssetReturnRequest::query()->create([
                 'asset_assignment_id' => $assignment->id,
                 'asset_id' => $assignment->asset_id,
-                'employee_id' => $employee->id,
+                'employee_id' => $employee?->id,
                 'requested_by_user_id' => $request->user()->id,
                 'reason_type' => $validated['reason_type'],
                 'reason' => $validated['return_reason'],
@@ -684,7 +700,7 @@ class AssetOperationsController extends Controller
                 'asset_id' => $assignment->asset_id,
                 'asset_code' => $assignment->asset->asset_code,
                 'asset_name' => $assignment->asset->name,
-                'employee_id' => $employee->id,
+                'employee_id' => $employee?->id,
                 'reason_type' => $returnRequest->reason_type,
                 'return_reason' => $returnRequest->reason,
             ],
@@ -722,22 +738,27 @@ class AssetOperationsController extends Controller
     public function storeAssignment(Request $request): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'assignments');
+        $request->merge(['assignment_type' => $request->input('assignment_type', 'employee')]);
         $validated = $request->validate([
             'asset_id' => ['required', 'exists:assets,id'],
-            'employee_id' => ['required', Rule::exists('employees', 'id')->where('employment_status', 'active')],
-            'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
+            'assignment_type' => ['required', Rule::in(['employee', 'location'])],
+            'employee_id' => ['required_if:assignment_type,employee', 'nullable', Rule::exists('employees', 'id')->where('employment_status', 'active')],
+            'location_id' => ['required_if:assignment_type,location', 'nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'assigned_at' => ['required', 'date'],
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
         DB::transaction(function () use ($validated, $request): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            $employee = Employee::query()->with('user')->lockForUpdate()->findOrFail($validated['employee_id']);
+            $employee = ($validated['assignment_type'] === 'employee')
+                ? Employee::query()->with('user')->lockForUpdate()->findOrFail($validated['employee_id']) : null;
+            $location = $validated['assignment_type'] === 'location'
+                ? Location::query()->lockForUpdate()->findOrFail($validated['location_id']) : null;
             if ($this->isDepartmentManager($request->user())) {
-                abort_unless($employee->department_id === $this->departmentId($request->user()), 403);
+                abort_unless($employee && $employee->department_id === $this->departmentId($request->user()), 403);
                 abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
             }
-            abort_if($employee->employment_status !== 'active' || ($employee->user && ! $employee->user->is_active), 422,
+            abort_if($employee && ($employee->employment_status !== 'active' || ($employee->user && ! $employee->user->is_active)), 422,
                 'Only active employees can receive assets.');
             abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
                 'Only available assets can be assigned.');
@@ -746,24 +767,28 @@ class AssetOperationsController extends Controller
 
             $oldStatus = $asset->status;
             AssetAssignment::query()->create([
-                ...$validated,
-                'department_id' => $this->isDepartmentManager($request->user())
-                    ? $this->departmentId($request->user())
-                    : ($validated['department_id'] ?? $employee->department_id),
+                ...collect($validated)->except(['department_id'])->all(),
+                'employee_id' => $employee?->id,
+                'location_id' => $location?->id,
+                'department_id' => $employee?->department_id,
                 'assigned_by_user_id' => $request->user()->id,
             ]);
             $asset->update([
                 'status' => 'assigned',
-                'current_employee_id' => $employee->id,
+                'current_employee_id' => $employee?->id,
+                'location_id' => $location?->id ?? $asset->location_id,
                 'updated_by' => $request->user()->id,
             ]);
             $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $validated['remarks'] ?? null);
-            $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to ".trim("{$employee->first_name} {$employee->last_name}").'.', [
-                'employee_id' => $employee->id,
+            $target = $employee ? trim("{$employee->first_name} {$employee->last_name}") : $location->name;
+            $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to {$target}.", [
+                'assignment_type' => $validated['assignment_type'],
+                'employee_id' => $employee?->id,
+                'location_id' => $location?->id,
                 'previous_status' => $oldStatus,
                 'status' => $asset->status,
             ]);
-            $employee->user?->notify(new AssetOperationNotification(
+            $employee?->user?->notify(new AssetOperationNotification(
                 kind: 'asset_assignment',
                 title: 'Asset assigned to you',
                 message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
@@ -793,7 +818,9 @@ class AssetOperationsController extends Controller
             $asset = Asset::query()->lockForUpdate()->findOrFail($assignment->asset_id);
             $lockedAssignment = AssetAssignment::query()->lockForUpdate()->findOrFail($assignment->id);
             abort_if($lockedAssignment->closed_at !== null, 422, 'This assignment has already been returned.');
-            abort_unless($asset->current_employee_id === $lockedAssignment->employee_id, 422,
+            abort_unless($lockedAssignment->assignment_type === 'location'
+                ? $asset->location_id === $lockedAssignment->location_id
+                : $asset->current_employee_id === $lockedAssignment->employee_id, 422,
                 'The asset holder no longer matches this assignment.');
             abort_if($lockedAssignment->assigned_at && Carbon::parse($validated['returned_at'])->lt($lockedAssignment->assigned_at), 422,
                 'The return date cannot be earlier than the assignment date.');
@@ -823,6 +850,7 @@ class AssetOperationsController extends Controller
             $lockedAssignment->update(['closed_at' => $validated['returned_at']]);
             $asset->update([
                 'current_employee_id' => null,
+                'location_id' => null,
                 'status' => $validated['next_status'],
                 'condition' => $validated['returned_condition'],
                 'updated_by' => $request->user()->id,
@@ -1074,49 +1102,58 @@ class AssetOperationsController extends Controller
     public function storePurchase(Request $request): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'purchases');
-        $validated = $request->validate($this->purchaseRules() + [
+        if (! $request->has('items') && $request->filled('item_name')) {
+            $request->merge(['items' => [[
+                'item_name' => $request->input('item_name'),
+                'category_id' => $request->input('category_id'),
+                'brand' => $request->input('brand'),
+                'model' => $request->input('model'),
+                'quantity' => $request->input('quantity'),
+                'purchase_cost' => $request->input('purchase_cost'),
+                'warranty_expiry_date' => $request->input('warranty_expiry_date'),
+                'description' => $request->input('description'),
+            ]]]);
+        }
+        $validated = $request->validate([
+            'supplier' => ['required', 'string', 'max:255'],
+            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+            'received_at' => ['required', 'date', 'before_or_equal:today'],
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
+            'items.*.item_name' => ['required', 'string', 'max:255'],
+            'items.*.brand' => ['nullable', 'string', 'max:255'],
+            'items.*.model' => ['nullable', 'string', 'max:255'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'items.*.purchase_cost' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'items.*.warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
+            'items.*.description' => ['nullable', 'string', 'max:5000'],
             'invoice' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
 
-        // Phase 10: a purchase line with the asset details and a quantity. The Asset
-        // Controller registers each unit later, with its own asset code and serial number.
-        $purchase = AssetPurchaseRecord::query()->create([
-            ...collect($validated)->except('invoice')->all(),
-            'recorded_by_user_id' => $request->user()->id,
-            'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local'),
-        ]);
+        $purchase = DB::transaction(function () use ($validated, $request): PurchaseMaster {
+            $master = PurchaseMaster::query()->create([
+                'supplier' => $validated['supplier'],
+                'purchase_order_reference' => $validated['purchase_order_reference'] ?? null,
+                'received_at' => $validated['received_at'],
+                'recorded_by_user_id' => $request->user()->id,
+                'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local'),
+            ]);
+            foreach ($validated['items'] as $item) {
+                $master->items()->create($item);
+            }
+
+            return $master->load('items');
+        });
         $this->notifyRoleUsers(
             'purchase_recorded',
             'Purchased items to register',
-            "{$purchase->quantity} × {$purchase->itemLabel()} from {$purchase->supplier} are waiting to be registered.",
+            count($purchase->items).' purchase items from '.$purchase->supplier.' are waiting to be registered.',
             route('operations.assets').'#purchased',
-            ['purchase_record_id' => $purchase->id],
+            ['purchase_master_id' => $purchase->id, 'item_count' => $purchase->items->count()],
             [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
         );
 
         return to_route('operations.purchases')->with('status', 'Purchase saved. The Asset Controller can now register each item.');
-    }
-
-    /**
-     * Fields of a purchase line (Phase 10).
-     *
-     * @return array<string, list<mixed>>
-     */
-    private function purchaseRules(int $minimumQuantity = 1): array
-    {
-        return [
-            'supplier' => ['required', 'string', 'max:255'],
-            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
-            'received_at' => ['required', 'date', 'before_or_equal:today'],
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
-            'item_name' => ['required', 'string', 'max:255'],
-            'brand' => ['nullable', 'string', 'max:255'],
-            'model' => ['nullable', 'string', 'max:255'],
-            'quantity' => ['required', 'integer', 'min:'.$minimumQuantity, 'max:1000'],
-            'purchase_cost' => ['required', 'numeric', 'min:0'],
-            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
-            'description' => ['nullable', 'string', 'max:5000'],
-        ];
     }
 
     public function storeWarranty(Request $request): RedirectResponse
@@ -1515,19 +1552,28 @@ class AssetOperationsController extends Controller
     private function updatePurchaseRecord(Request $request, int $record): void
     {
         $purchase = AssetPurchaseRecord::query()->withCount('registeredAssets')->findOrFail($record);
-        // The quantity cannot drop below the units already registered.
-        $validated = $request->validate($this->purchaseRules(max(1, (int) $purchase->registered_assets_count)), [
+        $validated = $request->validate([
+            'supplier' => ['required', 'string', 'max:255'],
+            'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+            'received_at' => ['required', 'date', 'before_or_equal:today'],
+            'category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
+            'item_name' => ['required', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'model' => ['nullable', 'string', 'max:255'],
+            'quantity' => ['required', 'integer', 'min:'.max(1, (int) $purchase->registered_assets_count), 'max:1000'],
+            'purchase_cost' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
+            'description' => ['nullable', 'string', 'max:5000'],
+        ], [
             'quantity.min' => "{$purchase->registered_assets_count} items from this purchase are already registered, so the quantity cannot be lower.",
         ]);
-        $purchase->update($validated);
-        // Records made before Phase 10 belong to one asset: keep its cost and date in step.
-        if ($purchase->asset && ! AssetPurchaseRecord::query()->where('asset_id', $purchase->asset_id)
-            ->where('received_at', '>', $purchase->received_at)->exists()) {
-            $purchase->asset->update([
-                'purchase_cost' => $validated['purchase_cost'],
-                'purchase_date' => $validated['received_at'],
-            ]);
-        }
+        $purchase->update(collect($validated)->except(['supplier', 'purchase_order_reference', 'received_at'])->all());
+        $purchase->purchaseMaster->update(collect($validated)->only(['supplier', 'purchase_order_reference', 'received_at'])->all());
+        $purchase->registeredAssets()->update([
+            'purchase_cost' => $validated['purchase_cost'],
+            'purchase_date' => $validated['received_at'],
+            'warranty_expiry_date' => $validated['warranty_expiry_date'] ?? null,
+        ]);
     }
 
     private function updateWarrantyRecord(Request $request, int $record): void
@@ -1633,17 +1679,13 @@ class AssetOperationsController extends Controller
     private function deletePurchaseRecord(int $record): void
     {
         $purchase = AssetPurchaseRecord::query()->findOrFail($record);
-        $assetId = $purchase->asset_id;
-        if ($purchase->invoice_path) {
-            Storage::disk('local')->delete($purchase->invoice_path);
-        }
+        $master = $purchase->purchaseMaster;
         $purchase->delete();
-        if ($assetId && $purchase->asset) {
-            $latest = AssetPurchaseRecord::query()->where('asset_id', $assetId)->latest('received_at')->first();
-            $purchase->asset->update([
-                'purchase_cost' => $latest?->purchase_cost,
-                'purchase_date' => $latest?->received_at,
-            ]);
+        if (! $master->items()->exists()) {
+            if ($master->invoice_path) {
+                Storage::disk('local')->delete($master->invoice_path);
+            }
+            $master->delete();
         }
     }
 
@@ -1711,7 +1753,7 @@ class AssetOperationsController extends Controller
             abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER], true), 403);
         }
         $path = match ($type) {
-            'invoice' => AssetPurchaseRecord::query()->findOrFail($id)->invoice_path,
+            'invoice' => PurchaseMaster::query()->findOrFail($id)->invoice_path,
             'warranty' => AssetWarranty::query()->findOrFail($id)->document_path,
             'maintenance' => $this->maintenanceAttachmentPath($request, $id),
             'return-request' => $this->returnRequestPhotoPath($request, $id),
@@ -1727,7 +1769,7 @@ class AssetOperationsController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role?->slug, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
         $validated = $request->validate([
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
             'business_reason' => ['required', 'string', 'min:10', 'max:3500'],
             'requested_asset' => ['nullable', 'string', 'max:255'],
             'additional_remarks' => ['nullable', 'string', 'max:1000'],
@@ -1834,7 +1876,7 @@ class AssetOperationsController extends Controller
             && $assetRequest->status === 'pending'
             && in_array($request->user()->role?->slug, [User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER], true), 403);
         $validated = $request->validate([
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
             'business_reason' => ['required', 'string', 'min:10', 'max:5000'],
         ]);
         $assetRequest->update([
@@ -2341,7 +2383,7 @@ class AssetOperationsController extends Controller
         }
 
         $rows = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy'])
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location', 'department', 'assignedBy'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at')->paginate(30)->withQueryString(),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
@@ -2413,7 +2455,7 @@ class AssetOperationsController extends Controller
             ]);
         }
         $query = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'department', 'assignedBy'])
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location', 'department', 'assignedBy'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->where('department_id', $this->departmentId($user)))
                 ->latest('assigned_at'),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee', 'department', 'assignedBy'])
@@ -2430,7 +2472,7 @@ class AssetOperationsController extends Controller
             default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code'),
         };
         $headers = match ($type) {
-            'assignments' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
+            'assignments' => ['Asset code', 'Asset', 'Assignment type', 'Assigned to', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
             'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
             'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
             'department' => ['Department', 'Current assignments'],
@@ -2440,7 +2482,8 @@ class AssetOperationsController extends Controller
         };
         $rows = $query->get()->map(fn ($row) => match ($type) {
             'assignments' => [
-                $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
+                $row->asset?->asset_code, $row->asset?->name, ucfirst($row->assignment_type ?? 'employee'),
+                $row->assignment_type === 'location' ? $row->location?->name : trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
                 $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
             ],
             'employee_allocation' => [

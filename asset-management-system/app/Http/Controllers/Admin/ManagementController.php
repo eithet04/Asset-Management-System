@@ -9,7 +9,6 @@ use App\Mail\EmployeeAccountCredentials;
 use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetStatusHistory;
-use App\Models\Branch;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Department;
@@ -41,7 +40,6 @@ class ManagementController extends Controller
         $pageTitles = [
             'categories' => 'Items',
             'locations' => 'Locations',
-            'branches' => 'Branches',
             'departments' => 'Departments',
             'users' => 'Users',
             'maintenance' => 'Maintenance',
@@ -55,11 +53,7 @@ class ManagementController extends Controller
                 'categories' => Category::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'locations' => [
-                'locations' => Location::query()->with('branch')->withCount('assets')->orderBy('name')->get(),
-                'branches' => Branch::query()->orderBy('name')->get(),
-            ],
-            'branches' => [
-                'branches' => Branch::query()->withCount(['locations', 'employees'])->orderBy('name')->get(),
+                'locations' => Location::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'departments' => [
                 'departments' => Department::query()->withCount(['employees', 'assetAssignments'])->orderBy('name')->get(),
@@ -92,7 +86,7 @@ class ManagementController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:categories,name', $this->categoryNameIsNew()],
+            'name' => ['required', 'string', 'max:255', 'unique:items,name', $this->categoryNameIsNew()],
         ]);
 
         Category::query()->create([
@@ -106,7 +100,7 @@ class ManagementController extends Controller
     public function updateCategory(Request $request, Category $category): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('categories', 'name')->ignore($category->id), $this->categoryNameIsNew($category)],
+            'name' => ['required', 'string', 'max:255', Rule::unique('items', 'name')->ignore($category->id), $this->categoryNameIsNew($category)],
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -139,8 +133,7 @@ class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'location_type' => ['required', Rule::in(['branch', 'office', 'room', 'storage', 'other'])],
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('is_active', true)],
+            'location_type' => ['required', Rule::in(['office', 'room', 'storage', 'other'])],
         ]);
 
         Location::query()->create($validated);
@@ -152,13 +145,7 @@ class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'location_type' => ['required', Rule::in(['branch', 'office', 'room', 'storage', 'other'])],
-            'branch_id' => [
-                'nullable',
-                Rule::exists('branches', 'id')->where(function ($query) use ($location): void {
-                    $query->where('is_active', true)->orWhere('id', $location->branch_id);
-                }),
-            ],
+            'location_type' => ['required', Rule::in(['office', 'room', 'storage', 'other'])],
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -209,46 +196,6 @@ class ManagementController extends Controller
         return $this->backTo('departments', 'Department deactivated. Existing employee and assignment records were retained.');
     }
 
-    public function storeBranch(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        Branch::query()->create([
-            ...$validated,
-            'code' => $this->uniqueCodeFor(Branch::class, $validated['name']),
-        ]);
-
-        return $this->backTo('branches', 'Branch created.');
-    }
-
-    public function updateBranch(Request $request, Branch $branch): RedirectResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:255'],
-            'is_active' => ['required', 'boolean'],
-        ]);
-
-        $branch->update($validated);
-
-        return $this->backTo('branches', 'Branch updated.');
-    }
-
-    public function destroyBranch(Branch $branch): RedirectResponse
-    {
-        $branch->update(['is_active' => false]);
-
-        return $this->backTo('branches', 'Branch deactivated. Existing location and employee records were retained.');
-    }
-
-    /**
-     * @param  class-string<Department|Branch>  $model
-     */
     private function uniqueCodeFor(string $model, string $name): string
     {
         $base = Str::upper(Str::slug($name, '-')) ?: 'RECORD';
@@ -781,7 +728,6 @@ class ManagementController extends Controller
         $route = match ($section) {
             'categories' => 'admin.categories',
             'locations' => 'admin.locations',
-            'branches' => 'admin.branches',
             'departments' => 'admin.departments',
             'users' => 'admin.users',
             'maintenance' => 'admin.maintenance',

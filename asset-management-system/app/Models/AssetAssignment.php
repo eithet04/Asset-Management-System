@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'asset_id',
     'employee_id',
+    'assignment_type',
+    'location_id',
     'department_id',
     'assigned_by_user_id',
     'assigned_at',
@@ -39,6 +41,11 @@ class AssetAssignment extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
     }
 
     public function assignedBy(): BelongsTo

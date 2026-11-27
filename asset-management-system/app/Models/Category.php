@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['parent_id', 'code', 'name', 'description', 'is_active'])]
 class Category extends Model
 {
+    protected $table = 'items';
+
     protected function casts(): array
     {
         return ['is_active' => 'boolean'];

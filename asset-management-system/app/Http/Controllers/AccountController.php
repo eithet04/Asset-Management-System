@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 /**
@@ -30,7 +29,6 @@ class AccountController extends Controller
 
         return view('account.show', [
             'user' => $user,
-            'avatarUrl' => $user->profile_photo_path ? Storage::disk('public')->url($user->profile_photo_path) : null,
             'profileAction' => $editRoutes ? route($editRoutes['profile']) : null,
             'passwordAction' => $editRoutes ? route($editRoutes['password']) : null,
         ]);

@@ -1,4 +1,4 @@
-<x-page-header :title="$pageTitle" :description="$descriptions['departments']">
+﻿<x-page-header :title="$pageTitle" :description="$descriptions['departments']">
     <x-slot:actions>
         <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="add-department"><x-icon name="plus" /> Add department</button>
     </x-slot:actions>

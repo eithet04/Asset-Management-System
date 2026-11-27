@@ -23,13 +23,13 @@
         <x-card title="Recent purchases" description="The latest items received.">
             <x-slot:actions><a class="ui-link" href="{{ route('operations.purchases') }}">All purchases</a></x-slot:actions>
             <x-table caption="Recent purchases">
-                <thead><tr><th>Received</th><th>Asset</th><th>Supplier</th><th class="ui-col-num">Cost</th></tr></thead>
+                <thead><tr><th>Received</th><th>Item</th><th>Supplier</th><th class="ui-col-num">Cost</th></tr></thead>
                 <tbody>
                     @forelse ($recentPurchases as $purchase)
                         <tr>
-                            <td><span class="ui-cell-main">{{ $purchase->received_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $purchase->recordedBy?->name ?? '—' }}</span></td>
+                            <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->received_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $purchase->purchaseMaster->recordedBy?->name ?? '—' }}</span></td>
                             <td><span class="ui-cell-main">{{ $purchase->quantity > 1 ? $purchase->quantity.' × ' : '' }}{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered</span></td>
-                            <td><span class="ui-cell-main">{{ $purchase->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchase_order_reference ?? '—' }}</span></td>
+                            <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchaseMaster->purchase_order_reference ?? '—' }}</span></td>
                             <td class="ui-col-num">{{ $money($purchase->totalCost()) }}</td>
                         </tr>
                     @empty

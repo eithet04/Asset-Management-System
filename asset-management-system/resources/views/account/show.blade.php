@@ -5,15 +5,11 @@
         <x-flash-messages />
 
         @if ($profileAction)
-            <x-profile-form :user="$user" :avatar-url="$avatarUrl" :profile-action="$profileAction" :password-action="$passwordAction" title="Contact details and password" />
+            <x-profile-form :user="$user" :profile-action="$profileAction" :password-action="$passwordAction" title="Contact details and password" />
         @else
             <x-card title="Account details" description="An administrator manages your account. Ask them if something here is wrong." class="ui-card-narrow" id="my-profile">
                 <div class="ui-profile">
-                    @if ($avatarUrl)
-                        <img class="ui-avatar" src="{{ $avatarUrl }}" alt="Profile photo">
-                    @else
-                        <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                    @endif
+                    <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
                     <div><span class="ui-cell-main">{{ $user->name }}</span><span class="ui-cell-sub">{{ $user->employee?->job_title ?? $user->role?->name }}</span></div>
                     <x-badge status="active">Active account</x-badge>
                 </div>

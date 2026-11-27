@@ -40,7 +40,7 @@
             <tbody>
                 @forelse ($locations as $location)
                     <tr>
-                        <td><span class="ui-cell-main">{{ $location->name }}</span>@if ($location->branch)<span class="ui-cell-sub">{{ $location->branch->name }}</span>@endif</td>
+                        <td><span class="ui-cell-main">{{ $location->name }}</span></td>
                         <td>{{ $location->department_names->isNotEmpty() ? $location->department_names->implode(', ') : '—' }}</td>
                         <td class="ui-col-num">{{ number_format($location->assets_count) }}</td>
                     </tr>

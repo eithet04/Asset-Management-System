@@ -16,14 +16,18 @@
             color: var(--analytics-ink);
         }
         .analytics-page .ui-page-header { margin-bottom: 0; }
+        .analytics-hero { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 27px 30px; border: 1px solid var(--color-border); border-radius: 18px; background: linear-gradient(115deg, var(--color-primary-soft), var(--color-surface) 65%); }
+        .analytics-hero h2 { margin: 5px 0 7px; color: var(--color-ink); font-size: clamp(23px, 2.5vw, 32px); line-height: 1.15; letter-spacing: -.035em; }
+        .analytics-hero p { max-width: 560px; margin: 0; color: var(--color-muted); font-size: 14px; }
+        .analytics-hero .ui-btn { flex: none; }
         .analytics-toolbar,
         .analytics-chart-card,
         .analytics-period-summary {
             min-width: 0;
             border: 1px solid var(--analytics-border);
-            border-radius: 18px;
-            background: #fff;
-            box-shadow: 0 8px 28px rgb(25 43 74 / 5%);
+            border-radius: 14px;
+            background: var(--color-surface);
+            box-shadow: var(--shadow-sm);
         }
         .analytics-toolbar {
             display: flex;
@@ -46,9 +50,9 @@
             gap: 7px;
             padding: 18px;
             border: 1px solid var(--analytics-border);
-            border-radius: 16px;
-            background: #fff;
-            box-shadow: 0 5px 18px rgb(25 43 74 / 3%);
+            border-radius: 12px;
+            background: var(--color-surface);
+            box-shadow: none;
         }
         .analytics-stat > span { color: #68768c; font-size: 12px; font-weight: 600; }
         .analytics-stat > strong { color: #1c3154; font-size: clamp(25px, 2.4vw, 32px); font-weight: 700; letter-spacing: -.045em; line-height: 1.15; }
@@ -67,7 +71,9 @@
         .analytics-activity-grid strong { color: #293e62; font-size: 22px; font-weight: 700; line-height: 1.2; }
         .analytics-activity-grid span { color: #74829a; font-size: 11px; }
         .analytics-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-        .analytics-chart-card { min-width: 0; padding: 20px; }
+        .analytics-chart-card { min-width: 0; padding: 22px; transition: border-color .15s ease, box-shadow .15s ease; }
+        .analytics-chart-card:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-md); }
+        .analytics-chart-grid .analytics-chart-wide { border-top: 3px solid var(--color-primary); }
         .analytics-chart-wide { grid-column: 1 / -1; }
         .analytics-period-chip { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; color: #526db8; background: #eef2ff; font-size: 11px; font-weight: 650; }
         .analytics-chart-canvas { position: relative; width: 100%; }
@@ -102,6 +108,8 @@
             .analytics-activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         @media (max-width: 720px) {
+            .analytics-hero { align-items: stretch; flex-direction: column; padding: 20px; }
+            .analytics-hero .ui-btn { align-self: flex-start; }
             .analytics-page { gap: 16px; padding: 20px 14px 30px; }
             .analytics-toolbar { align-items: stretch; flex-direction: column; gap: 16px; padding: 17px; }
             .analytics-filters { display: grid; grid-template-columns: 1fr 1fr; }
@@ -119,6 +127,11 @@
 
     <div class="analytics-page">
         <x-page-header title="Reports" description="Explore asset inventory and activity across your organization." />
+
+        <section class="analytics-hero" aria-label="Reports overview">
+            <div><span class="analytics-eyebrow">ASSET INTELLIGENCE</span><h2>Understand your asset portfolio</h2><p>Track inventory, activity, costs, and replacement signals in one place. Choose a period below to explore the trends.</p></div>
+            <a class="ui-btn ui-btn-secondary" href="{{ route('operations.reports') }}">View report records</a>
+        </section>
 
         <section class="analytics-toolbar" aria-label="Report filters">
             <div>

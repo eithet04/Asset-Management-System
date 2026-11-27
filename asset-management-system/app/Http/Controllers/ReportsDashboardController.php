@@ -89,13 +89,13 @@ class ReportsDashboardController extends Controller
             ->groupByRaw($monthExpression)->pluck('total', 'report_period');
         $repairCostsByCategory = DB::table('maintenance_records')
             ->join('assets', 'assets.id', '=', 'maintenance_records.asset_id')
-            ->join('categories', 'categories.id', '=', 'assets.category_id')
+            ->join('items', 'items.id', '=', 'assets.category_id')
             ->whereNull('maintenance_records.deleted_at')
             ->whereIn('maintenance_records.status', ['completed', 'awaiting_receipt'])
             ->whereNotNull('maintenance_records.completed_at')
             ->whereBetween('maintenance_records.completed_at', [$monthStart, $monthEnd])
-            ->selectRaw('categories.name as category_name, COALESCE(SUM(maintenance_records.cost), 0) as total')
-            ->groupBy('categories.id', 'categories.name')->orderByDesc('total')->get();
+            ->selectRaw('items.name as category_name, COALESCE(SUM(maintenance_records.cost), 0) as total')
+            ->groupBy('items.id', 'items.name')->orderByDesc('total')->get();
         $departmentValues = DB::table('assets')
             ->leftJoin('employees', 'employees.id', '=', 'assets.current_employee_id')
             ->leftJoin('departments', 'departments.id', '=', 'employees.department_id')

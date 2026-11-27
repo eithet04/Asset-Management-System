@@ -112,7 +112,7 @@ class AuditLogger
                 'assetwarranty', 'warrantyclaim' => 'purchasing',
                 'maintenancehistory' => 'maintenance',
                 'assetverificationitem', 'assetverificationsession' => 'verification',
-                'category', 'location', 'branch', 'companysetting', 'role' => 'administration',
+                'category', 'location', 'companysetting', 'role' => 'administration',
                 default => 'system',
             },
         };
@@ -121,8 +121,8 @@ class AuditLogger
     public function moduleForRoute(string $routeName): ?string
     {
         return match (true) {
-            Str::startsWith($routeName, ['admin.users', 'admin.departments']) => 'people',
-            Str::startsWith($routeName, ['admin.locations', 'admin.branches', 'admin.categories', 'admin.settings']) => 'administration',
+            Str::startsWith($routeName, ['admin.users']) => 'people',
+            Str::startsWith($routeName, ['admin.locations', 'admin.categories', 'admin.settings']) => 'administration',
             Str::contains($routeName, ['purchases', 'warranties', 'purchase']) => 'purchasing',
             Str::contains($routeName, ['maintenance', 'inspections', 'it.reports']) => 'maintenance',
             Str::contains($routeName, ['disposals']) => 'disposals',

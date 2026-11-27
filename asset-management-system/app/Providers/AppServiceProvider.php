@@ -13,7 +13,7 @@ use App\Models\AssetTransfer;
 use App\Models\AssetVerificationItem;
 use App\Models\AssetVerificationSession;
 use App\Models\AssetWarranty;
-use App\Models\Branch;
+use App\Models\PurchaseMaster;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Department;
@@ -54,7 +54,7 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             Asset::class, AssetAssignment::class, AssetDisposal::class, AssetPurchaseRecord::class, AssetRequest::class,
             AssetReturn::class, AssetReturnRequest::class, AssetTransfer::class, AssetVerificationItem::class,
-            AssetVerificationSession::class, AssetWarranty::class, Branch::class, Category::class, CompanySetting::class,
+            AssetVerificationSession::class, AssetWarranty::class, PurchaseMaster::class, Category::class, CompanySetting::class,
             Department::class, Employee::class, Location::class, MaintenanceHistory::class, MaintenanceRecord::class,
             Role::class, User::class, WarrantyClaim::class,
         ] as $model) {

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Support\MyanmarPhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -24,21 +23,12 @@ class ProfileController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'regex:/^\+959[2-9]\d{6,8}$/', Rule::unique('users', 'phone')->ignore($user->id)],
-            'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
-
-        $oldPhoto = $user->profile_photo_path;
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
-            ...($request->hasFile('profile_photo') ? [
-                'profile_photo_path' => $request->file('profile_photo')->store('profile-photos', 'public'),
-            ] : []),
         ]);
-        if ($oldPhoto && $user->profile_photo_path !== $oldPhoto) {
-            Storage::disk('public')->delete($oldPhoto);
-        }
 
         return to_route('account')->with('status', 'Profile updated.');
     }

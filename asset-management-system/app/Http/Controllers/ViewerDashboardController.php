@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetAssignment;
-use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Department;
@@ -35,7 +34,7 @@ class ViewerDashboardController extends Controller
         Gate::authorize('viewAny', Asset::class);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'category' => ['nullable', 'integer', 'exists:categories,id'],
+            'category' => ['nullable', 'integer', 'exists:items,id'],
             'department' => ['nullable', 'integer', 'exists:departments,id'],
             'location' => ['nullable', 'integer', 'exists:locations,id'],
             'status' => ['nullable', 'in:'.implode(',', self::STATUSES)],
@@ -80,7 +79,6 @@ class ViewerDashboardController extends Controller
         $departments = $this->departmentsWithAssetCounts();
         $locations = Location::query()
             ->where('is_active', true)
-            ->with('branch:id,name')
             ->withCount([
                 'assets',
                 'assets as assigned_assets_count' => fn (Builder $query) => $query->where('status', 'assigned'),
@@ -103,7 +101,6 @@ class ViewerDashboardController extends Controller
 
         return view('viewer.'.$page, [
             'user' => $user->load('role'),
-            'avatarUrl' => $user->profile_photo_path ? Storage::disk('public')->url($user->profile_photo_path) : null,
             'assets' => $assets,
             'categories' => $categories,
             'departments' => $departments,
@@ -154,10 +151,11 @@ class ViewerDashboardController extends Controller
             ->selectRaw("COALESCE(departments.name, 'Unassigned') as department_name, COALESCE(SUM(assets.purchase_cost), 0) as total")
             ->groupBy('departments.id', 'departments.name')->orderByDesc('total')->get();
 
-        $dateExpression = $this->monthBucketExpression('received_at');
-        $monthlyExpenditure = AssetPurchaseRecord::query()
-            ->whereBetween('received_at', [$monthStart->toDateString(), $monthEnd->toDateString()])
-            ->selectRaw("{$dateExpression} as report_month, COALESCE(SUM(purchase_cost * quantity), 0) as total")
+        $dateExpression = $this->monthBucketExpression('purchase_masters.received_at');
+        $monthlyExpenditure = DB::table('asset_purchase_records')
+            ->join('purchase_masters', 'purchase_masters.id', '=', 'asset_purchase_records.purchase_master_id')
+            ->whereBetween('purchase_masters.received_at', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->selectRaw("{$dateExpression} as report_month, COALESCE(SUM(asset_purchase_records.purchase_cost * asset_purchase_records.quantity), 0) as total")
             ->groupByRaw($dateExpression)->pluck('total', 'report_month');
 
         $maintenanceExpression = $this->monthBucketExpression('completed_at');
@@ -247,9 +245,6 @@ class ViewerDashboardController extends Controller
         return view('viewer.asset-details', [
             'asset' => $asset,
             'user' => $user->load('role'),
-            'avatarUrl' => $user->profile_photo_path
-                ? Storage::disk('public')->url($user->profile_photo_path)
-                : null,
             'departmentName' => $asset->currentEmployee?->department?->name
                 ?? $asset->currentAssignment?->department?->name,
             'canViewSensitiveDetails' => $user->can('viewSensitiveDetails', $asset),

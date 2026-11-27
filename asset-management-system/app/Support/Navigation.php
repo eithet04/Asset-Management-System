@@ -144,20 +144,17 @@ final class Navigation
                 ]),
                 $dailyOperations,
                 $purchasing,
-                self::group('Disposal', 'disposals', [
-                    self::link('Disposals', 'disposals', 'operations.disposals'),
-                ]),
+                self::link('Disposal', 'disposals', 'operations.disposals'),
                 $adminReports,
                 self::group('Administration', 'settings', [
                     self::link('Locations', 'locations', 'admin.locations'),
-                    self::link('Branches', 'branches', 'admin.branches'),
                     self::link('Departments', 'departments', 'admin.departments'),
                     self::link('Users', 'users', 'admin.users'),
                     self::link('Audit Logs', 'history', 'audit-logs'),
                     self::link('Settings', 'settings', 'admin.settings'),
                 ]),
             ],
-            User::ROLE_MANAGER => [
+            User::ROLE_MANAGER, User::ROLE_DEPARTMENT_MANAGER => [
                 $dashboard('manager.dashboard'),
                 $notifications,
                 self::group('Assets', 'assets', [
@@ -181,18 +178,6 @@ final class Navigation
                 $dailyOperations,
                 $audit,
                 $adminReports,
-                self::link('Audit Logs', 'history', 'audit-logs'),
-            ],
-            User::ROLE_DEPARTMENT_MANAGER => [
-                $dashboard('department.dashboard'),
-                $notifications,
-                self::group('My department', 'departments', [
-                    self::link('Department assets', 'assets', 'operations.status'),
-                    self::link('Employee assets', 'people', 'operations.people'),
-                    self::link('My requests', 'requests', 'operations.my-requests', ['badge' => 'pendingOwnRequests']),
-                    self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
-                ]),
-                self::link('Reports', 'reports', 'operations.reports'),
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_EMPLOYEE => [

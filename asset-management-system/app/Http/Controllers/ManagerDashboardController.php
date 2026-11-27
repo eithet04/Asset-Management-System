@@ -18,11 +18,6 @@ class ManagerDashboardController extends Controller
 {
     public function __invoke(Request $request): View|RedirectResponse
     {
-        // Department managers share this route group but have their own dashboard.
-        if ($request->user()->role?->slug === User::ROLE_DEPARTMENT_MANAGER) {
-            return redirect()->route('department.dashboard');
-        }
-
         $statusCounts = Asset::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return view('manager.dashboard', [
