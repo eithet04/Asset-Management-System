@@ -294,7 +294,7 @@ class Phase10WorkflowTest extends TestCase
         $this->actingAs($controller)->from(route('operations.assets'))->post(route('operations.assets.store'), [
             'purchase_record_id' => $purchase->id, 'name' => 'Extra', 'category_id' => $category->id,
             'serial_number' => 'SN-DL-3', 'condition' => 'good', 'status' => 'available',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('registration_quantity');
         $this->assertSame(2, Asset::query()->where('purchase_record_id', $purchase->id)->count());
 
         // The quantity cannot drop below what is already registered.

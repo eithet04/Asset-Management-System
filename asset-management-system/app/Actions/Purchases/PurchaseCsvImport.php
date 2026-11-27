@@ -112,16 +112,18 @@ class PurchaseCsvImport
         $itemNames = array_values(array_unique(array_map($this->fold(...), array_column(array_column($validRows, 'data'), 'item_name'))));
         $existingKeys = [];
 
-        AssetPurchaseRecord::query()
-            ->whereBetween('received_at', [min($dates), max($dates)])
-            ->whereIn(DB::raw('LOWER(supplier)'), $suppliers)
+        AssetPurchaseRecord::query()->with('purchaseMaster')
+            ->whereHas('purchaseMaster', fn ($query) => $query
+                ->whereBetween('received_at', [min($dates), max($dates)])
+                ->whereIn(DB::raw('LOWER(supplier)'), $suppliers))
             ->whereIn(DB::raw('LOWER(item_name)'), $itemNames)
-            ->select(['id', 'received_at', 'supplier', 'item_name', 'purchase_order_reference', 'quantity', 'purchase_cost'])
+            ->select(['id', 'purchase_master_id', 'item_name', 'quantity', 'purchase_cost'])
             ->chunk(500, function ($records) use (&$existingKeys): void {
                 foreach ($records as $record) {
-                    $base = $this->baseFingerprint($record->supplier, $record->received_at->toDateString(), $record->item_name);
-                    if ($record->purchase_order_reference) {
-                        $existingKeys[$base.'|invoice:'.$this->fold($record->purchase_order_reference)] = true;
+                    $master = $record->purchaseMaster;
+                    $base = $this->baseFingerprint($master->supplier, $master->received_at->toDateString(), $record->item_name);
+                    if ($master->purchase_order_reference) {
+                        $existingKeys[$base.'|invoice:'.$this->fold($master->purchase_order_reference)] = true;
                     }
                     $existingKeys[$base.'|quantity:'.$record->quantity.'|cost:'.number_format((float) $record->purchase_cost, 2, '.', '')] = true;
                 }

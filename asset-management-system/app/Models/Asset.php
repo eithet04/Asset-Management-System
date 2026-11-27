@@ -141,11 +141,6 @@ class Asset extends Model
         return $this->hasMany(AssetRequest::class, 'fulfilled_asset_id');
     }
 
-    public function purchaseRecords(): HasMany
-    {
-        return $this->hasMany(AssetPurchaseRecord::class);
-    }
-
     /** The purchase this asset was registered from (Phase 10), if any. */
     public function purchaseRecord(): BelongsTo
     {

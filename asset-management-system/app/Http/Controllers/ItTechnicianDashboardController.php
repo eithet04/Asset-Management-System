@@ -48,7 +48,7 @@ class ItTechnicianDashboardController extends Controller
         Gate::authorize('viewStatistics', Asset::class);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'category' => ['nullable', 'integer', 'exists:categories,id'],
+            'category' => ['nullable', 'integer', 'exists:items,id'],
             'department' => ['nullable', 'integer', 'exists:departments,id'],
             'location' => ['nullable', 'integer', 'exists:locations,id'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
@@ -78,9 +78,6 @@ class ItTechnicianDashboardController extends Controller
 
         return view('it-technician.'.$page, [
             'user' => $user->load('role'),
-            'avatarUrl' => $user->profile_photo_path
-                ? Storage::disk('public')->url($user->profile_photo_path)
-                : null,
             'assets' => $assets,
             'filters' => $filters,
             'statusCounts' => $statusCounts,
@@ -149,9 +146,6 @@ class ItTechnicianDashboardController extends Controller
         return view('it-technician.asset-details', [
             'asset' => $asset,
             'user' => $user->load('role'),
-            'avatarUrl' => $user->profile_photo_path
-                ? Storage::disk('public')->url($user->profile_photo_path)
-                : null,
             'departmentName' => $asset->currentEmployee?->department?->name
                 ?? $asset->currentAssignment?->department?->name,
             'canViewCurrentHolder' => $user->can('viewCurrentHolder', $asset),
@@ -220,9 +214,6 @@ class ItTechnicianDashboardController extends Controller
 
         return view('it-technician.reports', [
             'user' => $request->user()->load('role'),
-            'avatarUrl' => $request->user()->profile_photo_path
-                ? Storage::disk('public')->url($request->user()->profile_photo_path)
-                : null,
             'filters' => $filters,
             'reportType' => $type,
             'reportTypes' => self::REPORT_TYPES,
@@ -348,8 +339,8 @@ class ItTechnicianDashboardController extends Controller
 
     private function groupedAssetQuery(array $filters): QueryBuilder
     {
-        $query = DB::table('assets')->join('categories', 'categories.id', '=', 'assets.category_id')
-            ->whereIn('categories.code', Asset::IT_CATEGORY_CODES);
+        $query = DB::table('assets')->join('items', 'items.id', '=', 'assets.category_id')
+            ->whereIn('items.code', Asset::IT_CATEGORY_CODES);
 
         if ($filters['search'] ?? null) {
             $term = '%'.mb_strtolower($filters['search']).'%';
@@ -357,7 +348,7 @@ class ItTechnicianDashboardController extends Controller
                 $matches->whereRaw('LOWER(assets.asset_code) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(assets.name) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(assets.serial_number) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(categories.name) LIKE ?', [$term]);
+                    ->orWhereRaw('LOWER(items.name) LIKE ?', [$term]);
             });
         }
 

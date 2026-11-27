@@ -25,7 +25,7 @@
             @forelse ($openAssignments as $assignment)
                 <tr>
                     <td><span class="ui-cell-main">{{ $assignment->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $assignment->asset?->asset_code }}</span></td>
-                    <td><span class="ui-cell-main">{{ $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->department?->name ?? 'No department' }}</span></td>
+                    <td><span class="ui-cell-main">{{ $assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ ucfirst($assignment->assignment_type ?? 'employee') }} assignment</span></td>
                     <td>{{ $assignment->assigned_at?->format('M j, Y') }}</td>
                     <td>
                         @if ($returnRequest = $assignment->pendingReturnRequest)
@@ -75,7 +75,7 @@
 
 @foreach ($openAssignments as $assignment)
     @php($scope = 'return-'.$assignment->id)
-    <x-dialog-form :id="$scope" title="Record return" :description="$assignment->asset?->asset_code.' · '.$assignment->asset?->name.' from '.$formatName($assignment->employee)" :action="route('operations.returns.store', $assignment)" submit="Record return">
+    <x-dialog-form :id="$scope" title="Record return" :description="$assignment->asset?->asset_code.' · '.$assignment->asset?->name.' from '.($assignment->assignment_type === 'location' ? ($assignment->location?->name ?? 'location') : ($formatName($assignment->employee) ?? 'employee'))" :action="route('operations.returns.store', $assignment)" submit="Record return">
         @if ($returnRequest = $assignment->pendingReturnRequest)
             <div class="ui-field ui-field-full">
                 <span class="ui-label">Employee says</span>

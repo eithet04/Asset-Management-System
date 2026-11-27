@@ -77,7 +77,7 @@ class AssetController extends Controller
         $validated = $request->validate([
             'asset_code' => ['nullable', 'string', 'max:255', 'unique:assets,asset_code'],
             'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('is_active', true)],
+            'category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
             'purchase_date' => ['nullable', 'date'],
@@ -174,7 +174,7 @@ class AssetController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:items,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'condition' => ['nullable', Rule::in(['good', 'fair', 'poor'])],
@@ -202,7 +202,7 @@ class AssetController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', Rule::exists('categories', 'id')->where(
+            'category_id' => ['required', Rule::exists('items', 'id')->where(
                 fn ($query) => $query->where('is_active', true)->orWhere('id', $asset->category_id)
             )],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where(

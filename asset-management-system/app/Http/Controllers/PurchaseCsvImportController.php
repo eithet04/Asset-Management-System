@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Purchases\PurchaseCsvImport;
-use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
+use App\Models\PurchaseMaster;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use App\Support\AuditLogger;
@@ -93,24 +93,49 @@ class PurchaseCsvImportController extends Controller
         $duplicateRows = array_values(array_filter($rows, fn (array $row): bool => $row['duplicate']));
         $imported = 0;
 
-        foreach (array_chunk($validRows, 100) as $chunk) {
+        $groups = [];
+        foreach ($validRows as $row) {
+            $data = $row['data'];
+            $groupKey = filled($data['purchase_order_reference'])
+                ? mb_strtolower(trim($data['supplier'])).'|'.mb_strtolower(trim($data['purchase_order_reference'])).'|'.$data['received_at']
+                : 'row:'.$row['number'];
+            $groups[$groupKey][] = $row;
+        }
+
+        foreach ($groups as $group) {
             try {
-                DB::transaction(function () use ($chunk, $request): void {
-                    foreach ($chunk as $row) {
-                        AssetPurchaseRecord::query()->create([
-                            ...$row['data'],
-                            'recorded_by_user_id' => $request->user()->id,
-                        ]);
+                DB::transaction(function () use ($group, $request): void {
+                    $common = $group[0]['data'];
+                    $master = PurchaseMaster::query()->create([
+                        'supplier' => $common['supplier'],
+                        'purchase_order_reference' => $common['purchase_order_reference'],
+                        'received_at' => $common['received_at'],
+                        'recorded_by_user_id' => $request->user()->id,
+                    ]);
+                    foreach ($group as $row) {
+                        $master->items()->create(collect($row['data'])->only([
+                            'category_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost',
+                            'warranty_expiry_date', 'description',
+                        ])->all());
                     }
                 });
-                $imported += count($chunk);
+                $imported += count($group);
             } catch (Throwable) {
-                foreach ($chunk as $row) {
+                foreach ($group as $row) {
                     try {
-                        DB::transaction(fn () => AssetPurchaseRecord::query()->create([
-                            ...$row['data'],
-                            'recorded_by_user_id' => $request->user()->id,
-                        ]));
+                        DB::transaction(function () use ($row, $request): void {
+                            $data = $row['data'];
+                            $master = PurchaseMaster::query()->create([
+                                'supplier' => $data['supplier'],
+                                'purchase_order_reference' => $data['purchase_order_reference'],
+                                'received_at' => $data['received_at'],
+                                'recorded_by_user_id' => $request->user()->id,
+                            ]);
+                            $master->items()->create(collect($data)->only([
+                                'category_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost',
+                                'warranty_expiry_date', 'description',
+                            ])->all());
+                        });
                         $imported++;
                     } catch (Throwable) {
                         $row['errors'][] = 'The database could not save this purchase record. Check the row values and try again.';

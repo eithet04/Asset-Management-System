@@ -9,7 +9,6 @@ use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\FirstPasswordController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorController;
-use App\Http\Controllers\DepartmentManagerController;
 use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\ItTechnicianDashboardController;
 use App\Http\Controllers\MaintenanceWorkflowController;
@@ -78,9 +77,6 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::get('/admin/locations', [ManagementController::class, 'index'])
         ->defaults('section', 'locations')
         ->name('admin.locations');
-    Route::get('/admin/branches', [ManagementController::class, 'index'])
-        ->defaults('section', 'branches')
-        ->name('admin.branches');
     Route::get('/admin/departments', [ManagementController::class, 'index'])
         ->defaults('section', 'departments')
         ->name('admin.departments');
@@ -102,9 +98,6 @@ Route::middleware(['auth', 'role:admin'])->group(function (): void {
     Route::post('/admin/locations', [ManagementController::class, 'storeLocation'])->name('admin.locations.store');
     Route::put('/admin/locations/{location}', [ManagementController::class, 'updateLocation'])->name('admin.locations.update');
     Route::delete('/admin/locations/{location}', [ManagementController::class, 'destroyLocation'])->name('admin.locations.destroy');
-    Route::post('/admin/branches', [ManagementController::class, 'storeBranch'])->name('admin.branches.store');
-    Route::put('/admin/branches/{branch}', [ManagementController::class, 'updateBranch'])->name('admin.branches.update');
-    Route::delete('/admin/branches/{branch}', [ManagementController::class, 'destroyBranch'])->name('admin.branches.destroy');
     Route::post('/admin/departments', [ManagementController::class, 'storeDepartment'])->name('admin.departments.store');
     Route::put('/admin/departments/{department}', [ManagementController::class, 'updateDepartment'])->name('admin.departments.update');
     Route::delete('/admin/departments/{department}', [ManagementController::class, 'destroyDepartment'])->name('admin.departments.destroy');
@@ -128,10 +121,6 @@ Route::middleware(['auth', 'role:manager,department_manager'])->group(function (
 
 Route::middleware(['auth', 'role:finance_officer'])->group(function (): void {
     Route::get('/finance', FinanceDashboardController::class)->name('finance.dashboard');
-});
-
-Route::middleware(['auth', 'role:department_manager'])->group(function (): void {
-    Route::get('/department', [DepartmentManagerController::class, 'dashboard'])->name('department.dashboard');
 });
 
 Route::middleware('auth')->get('/account', AccountController::class)->name('account');

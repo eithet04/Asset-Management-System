@@ -2,6 +2,23 @@
     $reportTypes = $role === 'department_manager'
         ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee asset allocation', 'available' => 'Available assets', 'movements' => 'Asset movement history', 'department_summary' => 'Department asset summary']
         : ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Movement history'];
+    $chartRows = $reportType === 'department_summary' ? collect() : $reportRows->getCollection();
+    $chartTitle = match ($reportType) {
+        'department_summary' => 'Department overview',
+        'department', 'location', 'category' => 'Assets by '.($reportType === 'category' ? 'item' : $reportType),
+        'assignments', 'employee_allocation' => 'Assignment types',
+        'movements' => 'Movement types',
+        default => 'Asset status',
+    };
+    $chartItems = match ($reportType) {
+        'department_summary' => collect($departmentSummary)->except('department')->mapWithKeys(fn ($value, $key) => [ucfirst(str_replace('_', ' ', $key)) => (int) $value]),
+        'department', 'location', 'category' => $chartRows->mapWithKeys(fn ($row) => [$row->name => (int) ($reportType === 'department' ? $row->assigned_assets_count : $row->assets_count)]),
+        'assignments', 'employee_allocation' => $chartRows->countBy(fn ($row) => ucfirst($row->assignment_type ?? 'employee')),
+        'movements' => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->action_type))),
+        default => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->status))),
+    };
+    $chartItems = $chartItems->sortDesc()->take(6);
+    $chartMaximum = max(1, (int) $chartItems->max());
 @endphp
 
 <x-page-header :title="$pageTitle" :description="$descriptions['reports']">
@@ -12,11 +29,33 @@
 
 <x-flash-messages />
 
+<section class="report-overview" aria-label="Report overview">
+    <div class="report-overview-copy"><span class="report-eyebrow">REPORT VIEW</span><h2>{{ $reportTypes[$reportType] ?? 'Report' }}</h2><p>Explore the breakdown below, review the detailed records, or export this report as a PDF.</p></div>
+    <div class="report-overview-count"><strong>{{ $reportType === 'department_summary' ? count($departmentSummary) - 1 : number_format($reportRows->total()) }}</strong><span>{{ $reportType === 'department_summary' ? 'summary measures' : 'records' }}</span></div>
+</section>
+
 <nav class="ui-tabs" aria-label="Report types">
     @foreach ($reportTypes as $type => $label)
         <a href="{{ route('operations.reports', ['type' => $type]) }}" @if ($reportType === $type) aria-current="page" @endif>{{ $label }}</a>
     @endforeach
 </nav>
+
+<section class="report-chart ui-card" aria-labelledby="report-chart-title">
+    <div class="report-chart-heading"><div><h2 id="report-chart-title">{{ $chartTitle }}</h2><p>{{ $reportType === 'department_summary' ? 'Current summary' : 'Breakdown of records shown on this page' }}</p></div><span class="report-chart-total">{{ $chartItems->sum() }} total</span></div>
+    @if ($chartItems->isEmpty())
+        <p class="report-chart-empty">No data to chart yet.</p>
+    @else
+        <div class="report-chart-bars">
+            @foreach ($chartItems as $label => $value)
+                <div class="report-chart-row">
+                    <span class="report-chart-label" title="{{ $label }}">{{ $label }}</span>
+                    <div class="report-chart-track" role="img" aria-label="{{ $label }}: {{ $value }}"><span style="width: {{ round($value / $chartMaximum * 100, 1) }}%"></span></div>
+                    <strong>{{ number_format($value) }}</strong>
+                </div>
+            @endforeach
+        </div>
+    @endif
+</section>
 
 @if ($reportType === 'department_summary')
     <section class="ui-stat-grid" aria-label="Department asset summary">
@@ -29,12 +68,12 @@
 @else
     <x-table :caption="$reportTypes[$reportType] ?? 'Report'">
         @if (in_array($reportType, ['assignments', 'employee_allocation'], true))
-            <thead><tr><th>Asset</th><th>Employee</th><th>Assigned</th><th>Returned</th></tr></thead>
+            <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Returned</th></tr></thead>
             <tbody>
                 @forelse ($reportRows as $row)
                     <tr>
                         <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
-                        <td><span class="ui-cell-main">{{ $formatName($row->employee) }}</span><span class="ui-cell-sub">{{ $row->department?->name ?? 'No department' }}</span></td>
+                        <td><span class="ui-cell-main">{{ $row->assignment_type === 'location' ? ($row->location?->name ?? '—') : ($formatName($row->employee) ?? '—') }}</span><span class="ui-cell-sub">{{ ucfirst($row->assignment_type ?? 'employee') }} assignment</span></td>
                         <td><span class="ui-cell-main">{{ $row->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $row->assignedBy?->name ?? '—' }}</span></td>
                         <td>@if ($row->closed_at){{ $row->closed_at->format('M j, Y') }}@else<x-badge tone="primary">Active</x-badge>@endif</td>
                     </tr>

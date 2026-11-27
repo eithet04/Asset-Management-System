@@ -6,10 +6,9 @@
 @php
     $descriptions = [
         'categories' => 'Archive items instead of deleting them, so asset history stays intact.',
-        'locations' => 'Organize assets by branch, office, room or storage area.',
-        'branches' => 'Company branches. Locations and employees stay linked when a branch is made inactive.',
-        'departments' => 'Employees and assignment history stay linked when a department is made inactive.',
-        'users' => 'Create accounts, assign roles and departments, and turn sign-in access on or off.',
+        'locations' => 'Organize assets by office, room or storage area.',
+        'departments' => 'Manage employee departments while keeping assignment history intact.',
+        'users' => 'Create accounts, assign roles, and turn sign-in access on or off.',
         'maintenance' => 'Record a repair, assign a technician and track progress. In-progress work updates the asset status.',
         'settings' => 'Company name, support contact and currency.',
     ];

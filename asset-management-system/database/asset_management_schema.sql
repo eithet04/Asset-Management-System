@@ -31,19 +31,6 @@ CREATE TABLE departments (
     UNIQUE KEY departments_name_unique (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE branches (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    code VARCHAR(255) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    address VARCHAR(255) NULL,
-    phone VARCHAR(255) NULL,
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    created_at TIMESTAMP NULL DEFAULT NULL,
-    updated_at TIMESTAMP NULL DEFAULT NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY branches_code_unique (code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     role_id BIGINT UNSIGNED NULL,
@@ -54,7 +41,6 @@ CREATE TABLE users (
     must_change_password TINYINT(1) NOT NULL DEFAULT 0,
     remember_token VARCHAR(100) NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
-    profile_photo_path VARCHAR(255) NULL,
     phone VARCHAR(13) NULL,
     created_at TIMESTAMP NULL DEFAULT NULL,
     updated_at TIMESTAMP NULL DEFAULT NULL,
@@ -68,7 +54,6 @@ CREATE TABLE users (
 
 CREATE TABLE locations (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    branch_id BIGINT UNSIGNED NULL,
     parent_id BIGINT UNSIGNED NULL,
     code VARCHAR(255) NULL,
     name VARCHAR(255) NOT NULL,
@@ -79,15 +64,12 @@ CREATE TABLE locations (
     updated_at TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY locations_code_unique (code),
-    KEY locations_branch_id_foreign (branch_id),
     KEY locations_parent_id_foreign (parent_id),
-    CONSTRAINT locations_branch_id_foreign
-        FOREIGN KEY (branch_id) REFERENCES branches (id) ON DELETE SET NULL,
     CONSTRAINT locations_parent_id_foreign
         FOREIGN KEY (parent_id) REFERENCES locations (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE categories (
+CREATE TABLE items (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     parent_id BIGINT UNSIGNED NULL,
     code VARCHAR(255) NOT NULL,
@@ -97,18 +79,17 @@ CREATE TABLE categories (
     created_at TIMESTAMP NULL DEFAULT NULL,
     updated_at TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY categories_code_unique (code),
-    UNIQUE KEY categories_name_unique (name),
-    KEY categories_parent_id_foreign (parent_id),
-    CONSTRAINT categories_parent_id_foreign
-        FOREIGN KEY (parent_id) REFERENCES categories (id) ON DELETE SET NULL
+    UNIQUE KEY items_code_unique (code),
+    UNIQUE KEY items_name_unique (name),
+    KEY items_parent_id_foreign (parent_id),
+    CONSTRAINT items_parent_id_foreign
+        FOREIGN KEY (parent_id) REFERENCES items (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE employees (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NULL,
     department_id BIGINT UNSIGNED NULL,
-    branch_id BIGINT UNSIGNED NULL,
     location_id BIGINT UNSIGNED NULL,
     employee_code VARCHAR(255) NOT NULL,
     first_name VARCHAR(255) NOT NULL,
@@ -126,14 +107,11 @@ CREATE TABLE employees (
     UNIQUE KEY employees_employee_code_unique (employee_code),
     UNIQUE KEY employees_email_unique (email),
     KEY employees_department_id_foreign (department_id),
-    KEY employees_branch_id_foreign (branch_id),
     KEY employees_location_id_foreign (location_id),
     CONSTRAINT employees_user_id_foreign
         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT employees_department_id_foreign
         FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
-    CONSTRAINT employees_branch_id_foreign
-        FOREIGN KEY (branch_id) REFERENCES branches (id) ON DELETE SET NULL,
     CONSTRAINT employees_location_id_foreign
         FOREIGN KEY (location_id) REFERENCES locations (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -168,7 +146,7 @@ CREATE TABLE assets (
     KEY assets_updated_by_foreign (updated_by),
     KEY assets_status_index (status),
     CONSTRAINT assets_category_id_foreign
-        FOREIGN KEY (category_id) REFERENCES categories (id),
+        FOREIGN KEY (category_id) REFERENCES items (id),
     CONSTRAINT assets_location_id_foreign
         FOREIGN KEY (location_id) REFERENCES locations (id) ON DELETE SET NULL,
     CONSTRAINT assets_current_employee_id_foreign
@@ -179,34 +157,43 @@ CREATE TABLE assets (
         FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE asset_purchase_records (
+CREATE TABLE purchase_masters (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    asset_id BIGINT UNSIGNED NULL,
-    category_id BIGINT UNSIGNED NULL,
     recorded_by_user_id BIGINT UNSIGNED NULL,
     supplier VARCHAR(255) NOT NULL,
     purchase_order_reference VARCHAR(255) NULL,
     invoice_path VARCHAR(255) NULL,
-    purchase_cost DECIMAL(12,2) NOT NULL,
     received_at DATE NOT NULL,
+    created_at TIMESTAMP NULL DEFAULT NULL,
+    updated_at TIMESTAMP NULL DEFAULT NULL,
+    PRIMARY KEY (id),
+    KEY purchase_masters_reference_index (purchase_order_reference),
+    KEY purchase_masters_received_at_index (received_at),
+    KEY purchase_masters_recorded_by_user_id_foreign (recorded_by_user_id),
+    CONSTRAINT purchase_masters_recorded_by_user_id_foreign
+        FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE asset_purchase_records (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    purchase_master_id BIGINT UNSIGNED NOT NULL,
+    category_id BIGINT UNSIGNED NULL,
     item_name VARCHAR(255) NULL,
     brand VARCHAR(255) NULL,
     model VARCHAR(255) NULL,
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
+    purchase_cost DECIMAL(12,2) NOT NULL,
     warranty_expiry_date DATE NULL,
     description TEXT NULL,
     created_at TIMESTAMP NULL DEFAULT NULL,
     updated_at TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (id),
-    KEY asset_purchase_records_asset_received_index (asset_id, received_at),
+    KEY asset_purchase_records_purchase_master_id_foreign (purchase_master_id),
     KEY asset_purchase_records_category_id_foreign (category_id),
-    KEY asset_purchase_records_recorded_by_user_id_foreign (recorded_by_user_id),
-    CONSTRAINT asset_purchase_records_asset_id_foreign
-        FOREIGN KEY (asset_id) REFERENCES assets (id) ON DELETE RESTRICT,
+    CONSTRAINT asset_purchase_records_purchase_master_id_foreign
+        FOREIGN KEY (purchase_master_id) REFERENCES purchase_masters (id) ON DELETE CASCADE,
     CONSTRAINT asset_purchase_records_category_id_foreign
-        FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
-    CONSTRAINT asset_purchase_records_recorded_by_user_id_foreign
-        FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+        FOREIGN KEY (category_id) REFERENCES items (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE assets
@@ -218,7 +205,9 @@ ALTER TABLE assets
 CREATE TABLE asset_assignments (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     asset_id BIGINT UNSIGNED NOT NULL,
-    employee_id BIGINT UNSIGNED NOT NULL,
+    employee_id BIGINT UNSIGNED NULL,
+    assignment_type VARCHAR(255) NOT NULL DEFAULT 'employee',
+    location_id BIGINT UNSIGNED NULL,
     department_id BIGINT UNSIGNED NULL,
     assigned_by_user_id BIGINT UNSIGNED NULL,
     assigned_at DATETIME NOT NULL,
@@ -229,12 +218,15 @@ CREATE TABLE asset_assignments (
     PRIMARY KEY (id),
     KEY asset_assignments_asset_closed_index (asset_id, closed_at),
     KEY asset_assignments_employee_id_foreign (employee_id),
+    KEY asset_assignments_location_id_foreign (location_id),
     KEY asset_assignments_department_id_foreign (department_id),
     KEY asset_assignments_assigned_by_user_id_foreign (assigned_by_user_id),
     CONSTRAINT asset_assignments_asset_id_foreign
         FOREIGN KEY (asset_id) REFERENCES assets (id),
     CONSTRAINT asset_assignments_employee_id_foreign
         FOREIGN KEY (employee_id) REFERENCES employees (id),
+    CONSTRAINT asset_assignments_location_id_foreign
+        FOREIGN KEY (location_id) REFERENCES locations (id) ON DELETE SET NULL,
     CONSTRAINT asset_assignments_department_id_foreign
         FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
     CONSTRAINT asset_assignments_assigned_by_user_id_foreign
@@ -568,7 +560,7 @@ CREATE TABLE asset_requests (
     CONSTRAINT asset_requests_requester_user_id_foreign
         FOREIGN KEY (requester_user_id) REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT asset_requests_category_id_foreign
-        FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+        FOREIGN KEY (category_id) REFERENCES items (id) ON DELETE SET NULL,
     CONSTRAINT asset_requests_department_id_foreign
         FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
     CONSTRAINT asset_requests_reviewed_by_user_id_foreign

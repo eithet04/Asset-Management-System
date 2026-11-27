@@ -50,7 +50,7 @@ class SpecAlignmentTest extends TestCase
         ])->assertRedirect(route('operations.purchases'));
 
         $purchase = AssetPurchaseRecord::query()->sole();
-        $this->assertSame($finance->id, $purchase->recorded_by_user_id);
+        $this->assertSame($finance->id, $purchase->purchaseMaster->recorded_by_user_id);
 
         $this->put(route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id]), [
             'item_name' => 'Finance laptop',
@@ -61,12 +61,44 @@ class SpecAlignmentTest extends TestCase
             'purchase_cost' => '1100',
             'received_at' => today()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
-        $this->assertSame('Acme Supplies Ltd', $purchase->fresh()->supplier);
+        $this->assertSame('Acme Supplies Ltd', $purchase->fresh()->purchaseMaster->supplier);
 
         $this->get(route('operations.purchases'))->assertDontSee('Permanently delete this purchase record');
         $this->delete(route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id]))
             ->assertForbidden();
         $this->assertModelExists($purchase);
+    }
+
+    public function test_a_purchase_master_can_hold_multiple_item_lines_and_calculates_its_total(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+        $laptop = Category::query()->create(['code' => 'PUR-LAPTOP', 'name' => 'Laptop']);
+        $monitor = Category::query()->create(['code' => 'PUR-MONITOR', 'name' => 'Monitor']);
+
+        $this->actingAs($finance)->post(route('operations.purchases.store'), [
+            'supplier' => 'One Supplier',
+            'purchase_order_reference' => 'VOUCHER-MULTI-1',
+            'received_at' => today()->toDateString(),
+            'items' => [
+                ['item_name' => 'Laptop X', 'category_id' => $laptop->id, 'quantity' => 2, 'purchase_cost' => '100.00'],
+                ['item_name' => 'Monitor Y', 'category_id' => $monitor->id, 'quantity' => 3, 'purchase_cost' => '50.55'],
+            ],
+        ])->assertRedirect(route('operations.purchases'));
+
+        $this->assertDatabaseCount('purchase_masters', 1);
+        $master = \App\Models\PurchaseMaster::query()->with('items')->sole();
+        $this->assertSame('One Supplier', $master->supplier);
+        $this->assertSame('VOUCHER-MULTI-1', $master->purchase_order_reference);
+        $this->assertCount(2, $master->items);
+        $this->assertEquals(351.65, $master->total());
+        $this->assertDatabaseHas('asset_purchase_records', ['purchase_master_id' => $master->id, 'item_name' => 'Laptop X']);
+        $this->assertDatabaseHas('asset_purchase_records', ['purchase_master_id' => $master->id, 'item_name' => 'Monitor Y']);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('asset_purchase_records', 'asset_id'));
+        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('351.65');
+
+        $this->actingAs($finance)->get(route('operations.purchases'))->assertOk()
+            ->assertSee('data-purchase-add', false)->assertSee('data-purchase-remove', false)
+            ->assertSee('items[0][item_name]', false);
     }
 
     public function test_finance_officer_cannot_reach_asset_operations_outside_purchasing(): void

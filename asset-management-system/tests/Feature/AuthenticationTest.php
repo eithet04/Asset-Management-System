@@ -20,6 +20,16 @@ class AuthenticationTest extends TestCase
         $this->get(route('home'))->assertOk()->assertViewIs('auth.login');
     }
 
+    public function test_user_schema_does_not_store_profile_photo_paths(): void
+    {
+        $this->assertFalse(Schema::hasColumn('users', 'profile_photo_path'));
+        $this->assertFalse(Schema::hasTable('branches'));
+        $this->assertFalse(Schema::hasColumn('employees', 'branch_id'));
+        $this->assertFalse(Schema::hasColumn('locations', 'branch_id'));
+        $this->assertFalse(Schema::hasTable('categories'));
+        $this->assertTrue(Schema::hasTable('items'));
+    }
+
     public function test_public_registration_is_disabled(): void
     {
         $this->get('/register')->assertNotFound();
