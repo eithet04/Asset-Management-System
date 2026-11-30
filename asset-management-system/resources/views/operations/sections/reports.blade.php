@@ -15,7 +15,7 @@
         'department', 'location', 'category' => $chartRows->mapWithKeys(fn ($row) => [$row->name => (int) ($reportType === 'department' ? $row->assigned_assets_count : $row->assets_count)]),
         'assignments', 'employee_allocation' => $chartRows->countBy(fn ($row) => ucfirst($row->assignment_type ?? 'employee')),
         'movements' => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->action_type))),
-        default => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->status))),
+        default => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->display_status))),
     };
     $chartItems = $chartItems->sortDesc()->take(6);
     $chartMaximum = max(1, (int) $chartItems->max());
@@ -89,7 +89,7 @@
                         <td><span class="ui-cell-main">{{ $row->occurred_at?->format('M j, Y') }}</span><span class="ui-cell-sub">{{ $row->occurred_at?->format('H:i') }}</span></td>
                         <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
                         <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $row->action_type)) }}</span><span class="ui-cell-sub">{{ $row->user?->name ?? 'System' }}</span></td>
-                        <td>{{ \App\Support\ActivityText::description($row->description) }}</td>
+                        <td>{{ \App\Support\ActivityText::description($row->description, $row->details) }}</td>
                     </tr>
                 @empty
                     <x-table.empty colspan="4" title="No asset movements found." />
@@ -110,11 +110,11 @@
                 @forelse ($reportRows as $row)
                     <tr>
                         <td><span class="ui-cell-main">{{ $row->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span></td>
-                        <td>{{ $row->category?->name }}</td>
+                        <td><span class="ui-cell-main">{{ $row->category?->name }}</span><span class="ui-cell-sub">{{ $row->brandMaster?->name ?? $row->brand ?? '—' }}</span></td>
                         <td>{{ $row->location?->name ?? '—' }}</td>
                         <td>{{ $formatName($row->currentEmployee) ?? '—' }}</td>
-                        <td><x-badge :status="$row->status" /></td>
-                        <td>{{ ucfirst($row->condition) }}</td>
+                        <td><x-badge :status="$row->display_status" /></td>
+                        <td>{{ ucfirst(str_replace('_', ' ', $row->condition)) }}</td>
                     </tr>
                 @empty
                     <x-table.empty colspan="6" title="No assets found." />

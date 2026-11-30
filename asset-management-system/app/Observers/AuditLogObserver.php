@@ -8,7 +8,6 @@ use App\Models\AssetDisposal;
 use App\Models\AssetPurchaseRecord;
 use App\Models\AssetRequest;
 use App\Models\AssetReturn;
-use App\Models\AssetTransfer;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\MaintenanceRecord;
@@ -44,14 +43,13 @@ class AuditLogObserver
             $action = 'submitted';
             $description = "{$actorName} submitted a maintenance request for {$model->asset?->asset_code}.";
         } elseif ($model instanceof AssetAssignment) {
-            $action = 'assigned';
-            $description = "{$actorName} assigned asset {$model->asset?->asset_code} to ".$this->employeeName($model).'.';
+            $action = $model->source_action === 'TRANSFER' ? 'transferred' : 'assigned';
+            $description = $model->source_action === 'TRANSFER'
+                ? $actorName.' '.lcfirst($model->historyDescription())
+                : "{$actorName} assigned asset {$model->asset?->asset_code} to ".$this->employeeName($model).'.';
         } elseif ($model instanceof AssetReturn) {
             $action = 'returned';
             $description = "{$actorName} recorded the return of asset {$model->asset?->asset_code}.";
-        } elseif ($model instanceof AssetTransfer) {
-            $action = 'transferred';
-            $description = "{$actorName} transferred asset {$model->asset?->asset_code}.";
         } elseif ($model instanceof AssetDisposal) {
             $action = 'created';
             $description = "{$actorName} created a disposal record for {$model->asset?->asset_code}.";

@@ -21,9 +21,9 @@ use Illuminate\View\View;
 
 class ViewerDashboardController extends Controller
 {
-    private const STATUSES = ['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'];
+    private const STATUSES = Asset::STATUSES;
 
-    private const CONDITIONS = ['good', 'fair', 'poor'];
+    private const CONDITIONS = Asset::CONDITIONS;
 
     /**
      * The viewer's pages share one set of data: the dashboard (counts), the asset list and the breakdown.
@@ -47,7 +47,7 @@ class ViewerDashboardController extends Controller
                 'location:id,name',
                 'currentEmployee:id,department_id,user_id',
                 'currentEmployee.department:id,name',
-                'currentAssignment.department:id,name',
+                'currentAssignment.employee.department:id,name', 'currentAssignment.location.department:id,name',
             ])
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
                 $search = mb_strtolower($search);
@@ -60,21 +60,17 @@ class ViewerDashboardController extends Controller
             ->when($filters['department'] ?? null, function (Builder $query, int $department): void {
                 $query->where(function (Builder $matches) use ($department): void {
                     $matches->whereHas('currentEmployee', fn (Builder $employee) => $employee->where('department_id', $department))
-                        ->orWhereHas('currentAssignment', fn (Builder $assignment) => $assignment->where('department_id', $department));
+                        ->orWhereHas('currentAssignment', fn (Builder $assignment) => $assignment->forDepartment($department));
                 });
             })
             ->when($filters['location'] ?? null, fn (Builder $query, int $location) => $query->where('location_id', $location))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
             ->orderBy('asset_code')
             ->paginate(12)
             ->withQueryString();
 
-        $statusCounts = Asset::query()
-            ->select('status')
-            ->selectRaw('COUNT(*) AS aggregate')
-            ->groupBy('status')
-            ->pluck('aggregate', 'status');
+        $statusCounts = Asset::displayStatusCounts();
         $categories = Category::query()->where('is_active', true)->withCount('assets')->orderBy('name')->get();
         $departments = $this->departmentsWithAssetCounts();
         $locations = Location::query()
@@ -107,6 +103,7 @@ class ViewerDashboardController extends Controller
             'locations' => $locations,
             'filters' => $filters,
             'statusCounts' => $statusCounts,
+            'conditionCounts' => Asset::query()->select('condition')->selectRaw('COUNT(*) AS aggregate')->groupBy('condition')->pluck('aggregate', 'condition'),
             'canViewStatistics' => $canViewStatistics,
             'dashboardInsights' => $dashboardInsights,
         ]);
@@ -131,7 +128,7 @@ class ViewerDashboardController extends Controller
         $activeAssets = Asset::query()->whereNotIn('status', ['disposed', 'retired']);
         $assetValue = (float) (clone $activeAssets)->sum('purchase_cost');
         $assignedCount = (clone $activeAssets)->where('status', 'assigned')->count();
-        $availableCount = (clone $activeAssets)->where('status', 'available')->count();
+        $availableCount = (clone $activeAssets)->available()->count();
         $serviceableCount = $assignedCount + $availableCount;
 
         $departmentValue = DB::table('assets')
@@ -143,7 +140,7 @@ class ViewerDashboardController extends Controller
                 '=',
                 'assets.id',
             )
-            ->leftJoin('asset_assignments as latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
+            ->leftJoinSub(AssetAssignment::withHolderDepartment(), 'latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
             ->leftJoin('departments', function (JoinClause $join): void {
                 $join->on('departments.id', '=', DB::raw('COALESCE(current_employee.department_id, latest_assignment.department_id)'));
             })
@@ -230,7 +227,7 @@ class ViewerDashboardController extends Controller
             'location:id,name',
             'currentEmployee.user:id,name',
             'currentEmployee.department:id,name',
-            'currentAssignment.department:id,name',
+            'currentAssignment.employee.department:id,name', 'currentAssignment.location.department:id,name',
         ]);
 
         $user = $request->user();
@@ -266,11 +263,11 @@ class ViewerDashboardController extends Controller
                 '=',
                 'assets.id',
             )
-            ->leftJoin('asset_assignments as latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
+            ->leftJoinSub(AssetAssignment::withHolderDepartment(), 'latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
             ->selectRaw("{$departmentExpression} AS department_id")
             ->selectRaw('COUNT(DISTINCT assets.id) AS assets_count')
             ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'assigned' THEN assets.id END) AS assigned_assets_count")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' THEN assets.id END) AS available_assets_count")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition <> 'under_maintenance' THEN assets.id END) AS available_assets_count")
             ->whereRaw("{$departmentExpression} IS NOT NULL")
             ->groupByRaw($departmentExpression)
             ->get()
@@ -296,7 +293,7 @@ class ViewerDashboardController extends Controller
                 '=',
                 'location_assets.id',
             )
-            ->leftJoin('asset_assignments as latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
+            ->leftJoinSub(AssetAssignment::withHolderDepartment(), 'latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
             ->leftJoin('departments', function (JoinClause $join): void {
                 $join->on('departments.id', '=', 'current_employee.department_id')
                     ->orOn('departments.id', '=', 'latest_assignment.department_id');

@@ -129,7 +129,7 @@
         <x-page-header title="Reports" description="Explore asset inventory and activity across your organization." />
 
         <section class="analytics-hero" aria-label="Reports overview">
-            <div><span class="analytics-eyebrow">ASSET INTELLIGENCE</span><h2>Understand your asset portfolio</h2><p>Track inventory, activity, costs, and replacement signals in one place. Choose a period below to explore the trends.</p></div>
+            <div><span class="analytics-eyebrow">ASSET INTELLIGENCE</span><h2>Understand your asset portfolio</h2><p>Track inventory, activity, costs, and asset condition in one place. Choose a period below to explore the trends.</p></div>
             <a class="ui-btn ui-btn-secondary" href="{{ route('operations.reports') }}">View report records</a>
         </section>
 
@@ -199,12 +199,21 @@
                 <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-category" aria-label="Bar chart showing assets by item" role="img"></canvas></div>
             </article>
             <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Distribution</span><h2>Assets by brand</h2></div></div>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-brand" aria-label="Bar chart showing assets by brand" role="img"></canvas></div>
+            </article>
+            <article class="analytics-chart-card">
                 <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Distribution</span><h2>Assigned assets by department</h2></div></div>
                 <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-department" aria-label="Bar chart showing currently assigned assets by department" role="img"></canvas></div>
             </article>
         </section>
 
         <section class="analytics-chart-grid" aria-label="Asset cost, lifecycle and maintenance reports">
+            <article class="analytics-chart-card">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Acquisition</span><h2>Purchase value by brand</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
+                <p class="analytics-insight-note">Purchased quantity × unit price, including units not yet registered as assets.</p>
+                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-brand-value" aria-label="Bar chart of purchase value by brand" role="img"></canvas></div>
+            </article>
             <article class="analytics-chart-card">
                 <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Acquisition</span><h2>Asset purchase cost by year</h2></div><span class="analytics-period-chip">{{ $currency }}</span></div>
                 <p class="analytics-insight-note">Last five calendar years, based on purchase dates and costs recorded on asset records.</p>
@@ -262,20 +271,6 @@
                     </tbody>
                 </table>
             </article>
-            <article class="analytics-chart-card analytics-chart-wide">
-                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Decision support</span><h2>Asset replacement recommendations</h2></div><span class="analytics-period-chip">{{ number_format($replacementCount) }} flagged</span></div>
-                <p class="analytics-insight-note">Rule-based screening for review: damaged or poor condition, 5+ years old, 3+ completed repairs, or repair cost at least 50% of recorded purchase cost. These are recommendations for human review, not purchasing decisions. Showing up to 30 flagged assets, with damaged assets first.</p>
-                <table class="analytics-insight-table">
-                    <thead><tr><th>Asset</th><th>Item</th><th>Signals</th><th>Priority</th></tr></thead>
-                    <tbody>
-                        @forelse ($replacementRecommendations as $recommendation)
-                            <tr><td><strong>{{ $recommendation['asset_code'] }}</strong><br>{{ $recommendation['name'] }}</td><td>{{ $recommendation['category'] }}</td><td>{{ implode(' · ', $recommendation['reasons']) }}</td><td><span class="analytics-priority">{{ $recommendation['priority'] }}</span></td></tr>
-                        @empty
-                            <tr><td colspan="4">No assets currently match the replacement review rules.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </article>
         </section>
     </div>
 
@@ -294,6 +289,7 @@
             status: {{ Illuminate\Support\Js::from($statusChart) }},
             condition: {{ Illuminate\Support\Js::from($conditionChart) }},
             category: {{ Illuminate\Support\Js::from($categoryChart) }},
+            brand: {{ Illuminate\Support\Js::from($brandChart) }},
             department: {{ Illuminate\Support\Js::from($departmentChart) }},
             trend: {{ Illuminate\Support\Js::from($trendChart) }},
             purchaseCost: {{ Illuminate\Support\Js::from($purchaseCostChart) }},
@@ -331,6 +327,7 @@
         showChart('report-status', { type: 'doughnut', data: { labels: reportCharts.status.labels, datasets: [{ data: reportCharts.status.values, backgroundColor: chartColors, borderWidth: 0 }] }, options: doughnutOptions });
         showChart('report-condition', { type: 'doughnut', data: { labels: reportCharts.condition.labels, datasets: [{ data: reportCharts.condition.values, backgroundColor: chartColors, borderWidth: 0 }] }, options: doughnutOptions });
         showChart('report-category', { type: 'bar', data: { labels: reportCharts.category.labels, datasets: [{ label: 'Assets', data: reportCharts.category.values, backgroundColor: '#5d7dea', borderRadius: 7, maxBarThickness: 32 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
+        showChart('report-brand', { type: 'bar', data: { labels: reportCharts.brand.labels, datasets: [{ label: 'Assets', data: reportCharts.brand.values, backgroundColor: '#8a70d6', borderRadius: 7, maxBarThickness: 32 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: (context) => `Purchase value: ${moneyLabel(reportCharts.brand.costs[context.dataIndex] || 0)}` } } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } } } });
         showChart('report-department', { type: 'bar', data: { labels: reportCharts.department.labels, datasets: [{ label: 'Assigned assets', data: reportCharts.department.values, backgroundColor: '#22a882', borderRadius: 7, maxBarThickness: 32 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } } } });
         showChart('report-trends', { type: 'line', data: { labels: reportCharts.trend.labels, datasets: [
             { label: 'Requests', data: reportCharts.trend.requests, borderColor: '#e2a13b', backgroundColor: '#e2a13b', tension: .35 },
@@ -341,6 +338,7 @@
         ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 18 } } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 14 } } } } });
         const moneyAxis = () => ({ beginAtZero: true, ticks: { callback: (value) => `${currency} ${Number(value).toLocaleString()}` } });
         const moneyChartOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: moneyTooltip } } } };
+        showChart('report-brand-value', { type: 'bar', data: { labels: reportCharts.brand.labels, datasets: [{ label: 'Purchase value', data: reportCharts.brand.costs, backgroundColor: '#8a70d6', borderRadius: 7, maxBarThickness: 30 }] }, options: { ...moneyChartOptions, indexAxis: 'y', scales: { x: moneyAxis(), y: { grid: { display: false } } } } });
         showChart('report-purchase-cost', { type: 'bar', data: { labels: reportCharts.purchaseCost.labels, datasets: [{ label: 'Purchase cost', data: reportCharts.purchaseCost.values, backgroundColor: '#5d7dea', borderRadius: 7, maxBarThickness: 36 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });
         showChart('report-department-value', { type: 'bar', data: { labels: reportCharts.departmentValue.labels, datasets: [{ label: 'Recorded acquisition value', data: reportCharts.departmentValue.values, backgroundColor: '#22a882', borderRadius: 7, maxBarThickness: 30 }] }, options: { ...moneyChartOptions, indexAxis: 'y', scales: { x: moneyAxis(), y: { grid: { display: false } } } } });
         showChart('report-maintenance-expense', { type: 'line', data: { labels: reportCharts.maintenanceExpense.labels, datasets: [{ label: 'Maintenance expenses', data: reportCharts.maintenanceExpense.values, borderColor: '#df6f82', backgroundColor: 'rgb(223 111 130 / 16%)', fill: true, tension: .3 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });

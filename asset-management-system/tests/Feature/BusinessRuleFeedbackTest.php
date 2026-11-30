@@ -35,7 +35,7 @@ class BusinessRuleFeedbackTest extends TestCase
             'category_id' => $category->id,
             'asset_code' => 'AST-DAMAGED',
             'name' => 'Broken laptop',
-            'status' => 'damaged',
+            'status' => 'available', 'condition' => 'under_maintenance',
         ]);
 
         $this->actingAs($admin)
@@ -50,7 +50,7 @@ class BusinessRuleFeedbackTest extends TestCase
             ->assertSessionHas('error')
             ->assertSessionHasInput('remarks', 'Keep this remark');
 
-        $this->assertSame('damaged', $damagedAsset->fresh()->status);
+        $this->assertSame('under_maintenance', $damagedAsset->fresh()->condition);
 
         $this->actingAs($admin)
             ->withSession(['error' => 'Only available assets can be assigned.'])

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetActivity;
+use App\Models\AssetAssignment;
 use App\Models\AssetStatusHistory;
 use App\Models\Category;
 use App\Models\Department;
@@ -24,9 +25,9 @@ use Illuminate\View\View;
 
 class ItTechnicianDashboardController extends Controller
 {
-    private const STATUSES = ['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'];
+    private const STATUSES = Asset::STATUSES;
 
-    private const CONDITIONS = ['good', 'fair', 'poor'];
+    private const CONDITIONS = Asset::CONDITIONS;
 
     private const REPORT_TYPES = [
         'register' => 'IT Asset Register',
@@ -66,9 +67,7 @@ class ItTechnicianDashboardController extends Controller
             $asset->setAttribute('can_view_sensitive_details', $user->can('viewSensitiveDetails', $asset));
             $asset->setAttribute('can_view_current_holder', $user->can('viewCurrentHolder', $asset));
         });
-        $statusCounts = Asset::query()->itAssets()
-            ->select('status')->selectRaw('COUNT(*) AS aggregate')->groupBy('status')
-            ->pluck('aggregate', 'status');
+        $statusCounts = Asset::displayStatusCounts(Asset::query()->itAssets());
         $conditionCounts = Asset::query()->itAssets()
             ->select('condition')->selectRaw('COUNT(*) AS aggregate')->groupBy('condition')
             ->pluck('aggregate', 'condition');
@@ -89,7 +88,8 @@ class ItTechnicianDashboardController extends Controller
                 ->orderBy('name')->get(),
             'departments' => Department::query()->where('is_active', true)
                 ->where(function (Builder $query): void {
-                    $query->whereHas('assetAssignments.asset', fn (Builder $asset) => $asset->itAssets())
+                    $query->whereHas('employees.assetAssignments.asset', fn (Builder $asset) => $asset->itAssets())
+                        ->orWhereHas('locations.assetAssignments.asset', fn (Builder $asset) => $asset->itAssets())
                         ->orWhereHas('employees.assets', fn (Builder $asset) => $asset->itAssets());
                 })
                 ->orderBy('name')->get(),
@@ -113,7 +113,7 @@ class ItTechnicianDashboardController extends Controller
             'location:id,name',
             'currentEmployee.user:id,name',
             'currentEmployee.department:id,name',
-            'currentAssignment.department:id,name',
+            'currentAssignment.employee.department:id,name', 'currentAssignment.location.department:id,name',
         ]);
         $user = $request->user();
         $canViewHistory = $user->can('viewHistory', $asset);
@@ -125,7 +125,7 @@ class ItTechnicianDashboardController extends Controller
             : collect();
         $historyRows = $activities->map(function (AssetActivity $activity): array {
             $details = implode(' · ', ActivityText::details($activity->details));
-            $description = ActivityText::description($activity->description);
+            $description = ActivityText::description($activity->description, $activity->details);
             if ($activity->details['technical_notes'] ?? null) {
                 $description .= ' Technical notes: '.$activity->details['technical_notes'];
             }
@@ -171,9 +171,13 @@ class ItTechnicianDashboardController extends Controller
             $lockedAsset = Asset::query()->itAssets()->lockForUpdate()->findOrFail($asset->id);
             Gate::authorize('inspectCondition', $lockedAsset);
 
+            abort_if(MaintenanceRecord::query()->where('asset_id', $lockedAsset->id)->whereIn('status', MaintenanceRecord::AT_IT)->exists()
+                && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
+            $previousStatus = $lockedAsset->status;
             $previousCondition = $lockedAsset->condition;
             $lockedAsset->update([
                 'condition' => $validated['condition'],
+                'status' => $lockedAsset->status,
                 'updated_by' => $request->user()->id,
             ]);
             $recordedAt = now();
@@ -181,7 +185,7 @@ class ItTechnicianDashboardController extends Controller
             AssetStatusHistory::query()->create([
                 'asset_id' => $lockedAsset->id,
                 'changed_by_user_id' => $request->user()->id,
-                'old_status' => $lockedAsset->status,
+                'old_status' => $previousStatus,
                 'new_status' => $lockedAsset->status,
                 'old_condition' => $previousCondition,
                 'new_condition' => $lockedAsset->condition,
@@ -192,6 +196,8 @@ class ItTechnicianDashboardController extends Controller
                 'asset_id' => $lockedAsset->id,
                 'user_id' => $request->user()->id,
                 'action_type' => 'condition_inspected',
+                'previous_status' => $previousStatus, 'new_status' => $lockedAsset->status,
+                'previous_condition' => $previousCondition, 'new_condition' => $lockedAsset->condition,
                 'description' => "Inspected {$lockedAsset->asset_code}: {$previousCondition} to {$lockedAsset->condition}.",
                 'details' => [
                     'previous_condition' => $previousCondition,
@@ -244,7 +250,7 @@ class ItTechnicianDashboardController extends Controller
             'location:id,name',
             'currentEmployee:id,department_id,user_id,first_name,last_name',
             'currentEmployee.department:id,name',
-            'currentAssignment.department:id,name',
+            'currentAssignment.employee.department:id,name', 'currentAssignment.location.department:id,name',
         ])
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
                 $term = mb_strtolower($search);
@@ -258,11 +264,11 @@ class ItTechnicianDashboardController extends Controller
             ->when($filters['department'] ?? null, function (Builder $query, int $department): void {
                 $query->where(function (Builder $matches) use ($department): void {
                     $matches->whereHas('currentEmployee', fn (Builder $employee) => $employee->where('department_id', $department))
-                        ->orWhereHas('currentAssignment', fn (Builder $assignment) => $assignment->where('department_id', $department));
+                        ->orWhereHas('currentAssignment', fn (Builder $assignment) => $assignment->forDepartment($department));
                 });
             })
             ->when($filters['location'] ?? null, fn (Builder $query, int $location) => $query->where('location_id', $location))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition));
     }
 
@@ -299,7 +305,7 @@ class ItTechnicianDashboardController extends Controller
             };
 
             return $this->assetQuery(['search' => $filters['search'] ?? null])
-                ->when($status, fn (Builder $query, string $assetStatus) => $query->where('status', $assetStatus))
+                ->when($status, fn (Builder $query, string $assetStatus) => in_array($assetStatus, ['damaged', 'under_maintenance'], true) ? $query->where('condition', $assetStatus) : $query->filterStatus($assetStatus))
                 ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('assets.created_at', '>=', $date))
                 ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('assets.created_at', '<=', $date))
                 ->orderBy('asset_code');
@@ -365,14 +371,14 @@ class ItTechnicianDashboardController extends Controller
         return $query
             ->leftJoin('employees as current_employee', 'assets.current_employee_id', '=', 'current_employee.id')
             ->leftJoinSub($latestAssignmentIds, 'latest_assignment_ids', 'latest_assignment_ids.asset_id', '=', 'assets.id')
-            ->leftJoin('asset_assignments as latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
+            ->leftJoinSub(AssetAssignment::withHolderDepartment(), 'latest_assignment', 'latest_assignment.id', '=', 'latest_assignment_ids.latest_id')
             ->leftJoin('departments', function (JoinClause $join): void {
                 $join->on('departments.id', '=', DB::raw('COALESCE(current_employee.department_id, latest_assignment.department_id)'));
             })
             ->selectRaw("COALESCE(departments.name, 'Unassigned') AS label")
             ->selectRaw('COUNT(DISTINCT assets.id) AS total')
             ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'assigned' THEN assets.id END) AS assigned")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' THEN assets.id END) AS available")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition <> 'under_maintenance' THEN assets.id END) AS available")
             ->groupByRaw("COALESCE(departments.name, 'Unassigned')")
             ->orderBy('label');
     }
@@ -442,7 +448,7 @@ class ItTechnicianDashboardController extends Controller
             $row->currentEmployee?->department?->name ?? $row->currentAssignment?->department?->name,
             $row->location?->name,
             $row->condition,
-            $row->status,
+            $row->display_status,
         ];
     }
 }

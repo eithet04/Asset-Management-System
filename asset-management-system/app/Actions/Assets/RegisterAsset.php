@@ -3,8 +3,9 @@
 namespace App\Actions\Assets;
 
 use App\Models\Asset;
-use App\Models\AssetActivity;
 use App\Models\AssetStatusHistory;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class RegisterAsset
 {
@@ -18,6 +19,7 @@ class RegisterAsset
      *     location_id?: int|string|null,
      *     serial_number?: string|null,
      *     brand?: string|null,
+     *     brand_id?: int|string|null,
      *     model?: string|null,
      *     purchase_date?: string|null,
      *     purchase_cost?: string|int|float|null,
@@ -28,23 +30,23 @@ class RegisterAsset
      */
     public function handle(array $attributes, int $userId): Asset
     {
+        return DB::transaction(fn () => $this->register($attributes, $userId));
+    }
+
+    private function register(array $attributes, int $userId): Asset
+    {
         if (blank($attributes['asset_code'] ?? null)) {
             $attributes['asset_code'] = $this->generateAssetCode->next();
+        }
+
+        if (($attributes['status'] ?? 'available') === 'assigned') {
+            throw ValidationException::withMessages(['status' => 'Register the asset as Available, then create an employee or location assignment.']);
         }
 
         $asset = Asset::query()->create([
             ...$attributes,
             'created_by' => $userId,
             'updated_by' => $userId,
-        ]);
-
-        AssetActivity::query()->create([
-            'asset_id' => $asset->id,
-            'user_id' => $userId,
-            'action_type' => 'registered',
-            'description' => "Registered asset {$asset->asset_code}.",
-            'details' => ['asset_code' => $asset->asset_code, 'status' => $asset->status],
-            'occurred_at' => now(),
         ]);
 
         AssetStatusHistory::query()->create([

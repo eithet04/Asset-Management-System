@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
     'category_id',
@@ -19,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'asset_code',
     'name',
     'brand',
+    'brand_id',
     'model',
     'serial_number',
     'purchase_date',
@@ -30,6 +33,74 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Asset extends Model
 {
+    public const STATUSES = ['available', 'assigned', 'disposed'];
+
+    public const CONDITIONS = ['good', 'fair', 'damaged', 'under_maintenance'];
+
+    public const ASSIGNABLE_CONDITIONS = ['good', 'fair'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $asset): void {
+            $status = $asset->status ?? 'available';
+            $condition = $asset->condition ?? 'good';
+            $errors = [];
+            if (! in_array($status, self::STATUSES, true)) {
+                $errors['status'] = 'Select Available, Assigned, or Disposed.';
+            }
+            if (! in_array($condition, self::CONDITIONS, true)) {
+                $errors['condition'] = 'Select Good, Fair, Damaged, or Under maintenance.';
+            }
+            if ($status === 'available' && ($asset->current_employee_id || ($asset->exists && $asset->assignments()->whereNull('closed_at')->exists()))) {
+                $errors['status'] = 'Close the active assignment before making this asset Available.';
+            }
+            if ($status === 'disposed' && $asset->current_employee_id) {
+                $errors['status'] = 'Return the asset before disposal.';
+            }
+            if ($errors) {
+                throw ValidationException::withMessages($errors);
+            }
+        });
+    }
+
+    public const DISPLAY_STATUS_SQL = "CASE WHEN status = 'available' AND condition = 'under_maintenance' THEN 'under_maintenance' ELSE status END";
+
+    public function getDisplayStatusAttribute(): string
+    {
+        return $this->status === 'available' && $this->condition === 'under_maintenance'
+            ? 'under_maintenance' : $this->status;
+    }
+
+    public function scopeAvailable(Builder $query): Builder
+    {
+        return $query->where('status', 'available')->where('condition', '!=', 'under_maintenance');
+    }
+
+    public function scopeFilterStatus(Builder $query, string $status): Builder
+    {
+        return $status === 'available' ? $query->available() : $query->where('status', $status);
+    }
+
+    public static function displayStatusCounts(?Builder $query = null): Collection
+    {
+        return ($query ?? static::query())->selectRaw(self::DISPLAY_STATUS_SQL.' AS display_status, COUNT(*) AS total')
+            ->groupByRaw(self::DISPLAY_STATUS_SQL)->pluck('total', 'display_status');
+    }
+
+    public function scopeAssignable(Builder $query): Builder
+    {
+        return $query->where('status', 'available')->whereIn('condition', self::ASSIGNABLE_CONDITIONS)
+            ->whereNull('current_employee_id')
+            ->whereDoesntHave('assignments', fn (Builder $assignment) => $assignment->whereNull('closed_at'))
+            ->whereDoesntHave('maintenanceRecords', fn (Builder $record) => $record->open());
+    }
+
+    public function canReceiveAssignment(): bool
+    {
+        return in_array($this->condition, self::ASSIGNABLE_CONDITIONS, true)
+            && ! $this->maintenanceRecords()->open()->exists();
+    }
+
     public const IT_CATEGORY_CODES = [
         'LAPTOP',
         'DESKTOP',
@@ -53,6 +124,11 @@ class Asset extends Model
         return $this->belongsTo(Category::class);
     }
 
+    public function brandMaster(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class, 'brand_id');
+    }
+
     public function scopeForDepartment(Builder $query, int $departmentId): Builder
     {
         $latestAssignmentId = AssetAssignment::query()
@@ -69,7 +145,7 @@ class Asset extends Model
             })->orWhere(function (Builder $unassigned) use ($departmentId, $latestAssignmentId): void {
                 $unassigned->whereNull('assets.current_employee_id')
                     ->whereHas('assignments', fn (Builder $assignment) => $assignment
-                        ->where('department_id', $departmentId)
+                        ->forDepartment($departmentId)
                         ->whereIn('asset_assignments.id', $latestAssignmentId));
             });
         });
@@ -113,7 +189,7 @@ class Asset extends Model
 
     public function currentAssignment(): HasOne
     {
-        return $this->hasOne(AssetAssignment::class)->latestOfMany();
+        return $this->hasOne(AssetAssignment::class)->whereNull('closed_at')->latestOfMany();
     }
 
     public function returns(): HasMany
@@ -123,7 +199,7 @@ class Asset extends Model
 
     public function transfers(): HasMany
     {
-        return $this->hasMany(AssetTransfer::class);
+        return $this->hasMany(AssetAssignment::class)->where('source_action', 'TRANSFER');
     }
 
     public function statusHistories(): HasMany

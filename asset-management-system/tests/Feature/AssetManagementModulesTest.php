@@ -171,7 +171,7 @@ class AssetManagementModulesTest extends TestCase
             'asset_id' => $asset->id,
             'reason' => 'The asset is beyond economical repair.',
         ])->assertSessionHas('error');
-        $asset->update(['status' => 'damaged']);
+        $asset->update(['status' => 'available', 'condition' => 'under_maintenance']);
         $this->actingAs($manager)->post(route('operations.disposals.store'), [
             'asset_id' => $asset->id,
             'reason' => 'The asset is beyond economical repair.',
@@ -271,7 +271,7 @@ class AssetManagementModulesTest extends TestCase
             'cost' => '125.00',
         ])->assertRedirect(route('operations.maintenance.show', $record));
         $this->assertNotNull($record->fresh()->completed_at);
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
         $this->actingAs($admin)->put(route('operations.maintenance.confirm-receipt', $record))->assertSessionHasNoErrors();
         $this->assertSame('available', $asset->fresh()->status);
         $this->actingAs($admin)->get(route('operations.maintenance'))

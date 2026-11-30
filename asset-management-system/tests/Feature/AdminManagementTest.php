@@ -18,6 +18,24 @@ class AdminManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_filter_users_by_search_role_department_and_access(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $role = Role::query()->firstOrCreate(['slug' => User::ROLE_EMPLOYEE], ['name' => 'Employee']);
+        $department = Department::query()->create(['code' => 'FILTER-USERS', 'name' => 'Filter users']);
+        $target = User::factory()->create(['role_id' => $role->id, 'name' => 'Nora Filter', 'email' => 'nora.filter@gmail.com', 'is_active' => false]);
+        Employee::createForUser($target)->update(['employee_code' => 'FILTER-001', 'department_id' => $department->id]);
+        $other = User::factory()->create(['role_id' => $role->id, 'name' => 'Other Person', 'is_active' => true]);
+        $this->actingAs($admin)->get(route('admin.users', [
+            'q' => 'filter-001', 'role_id' => $role->id,
+            'department_id' => $department->id, 'access' => 'inactive',
+        ]))->assertOk()->assertSeeText('Nora Filter')->assertDontSeeText('Other Person')
+            ->assertSee('name="access"', false)
+            ->assertViewHas('users', fn ($users) => $users->count() === 1 && $users->first()->is($target));
+        $this->get(route('admin.users', ['access' => 'active']))->assertOk()
+            ->assertViewHas('users', fn ($users) => $users->contains('id', $admin->id) && $users->contains('id', $other->id) && ! $users->contains('id', $target->id));
+    }
+
     public function test_each_management_link_opens_a_page_with_only_its_section(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
@@ -418,7 +436,7 @@ class AdminManagementTest extends TestCase
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
-            'status' => 'damaged',
+            'status' => 'available', 'condition' => 'under_maintenance',
         ]);
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
@@ -429,7 +447,7 @@ class AdminManagementTest extends TestCase
             'technical_notes' => 'Battery replaced and tested.',
             'cost' => '35.50',
         ])->assertRedirect(route('operations.maintenance.show', $record));
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
         $this->actingAs($admin)->put(route('operations.maintenance.confirm-receipt', $record))
             ->assertRedirect(route('operations.maintenance'));
 
@@ -444,7 +462,7 @@ class AdminManagementTest extends TestCase
         ]);
         $this->assertDatabaseHas('asset_status_histories', [
             'asset_id' => $asset->id,
-            'new_status' => 'damaged',
+            'new_status' => 'available',
         ]);
         $this->assertDatabaseHas('asset_status_histories', [
             'asset_id' => $asset->id,

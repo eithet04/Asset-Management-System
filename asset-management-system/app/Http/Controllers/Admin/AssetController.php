@@ -8,6 +8,7 @@ use App\Actions\Assets\RegisterAsset;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetActivity;
+use App\Models\AssetStatusHistory;
 use App\Models\Category;
 use App\Models\Location;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,8 +30,6 @@ class AssetController extends Controller
             'status' => ['nullable', Rule::in([
                 'available',
                 'assigned',
-                'under_maintenance',
-                'damaged',
                 'disposed',
             ])],
         ]);
@@ -57,10 +56,10 @@ class AssetController extends Controller
                 ->orderBy('name')
                 ->get(),
             'totalAssets' => Asset::query()->count(),
-            'availableAssets' => Asset::query()->where('status', 'available')->count(),
+            'availableAssets' => Asset::query()->available()->count(),
             'assignedAssets' => Asset::query()->where('status', 'assigned')->count(),
-            'maintenanceAssets' => Asset::query()->where('status', 'under_maintenance')->count(),
-            'damagedAssets' => Asset::query()->where('status', 'damaged')->count(),
+            'maintenanceAssets' => Asset::query()->where('condition', 'under_maintenance')->count(),
+            'damagedAssets' => Asset::query()->where('condition', 'damaged')->count(),
             'disposedAssets' => Asset::query()->where('status', 'disposed')->count(),
             'recentActivities' => AssetActivity::query()
                 ->with(['asset', 'user'])
@@ -83,9 +82,9 @@ class AssetController extends Controller
             'purchase_date' => ['nullable', 'date'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date'],
-            'condition' => ['required', Rule::in(['good', 'fair', 'poor'])],
-            // A new asset starts Available, or Damaged if it arrived broken. Repairs and disposal have their own steps.
-            'status' => ['required', Rule::in(['available', 'damaged'])],
+            'condition' => ['required', Rule::in(Asset::CONDITIONS)],
+            // New assets start Available; maintenance is represented by their condition. Repairs and disposal have their own steps.
+            'status' => ['required', Rule::in(['available'])],
         ]);
 
         DB::transaction(function () use ($validated, $request, $registerAsset): void {
@@ -114,8 +113,6 @@ class AssetController extends Controller
             'status' => ['nullable', Rule::in([
                 'available',
                 'assigned',
-                'under_maintenance',
-                'damaged',
                 'disposed',
             ])],
         ]);
@@ -159,7 +156,7 @@ class AssetController extends Controller
                         $this->spreadsheetSafeCsvValue($asset->purchase_cost),
                         $this->spreadsheetSafeCsvValue($asset->warranty_expiry_date?->format('Y-m-d')),
                         $this->spreadsheetSafeCsvValue(Str::headline($asset->condition)),
-                        $this->spreadsheetSafeCsvValue(Str::headline($asset->status)),
+                        $this->spreadsheetSafeCsvValue(Str::headline($asset->display_status)),
                         $this->spreadsheetSafeCsvValue($asset->brand),
                         $this->spreadsheetSafeCsvValue($asset->model),
                     ], ',', '"', '');
@@ -177,12 +174,10 @@ class AssetController extends Controller
             'category_id' => ['nullable', 'integer', 'exists:items,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
-            'condition' => ['nullable', Rule::in(['good', 'fair', 'poor'])],
+            'condition' => ['nullable', Rule::in(Asset::CONDITIONS)],
             'status' => ['nullable', Rule::in([
                 'available',
                 'assigned',
-                'under_maintenance',
-                'damaged',
                 'disposed',
             ])],
         ]);
@@ -213,11 +208,18 @@ class AssetController extends Controller
             'purchase_date' => ['nullable', 'date'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
             'warranty_expiry_date' => ['nullable', 'date'],
-            'condition' => ['required', Rule::in(['good', 'fair', 'poor'])],
+            'condition' => ['required', Rule::in(Asset::CONDITIONS)],
         ]);
 
         DB::transaction(function () use ($validated, $request, $asset): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            if (array_key_exists('location_id', $validated) && (int) $validated['location_id'] !== (int) $asset->location_id && ($asset->current_employee_id || $asset->assignments()->whereNull('closed_at')->exists())) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['location_id' => 'Use an assignment or transfer to change the current location.']);
+            }
+            $oldStatus = $asset->status;
+            $oldCondition = $asset->condition;
+            abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()
+                && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
             $asset->fill([...$validated, 'updated_by' => $request->user()->id]);
             $changes = $asset->getDirty();
             $changedFields = array_values(array_diff(array_keys($changes), ['updated_by']));
@@ -227,10 +229,20 @@ class AssetController extends Controller
             }
 
             $asset->save();
+            if ($oldStatus !== $asset->status || $oldCondition !== $asset->condition) {
+                AssetStatusHistory::query()->create([
+                    'asset_id' => $asset->id, 'changed_by_user_id' => $request->user()->id,
+                    'old_status' => $oldStatus, 'new_status' => $asset->status,
+                    'old_condition' => $oldCondition, 'new_condition' => $asset->condition,
+                    'changed_at' => now(), 'remarks' => 'Asset condition updated.',
+                ]);
+            }
             AssetActivity::query()->create([
                 'asset_id' => $asset->id,
                 'user_id' => $request->user()->id,
                 'action_type' => 'updated',
+                'previous_status' => $oldStatus, 'new_status' => $asset->status,
+                'previous_condition' => $oldCondition, 'new_condition' => $asset->condition,
                 'description' => "Updated {$asset->asset_code}: ".implode(', ', $changedFields).'.',
                 'details' => ['changed_fields' => $changedFields],
                 'occurred_at' => now(),
@@ -260,7 +272,7 @@ class AssetController extends Controller
             ->when($filters['department_id'] ?? null, fn (Builder $query, int $id) => $query->forDepartment($id))
             ->when($filters['location_id'] ?? null, fn (Builder $query, int $id) => $query->where('location_id', $id))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status));
     }
 
     private function spreadsheetSafeCsvValue(?string $value): string

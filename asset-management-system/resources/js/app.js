@@ -1,5 +1,52 @@
 import './shell';
 
+document.addEventListener('focusin', async (event) => {
+    if (!event.target.matches('[data-brand-search]')) return;
+    const picker = event.target.closest('[data-brand-picker]');
+    const select = picker?.querySelector('[data-brand-select]');
+    if (!select || !picker.dataset.brandOptionsUrl) return;
+    try {
+        const response = await fetch(picker.dataset.brandOptionsUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) return;
+        const current = select.value;
+        const previous = select.selectedOptions[0];
+        const brands = await response.json();
+        select.replaceChildren(new Option('No brand', ''));
+        brands.forEach(brand => select.add(new Option(brand.name, brand.id)));
+        if (current && !brands.some(brand => String(brand.id) === current) && previous) select.add(new Option(previous.text, current));
+        select.value = current;
+        if (event.target.value.trim()) event.target.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch { /* Keep the already loaded options if the refresh fails. */ }
+});
+
+document.addEventListener('input', (event) => {
+    if (!event.target.matches('[data-brand-search]')) return;
+    const picker = event.target.closest('[data-brand-picker]');
+    const term = event.target.value.trim().toLocaleLowerCase();
+    const select = picker?.querySelector('[data-brand-select]');
+    if (!select) return;
+    for (const option of select.options) {
+        option.hidden = Boolean(option.value) && !option.text.toLocaleLowerCase().includes(term);
+    }
+    const exact = [...select.options].find(option => option.value && !option.disabled && option.text.toLocaleLowerCase() === term);
+    select.value = exact?.value || '';
+    event.target.setCustomValidity(term && !exact ? 'Choose a matching brand from the list, or clear the search.' : '');
+    const add = picker.querySelector('[data-brand-add]');
+    if (add) {
+        add.textContent = term && ![...select.options].some(option => option.value && option.text.toLocaleLowerCase() === term)
+            ? `Add new brand: ${event.target.value.trim()}` : 'Add a new brand';
+        add.href = `${add.dataset.brandAddUrl}?name=${encodeURIComponent(event.target.value.trim())}#add-brand`;
+    }
+});
+
+document.addEventListener('change', (event) => {
+    if (!event.target.matches('[data-brand-select]')) return;
+    const search = event.target.closest('[data-brand-picker]')?.querySelector('[data-brand-search]');
+    if (!search) return;
+    search.value = event.target.selectedOptions[0]?.value ? event.target.selectedOptions[0].text : '';
+    search.setCustomValidity('');
+});
+
 // Old admin "Add / edit asset" modal. Its page was merged into /operations/assets in Phase 3
 // (commit f5d215c). Kept until the merge is approved, so a revert still works; then delete it.
 const searchInput = document.querySelector('#asset-search');

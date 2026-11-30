@@ -18,7 +18,7 @@ class ManagerDashboardController extends Controller
 {
     public function __invoke(Request $request): View|RedirectResponse
     {
-        $statusCounts = Asset::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $statusCounts = Asset::displayStatusCounts();
 
         return view('manager.dashboard', [
             'statusCounts' => $statusCounts,

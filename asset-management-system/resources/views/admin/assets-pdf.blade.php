@@ -44,7 +44,7 @@
                     <td>{{ $asset->serial_number ?? '—' }}</td><td>{{ $asset->location?->name ?? '—' }}</td>
                     <td>{{ $asset->purchase_date?->format('Y-m-d') ?? '—' }}</td><td>{{ $asset->purchase_cost ?? '—' }}</td>
                     <td>{{ $asset->warranty_expiry_date?->format('Y-m-d') ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td>
-                    <td>{{ \Illuminate\Support\Str::headline($asset->status) }}</td><td>{{ $asset->brand ?? '—' }}</td><td>{{ $asset->model ?? '—' }}</td>
+                    <td>{{ \Illuminate\Support\Str::headline($asset->display_status) }}</td><td>{{ $asset->brand ?? '—' }}</td><td>{{ $asset->model ?? '—' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="12">No assets match these filters.</td></tr>

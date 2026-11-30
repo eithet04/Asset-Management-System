@@ -1,6 +1,6 @@
 <x-layouts.app title="Audit Logs" section="Administration">
     <x-slot:head>
-        <link rel="stylesheet" href="{{ asset('css/audit-logs.css') }}?v=3">
+        <link rel="stylesheet" href="{{ asset('css/audit-logs.css') }}?v=4">
     </x-slot:head>
     <div class="ui-page audit-page">
     <x-page-header title="Audit Logs" description="A clear history of account access and important changes across your organization." />

@@ -583,6 +583,23 @@
     box-shadow: var(--focus-ring);
 }
 
+/* Destructive-looking close affordance, limited to X controls. */
+.ui-dialog-head [data-dialog-close],
+.app-sidebar .app-sidebar-close {
+    color: var(--color-danger);
+}
+
+.ui-dialog-head [data-dialog-close]:hover,
+.app-sidebar .app-sidebar-close:hover {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.ui-dialog-head [data-dialog-close]:focus-visible,
+.app-sidebar .app-sidebar-close:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 25%, transparent);
+}
+
 [data-theme-toggle] [data-theme-icon='sun'],
 html[data-theme='dark'] [data-theme-toggle] [data-theme-icon='moon'] {
     display: none;

@@ -141,8 +141,8 @@ class ViewerDashboardTest extends TestCase
             'category_id' => $category->id,
         ])->assertForbidden();
         $this->put(route('operations.status.update', $asset), [
-            'status' => 'damaged',
-            'condition' => 'poor',
+            'status' => 'available',
+            'condition' => 'damaged',
         ])->assertForbidden();
         $this->post(route('operations.assignments.store'), [])->assertForbidden();
         $this->post(route('operations.transfers.store'), [])->assertForbidden();

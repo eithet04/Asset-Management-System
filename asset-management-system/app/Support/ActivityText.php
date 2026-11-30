@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Employee;
+use App\Models\Location;
+
 /**
  * Turns stored activity records into text a person can read.
  *
@@ -22,8 +25,13 @@ final class ActivityText
     /** Detail keys that only make sense to the database. */
     private const HIDDEN_KEYS = ['id', 'user_id', 'changed_fields'];
 
-    public static function description(?string $text): string
+    public static function description(?string $text, ?array $details = null): string
     {
+        if ($details && ! isset($details['to_holder']) && array_key_exists('from_employee_id', $details) && array_key_exists('to_employee_id', $details)) {
+            $from = self::holder($details['from_employee_id'], $details['from_location_id'] ?? null);
+            $to = self::holder($details['to_employee_id'], $details['to_location_id'] ?? null);
+            $text = rtrim((string) $text, '. ').'. From '.$from.' to '.$to.'.';
+        }
         $text = strtr(trim((string) $text), self::WORDS);
         $text = preg_replace('/\s+([.,;:])/', '$1', $text) ?? $text;
 
@@ -51,6 +59,17 @@ final class ActivityText
         }
 
         return $parts;
+    }
+
+    private static function holder(int|string|null $employeeId, int|string|null $locationId): string
+    {
+        if ($employeeId) {
+            $employee = Employee::query()->with('user')->find($employeeId);
+
+            return $employee?->user?->name ?? (trim(($employee?->first_name ?? '').' '.($employee?->last_name ?? '')) ?: 'Former employee');
+        }
+
+        return $locationId ? (Location::query()->find($locationId)?->name ?? 'Former location') : 'Unassigned';
     }
 
     private static function value(mixed $value): string

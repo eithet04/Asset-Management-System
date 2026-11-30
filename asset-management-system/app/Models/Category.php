@@ -31,4 +31,9 @@ class Category extends Model
     {
         return $this->hasMany(Asset::class);
     }
+
+    public function consumableItems(): HasMany
+    {
+        return $this->hasMany(ConsumableItem::class, 'item_id');
+    }
 }

@@ -38,7 +38,7 @@ class ItTechnicianDashboardTest extends TestCase
 
         $this->actingAs($technician)->get(route('it.dashboard'))
             ->assertOk()
-            ->assertSeeText('Needs attention');
+            ->assertSeeText('Damaged condition');
         // Phase 6: the IT asset list moved from the dashboard to its own page.
         $this->actingAs($technician)->get(route('it.assets'))
             ->assertOk()
@@ -73,14 +73,14 @@ class ItTechnicianDashboardTest extends TestCase
         ]);
 
         $this->actingAs($technician)->post(route('it.inspections.store', $asset), [
-            'condition' => 'poor',
+            'condition' => 'damaged',
             'technical_notes' => 'Cooling fan is noisy and requires service.',
         ])->assertRedirect(route('it.assets.show', $asset));
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
             'status' => 'available',
-            'condition' => 'poor',
+            'condition' => 'damaged',
             'updated_by' => $technician->id,
         ]);
         $this->assertDatabaseHas('asset_status_histories', [
@@ -89,14 +89,14 @@ class ItTechnicianDashboardTest extends TestCase
             'old_status' => 'available',
             'new_status' => 'available',
             'old_condition' => 'good',
-            'new_condition' => 'poor',
+            'new_condition' => 'damaged',
             'remarks' => 'Cooling fan is noisy and requires service.',
         ]);
         $activity = AssetActivity::query()->where('asset_id', $asset->id)
             ->where('action_type', 'condition_inspected')->firstOrFail();
         $this->assertSame($technician->id, $activity->user_id);
         $this->assertSame('good', $activity->details['previous_condition']);
-        $this->assertSame('poor', $activity->details['updated_condition']);
+        $this->assertSame('damaged', $activity->details['updated_condition']);
         $this->assertSame('Cooling fan is noisy and requires service.', $activity->details['technical_notes']);
 
         $this->actingAs($technician)->post(route('it.inspections.store', $asset), [
@@ -126,8 +126,8 @@ class ItTechnicianDashboardTest extends TestCase
         ]);
 
         $this->actingAs($technician)->put(route('operations.status.update', $itAsset), [
-            'status' => 'damaged',
-            'condition' => 'poor',
+            'status' => 'available',
+            'condition' => 'damaged',
             'remarks' => 'Status must not be changed by IT.',
         ])->assertForbidden();
 
@@ -136,7 +136,7 @@ class ItTechnicianDashboardTest extends TestCase
             'description' => 'Test maintenance request.',
         ])->assertForbidden();
 
-        $officeAsset->update(['status' => 'damaged']);
+        $officeAsset->update(['status' => 'available', 'condition' => 'under_maintenance']);
         $nonItRecord = MaintenanceRecord::query()->create([
             'asset_id' => $officeAsset->id,
             'assigned_to_user_id' => null,
@@ -163,8 +163,8 @@ class ItTechnicianDashboardTest extends TestCase
             'category_id' => $category->id,
             'asset_code' => 'IT-MAINT-001',
             'name' => 'Maintenance laptop',
-            'status' => 'damaged',
-            'condition' => 'fair',
+            'status' => 'available',
+            'condition' => 'under_maintenance',
         ]);
         $record = MaintenanceRecord::query()->create([
             'asset_id' => $asset->id,
@@ -192,8 +192,8 @@ class ItTechnicianDashboardTest extends TestCase
             'id' => $record->id,
             'status' => 'awaiting_receipt',
         ]);
-        $this->assertSame('damaged', $asset->fresh()->status);
-        $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
+        $this->actingAs(User::factory()->create(['role_id' => Role::query()->firstOrCreate(['slug' => User::ROLE_ASSET_CONTROLLER], ['name' => 'Asset Controller'])->id, 'is_active' => true]))
             ->put(route('operations.maintenance.confirm-receipt', $record))
             ->assertRedirect(route('operations.maintenance'));
         $this->assertSame('available', $asset->fresh()->status);

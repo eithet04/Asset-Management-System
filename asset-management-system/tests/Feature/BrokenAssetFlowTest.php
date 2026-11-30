@@ -137,13 +137,13 @@ class BrokenAssetFlowTest extends TestCase
 
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
-            'returned_condition' => 'poor',
+            'returned_condition' => 'damaged',
             'next_status' => 'send_to_it',
         ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Asset return recorded and a maintenance request was sent for review. The asset shows Damaged.');
 
         $asset = $assignment->asset->fresh();
         // The damaged asset stays Damaged while the report waits for review.
-        $this->assertSame('damaged', $asset->status);
+        $this->assertSame('damaged', $asset->condition);
         $this->assertNull($asset->current_employee_id);
         $record = MaintenanceRecord::query()->where('asset_id', $asset->id)->firstOrFail();
         $this->assertSame('reported', $record->status);
@@ -165,48 +165,45 @@ class BrokenAssetFlowTest extends TestCase
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
-        $asset = $this->laptop(['status' => 'damaged', 'condition' => 'poor']);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
 
-        // An admin/controller-created request still waits for review.
+        // The controller forwards the asset directly to the selected technician.
         $this->actingAs($controller)->post(route('operations.maintenance.store'), [
             'asset_id' => $asset->id,
+            'assigned_to_user_id' => $technician->id,
             'description' => 'Keyboard keys stopped working.',
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
         $this->assertDatabaseHas('maintenance_records', [
             'asset_id' => $asset->id,
-            'status' => 'reported',
+            'status' => 'requested',
             'description' => 'Keyboard keys stopped working.',
             'created_by_user_id' => $controller->id,
         ]);
 
         $record = MaintenanceRecord::query()->firstOrFail();
-        $this->actingAs($controller)->put(route('operations.maintenance.approve', $record))->assertSessionHasNoErrors();
-        $this->actingAs($controller)->put(route('operations.maintenance.send', $record), [
-            'assigned_to_user_id' => $technician->id,
-        ])->assertSessionHasNoErrors();
         $this->assertSame(1, $technician->notifications()->where('data->kind', 'maintenance_update')->count());
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'in_progress',
             'technical_notes' => 'Ordering a new keyboard.',
         ])->assertSessionHasNoErrors();
         $controllerNotification = $controller->notifications()->where('data->kind', 'maintenance_update')->firstOrFail();
-        $this->assertSame(route('operations.my-maintenance'), $controllerNotification->data['url']);
+        $this->assertSame(route('operations.maintenance'), $controllerNotification->data['url']);
     }
 
-    public function test_the_status_page_no_longer_sets_under_maintenance(): void
+    public function test_the_status_page_can_classify_an_asset_under_maintenance(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
-        $asset = $this->laptop(['status' => 'damaged']);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
 
         $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
-            'status' => 'under_maintenance',
-            'condition' => 'poor',
+            'status' => 'available',
+            'condition' => 'under_maintenance',
             'remarks' => 'Broken screen.',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasNoErrors();
 
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
         $this->assertSame(0, MaintenanceRecord::query()->count());
     }
 
@@ -216,7 +213,7 @@ class BrokenAssetFlowTest extends TestCase
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
-            'returned_condition' => 'poor',
+            'returned_condition' => 'damaged',
             'next_status' => 'send_to_it',
             'remarks' => 'Battery swollen.',
         ]);
@@ -232,25 +229,110 @@ class BrokenAssetFlowTest extends TestCase
     public function test_a_repair_that_fails_leaves_the_asset_damaged_not_available(): void
     {
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
-        $asset = $this->laptop(['status' => 'damaged', 'condition' => 'fair']);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'fair']);
         $record = $this->openRepair($asset, $technician);
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'awaiting_receipt',
             'outcome' => 'not_repairable',
-            'condition' => 'poor',
+            'condition' => 'damaged',
             'repair_description' => 'Repair not possible.',
             'technical_notes' => 'Motherboard is dead, no spare parts.',
         ])->assertSessionHasNoErrors();
 
         $asset->refresh();
-        $this->assertSame('damaged', $asset->status);
-        $this->assertSame('fair', $asset->condition);
+        $this->assertSame('under_maintenance', $asset->condition);
         $this->assertSame('not_repairable', $record->fresh()->outcome);
         $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))
             ->put(route('operations.maintenance.confirm-receipt', $record))->assertSessionHasNoErrors();
-        $this->assertSame('damaged', $asset->fresh()->status);
-        $this->assertSame('poor', $asset->fresh()->condition);
+        $this->assertSame('available', $asset->fresh()->status);
+        $this->assertSame('damaged', $asset->fresh()->condition);
+    }
+
+    public function test_admin_and_asset_controller_can_update_an_irreparable_asset_and_record_disposal_without_a_request(): void
+    {
+        foreach ([User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER] as $role) {
+            $actor = $this->userWithRole($role);
+            $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+            $asset = $this->laptop(['status' => 'available', 'condition' => 'fair']);
+            $record = $this->openRepair($asset, $technician);
+
+            $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
+                'status' => 'awaiting_receipt',
+                'outcome' => 'not_repairable',
+                'condition' => 'damaged',
+                'repair_description' => 'The motherboard cannot be repaired.',
+                'technical_notes' => 'Motherboard failure confirmed; parts unavailable.',
+            ])->assertSessionHasNoErrors();
+
+            $this->actingAs($actor)->put(route('operations.maintenance.confirm-receipt', $record))
+                ->assertSessionHasNoErrors();
+            $this->actingAs($actor)->put(route('operations.status.update', $asset), [
+                'status' => 'available', 'condition' => 'damaged', 'remarks' => 'IT confirmed irreparable damage.',
+            ])->assertSessionHasNoErrors();
+            $this->actingAs($actor)->put(route('operations.status.update', $asset), [
+                'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'IT confirmed irreparable damage.',
+            ])->assertSessionHasNoErrors();
+
+            $this->assertSame('disposed', $asset->fresh()->status);
+            $this->assertDatabaseHas('asset_disposals', [
+                'asset_id' => $asset->id,
+                'status' => 'approved',
+                'requested_by_user_id' => $actor->id,
+                'reviewed_by_user_id' => $actor->id,
+            ]);
+            $this->assertDatabaseHas('asset_status_histories', ['asset_id' => $asset->id, 'new_status' => 'disposed']);
+            $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed']);
+        }
+    }
+
+    public function test_direct_disposal_requires_a_reason_and_does_not_bypass_a_pending_it_handover(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
+        $record = $this->openRepair($asset, $technician);
+
+        $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
+            'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Irreparable.',
+        ])->assertSessionHas('error');
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
+
+        $record->update(['status' => 'completed']);
+        $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
+            'status' => 'disposed', 'condition' => 'damaged',
+        ])->assertSessionHas('error');
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
+
+        $manager = $this->userWithRole(User::ROLE_MANAGER);
+        $this->actingAs($manager)->put(route('operations.status.update', $asset), [
+            'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Irreparable.',
+        ])->assertForbidden();
+        $this->assertDatabaseCount('asset_disposals', 0);
+    }
+
+    public function test_direct_disposal_approves_an_existing_it_request_without_duplicate_records(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
+
+        $this->actingAs($technician)->post(route('operations.disposals.store'), [
+            'asset_id' => $asset->id, 'reason' => 'The equipment is beyond repair.',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->put(route('operations.status.update', $asset), [
+            'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Confirmed after IT inspection.',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('asset_disposals', 1);
+        $this->assertDatabaseHas('asset_disposals', [
+            'asset_id' => $asset->id,
+            'status' => 'approved',
+            'requested_by_user_id' => $technician->id,
+            'reviewed_by_user_id' => $admin->id,
+        ]);
+        $this->assertSame(1, $technician->notifications()->where('data->kind', 'disposal_review')->count());
     }
 
     public function test_a_successful_repair_can_set_the_condition_and_returns_the_asset_to_its_holder(): void
@@ -258,7 +340,7 @@ class BrokenAssetFlowTest extends TestCase
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         [, $assignment] = $this->assignedLaptop();
         $asset = $assignment->asset;
-        $asset->update(['status' => 'damaged', 'condition' => 'poor']);
+        $asset->update(['condition' => 'damaged']);
         $record = $this->openRepair($asset, $technician);
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
@@ -269,7 +351,7 @@ class BrokenAssetFlowTest extends TestCase
             'technical_notes' => 'Replaced the battery.',
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
         $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))
             ->put(route('operations.maintenance.confirm-receipt', $record))->assertSessionHasNoErrors();
         $asset->refresh();
@@ -281,7 +363,7 @@ class BrokenAssetFlowTest extends TestCase
     public function test_completing_a_repair_needs_an_outcome(): void
     {
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
-        $asset = $this->laptop(['status' => 'damaged']);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
         $record = $this->openRepair($asset, $technician);
 
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
@@ -289,14 +371,14 @@ class BrokenAssetFlowTest extends TestCase
             'technical_notes' => 'Done.',
         ])->assertSessionHasErrors('outcome');
 
-        $this->assertSame('damaged', $asset->fresh()->status);
+        $this->assertSame('under_maintenance', $asset->fresh()->condition);
     }
 
     public function test_re_saving_a_completed_repair_does_not_change_the_asset_again(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
-        $asset = $this->laptop(['status' => 'damaged']);
+        $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
         $record = $this->openRepair($asset, $technician);
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'awaiting_receipt', 'outcome' => 'repaired', 'condition' => 'good',
@@ -309,20 +391,20 @@ class BrokenAssetFlowTest extends TestCase
         $this->assertSame('20.00', $record->fresh()->cost);
     }
 
-    public function test_a_new_asset_can_only_start_available_or_damaged(): void
+    public function test_a_new_asset_can_start_available_or_under_maintenance(): void
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
         $form = ['name' => 'New laptop', 'category_id' => $category->id, 'condition' => 'good'];
 
-        foreach (['under_maintenance', 'disposed'] as $status) {
+        foreach (['assigned', 'disposed', 'damaged'] as $status) {
             $this->actingAs($controller)->post(route('operations.assets.store'), [...$form, 'status' => $status])
                 ->assertSessionHasErrors('status');
         }
-        $this->actingAs($controller)->post(route('operations.assets.store'), [...$form, 'status' => 'damaged'])
+        $this->actingAs($controller)->post(route('operations.assets.store'), [...$form, 'status' => 'available', 'condition' => 'under_maintenance'])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame(['damaged'], Asset::query()->pluck('status')->all());
+        $this->assertSame(['available'], Asset::query()->pluck('status')->all());
     }
 
     public function test_a_disposed_asset_cannot_be_brought_back_from_the_status_page(): void
@@ -350,6 +432,7 @@ class BrokenAssetFlowTest extends TestCase
             ->assertSessionHas('error');
         $this->assertTrue($employeeUser->fresh()->is_active);
 
+        $assignment->update(['closed_at' => now()]);
         $assignment->asset->update(['current_employee_id' => null, 'status' => 'available']);
         $this->actingAs($admin)->delete(route('admin.users.destroy', $employeeUser));
         $this->assertFalse($employeeUser->fresh()->is_active);
@@ -357,6 +440,7 @@ class BrokenAssetFlowTest extends TestCase
 
     protected function openRepair(Asset $asset, User $technician): MaintenanceRecord
     {
+        $asset->update(['condition' => 'under_maintenance']);
         return MaintenanceRecord::query()->create([
             'asset_id' => $asset->id,
             'assigned_to_user_id' => $technician->id,

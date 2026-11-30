@@ -114,7 +114,7 @@ class PurchaseCsvImportController extends Controller
                     ]);
                     foreach ($group as $row) {
                         $master->items()->create(collect($row['data'])->only([
-                            'category_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost',
+                            'category_id', 'item_name', 'brand', 'brand_id', 'model', 'quantity', 'purchase_cost',
                             'warranty_expiry_date', 'description',
                         ])->all());
                     }
@@ -132,7 +132,7 @@ class PurchaseCsvImportController extends Controller
                                 'recorded_by_user_id' => $request->user()->id,
                             ]);
                             $master->items()->create(collect($data)->only([
-                                'category_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost',
+                                'category_id', 'item_name', 'brand', 'brand_id', 'model', 'quantity', 'purchase_cost',
                                 'warranty_expiry_date', 'description',
                             ])->all());
                         });

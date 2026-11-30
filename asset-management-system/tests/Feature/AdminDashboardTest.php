@@ -79,19 +79,20 @@ class AdminDashboardTest extends TestCase
             'name' => 'Equipment',
         ]);
 
-        foreach (['available', 'assigned', 'under_maintenance', 'damaged', 'disposed'] as $index => $status) {
+        foreach ([['available', 'good'], ['assigned', 'good'], ['available', 'under_maintenance'], ['available', 'damaged'], ['disposed', 'good']] as $index => [$status, $condition]) {
             Asset::query()->create([
                 'category_id' => $category->id,
                 'asset_code' => 'AST-DASH-'.$index,
                 'name' => ucfirst($status).' equipment',
                 'status' => $status,
+                'condition' => $condition,
             ]);
         }
 
         AssetActivity::query()->create([
             'user_id' => $admin->id,
-            'action_type' => 'registered',
-            'description' => 'Registered dashboard equipment.',
+            'action_type' => 'updated',
+            'description' => 'Updated dashboard equipment.',
             'occurred_at' => now(),
         ]);
         AssetActivity::query()->create([
@@ -106,16 +107,16 @@ class AdminDashboardTest extends TestCase
         $response->assertOk()
             ->assertSeeText('Total assets')
             ->assertSeeText('Open asset register')
-            ->assertSeeText('Ready to assign')
+            ->assertSeeText('Not currently assigned')
             ->assertSeeText('With employees')
-            ->assertSeeText('1 in repair')
-            ->assertSeeText('Needs attention')
+            ->assertSeeText('Inspection or repair')
+            ->assertSeeText('Damaged condition')
             ->assertSeeText('retired from service')
             ->assertSeeText('Recent activities')
-            ->assertSeeText('Registered dashboard equipment.')
+            ->assertSeeText('Updated dashboard equipment.')
             ->assertDontSeeText('Warranty activity should not appear.')
             ->assertViewHas('totalAssets', 5)
-            ->assertViewHas('availableAssets', 1)
+            ->assertViewHas('availableAssets', 2)
             ->assertViewHas('assignedAssets', 1)
             ->assertViewHas('maintenanceAssets', 1)
             ->assertViewHas('damagedAssets', 1)
@@ -176,7 +177,7 @@ class AdminDashboardTest extends TestCase
             'name' => 'Test laptop',
             'created_by' => $admin->id,
         ]);
-        $this->assertDatabaseHas('asset_activities', [
+        $this->assertDatabaseMissing('asset_activities', [
             'action_type' => 'registered',
             'user_id' => $admin->id,
         ]);
@@ -334,7 +335,7 @@ class AdminDashboardTest extends TestCase
             'location_id' => null,
             'serial_number' => null,
             'condition' => 'fair',
-            'status' => 'under_maintenance',
+            'status' => 'available', 'condition' => 'under_maintenance',
         ]);
         $firstImportedAsset = Asset::query()->where('asset_code', 'AST-1001')->firstOrFail();
         $secondImportedAsset = Asset::query()->where('asset_code', 'AST-1002')->firstOrFail();
@@ -526,7 +527,7 @@ class AdminDashboardTest extends TestCase
             'asset_code' => 'AST-OTHER',
             'name' => 'Filtered laptop damaged',
             'condition' => 'good',
-            'status' => 'damaged',
+            'status' => 'available', 'condition' => 'under_maintenance',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.assets.export', [
