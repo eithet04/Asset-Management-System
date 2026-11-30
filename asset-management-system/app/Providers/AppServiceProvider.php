@@ -9,11 +9,9 @@ use App\Models\AssetPurchaseRecord;
 use App\Models\AssetRequest;
 use App\Models\AssetReturn;
 use App\Models\AssetReturnRequest;
-use App\Models\AssetTransfer;
 use App\Models\AssetVerificationItem;
 use App\Models\AssetVerificationSession;
 use App\Models\AssetWarranty;
-use App\Models\PurchaseMaster;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Department;
@@ -21,6 +19,7 @@ use App\Models\Employee;
 use App\Models\Location;
 use App\Models\MaintenanceHistory;
 use App\Models\MaintenanceRecord;
+use App\Models\PurchaseMaster;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\WarrantyClaim;
@@ -53,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
 
         foreach ([
             Asset::class, AssetAssignment::class, AssetDisposal::class, AssetPurchaseRecord::class, AssetRequest::class,
-            AssetReturn::class, AssetReturnRequest::class, AssetTransfer::class, AssetVerificationItem::class,
+            AssetReturn::class, AssetReturnRequest::class, AssetVerificationItem::class,
             AssetVerificationSession::class, AssetWarranty::class, PurchaseMaster::class, Category::class, CompanySetting::class,
             Department::class, Employee::class, Location::class, MaintenanceHistory::class, MaintenanceRecord::class,
             Role::class, User::class, WarrantyClaim::class,

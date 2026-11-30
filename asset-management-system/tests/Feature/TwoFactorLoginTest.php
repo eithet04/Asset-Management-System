@@ -41,6 +41,22 @@ class TwoFactorLoginTest extends TestCase
         $this->assertNull(session(SendLoginCode::SESSION_KEY));
     }
 
+    public function test_code_field_and_server_accept_exactly_six_digits(): void
+    {
+        Notification::fake();
+        $this->employee();
+        $this->signIn('worker@gmail.com');
+        $this->get(route('login.verify'))->assertOk()
+            ->assertSee('inputmode="numeric"', false)
+            ->assertSee('maxlength="6"', false)
+            ->assertSee('pattern="[0-9]{6}"', false)
+            ->assertSee('data-six-digit-code', false);
+        foreach (['12345', '1234567', '12ab34', '123 456'] as $code) {
+            $this->post(route('login.verify.store'), ['code' => $code])->assertSessionHasErrors('code');
+        }
+        $this->assertGuest();
+    }
+
     public function test_a_wrong_code_counts_down_and_five_wrong_codes_start_over(): void
     {
         Notification::fake();

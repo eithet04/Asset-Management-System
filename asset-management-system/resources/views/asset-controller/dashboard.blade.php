@@ -1,5 +1,5 @@
 @php
-    $activityTypes = ['registered' => 'Asset registered', 'assigned' => 'Asset assigned', 'returned' => 'Asset returned', 'transferred' => 'Asset transferred', 'status_changed' => 'Status or condition updated', 'updated' => 'Asset information updated'];
+    $activityTypes = ['assigned' => 'Asset assigned', 'returned' => 'Asset returned', 'transferred' => 'Asset transferred', 'disposed' => 'Asset disposed', 'status_changed' => 'Status or condition updated', 'updated' => 'Asset information updated'];
     $statusLabel = fn (?string $status) => $status ? ucfirst(str_replace('_', ' ', $status)) : '—';
 @endphp
 
@@ -59,7 +59,7 @@
 
         @foreach ($activities as $activity)
             <x-dialog :id="'activity-'.$activity->id" title="Activity details" :description="($activity->asset?->asset_code ?? '').' · '.$activity->occurred_at?->format('M j, Y H:i')">
-                <p>{{ \App\Support\ActivityText::description($activity->description) }}</p>
+                <p>{{ \App\Support\ActivityText::description($activity->description, $activity->details) }}</p>
                 @if ($activity->details)
                     <dl class="ui-details">
                         @foreach ($activity->details as $key => $value)

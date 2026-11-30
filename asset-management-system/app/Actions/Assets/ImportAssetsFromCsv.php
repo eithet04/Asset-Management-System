@@ -3,6 +3,7 @@
 namespace App\Actions\Assets;
 
 use App\Models\Asset;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Location;
 use Illuminate\Http\UploadedFile;
@@ -106,7 +107,7 @@ class ImportAssetsFromCsv
                     $value = trim((string) ($csvRow[$columnIndex] ?? ''));
 
                     if ($field === 'condition' && $value !== '') {
-                        $value = mb_strtolower($value);
+                        $value = preg_replace('/[\s-]+/u', '_', mb_strtolower($value)) ?? $value;
                     }
 
                     $data[$field] = $value === '' ? null : $value;
@@ -136,7 +137,7 @@ class ImportAssetsFromCsv
                 'purchase_date' => ['nullable', 'date'],
                 'purchase_cost' => ['nullable', 'numeric', 'min:0'],
                 'warranty_expiry_date' => ['nullable', 'date'],
-                'condition' => ['required', Rule::in(['good', 'fair', 'poor'])],
+                'condition' => ['required', Rule::in(Asset::CONDITIONS)],
                 'status' => ['required', 'string', 'max:255'],
                 'brand' => ['nullable', 'string', 'max:255'],
                 'model' => ['nullable', 'string', 'max:255'],
@@ -181,10 +182,10 @@ class ImportAssetsFromCsv
             $data = $row['data'];
             $data['status'] = preg_replace('/[\s-]+/u', '_', mb_strtolower($data['status'])) ?? $data['status'];
 
-            if (! in_array($data['status'], ['available', 'under_maintenance', 'damaged', 'disposed'], true)) {
+            if (! in_array($data['status'], ['available', 'disposed'], true)) {
                 $errors[] = $data['status'] === 'assigned'
                     ? "Row {$row['line']}: Assigned assets must be registered through the assignment workflow."
-                    : "Row {$row['line']}: Status must be Available, Under maintenance, Damaged, or Disposed.";
+                    : "Row {$row['line']}: Status must be Available or Disposed. Under maintenance is a condition.";
             }
 
             $category = $categoriesByName->get(mb_strtolower($data['category']));
@@ -280,6 +281,11 @@ class ImportAssetsFromCsv
                     'condition' => $row['data']['condition'],
                     'status' => $row['data']['status'],
                     'brand' => $row['data']['brand'] ?? null,
+                    'brand_id' => filled($row['data']['brand'] ?? null)
+                        ? Brand::query()->firstOrCreate(
+                            ['normalized_name' => Brand::normalize($row['data']['brand'])],
+                            ['name' => trim(preg_replace('/\s+/u', ' ', $row['data']['brand'])), 'is_active' => true]
+                        )->id : null,
                     'model' => $row['data']['model'] ?? null,
                 ], $userId);
             }

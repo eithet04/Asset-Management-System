@@ -84,11 +84,11 @@ class Employee extends Model
 
     public function transfersFrom(): HasMany
     {
-        return $this->hasMany(AssetTransfer::class, 'from_employee_id');
+        return $this->hasMany(AssetAssignment::class, 'employee_id')->whereHas('nextAssignments', fn ($query) => $query->where('source_action', 'TRANSFER'));
     }
 
     public function transfersTo(): HasMany
     {
-        return $this->hasMany(AssetTransfer::class, 'to_employee_id');
+        return $this->hasMany(AssetAssignment::class, 'employee_id')->where('source_action', 'TRANSFER');
     }
 }

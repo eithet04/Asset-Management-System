@@ -16,15 +16,14 @@
 
     <section class="ui-stat-grid" aria-label="IT asset statistics">
         @php
-            $damagedCount = (int) $statusCounts->get('damaged', 0);
-            $poorCount = (int) $conditionCounts->get('poor', 0);
+            $damagedCount = (int) $conditionCounts->get('damaged', 0);
             $pendingWork = (int) $maintenanceCounts->get('requested', 0);
             $workInProgress = (int) $maintenanceCounts->get('in_progress', 0);
             $awaitingReceipt = (int) $maintenanceCounts->get('awaiting_receipt', 0);
         @endphp
         <x-stat-card label="IT assets" :value="number_format($statusCounts->sum())" icon="assets" :hint="number_format((int) $statusCounts->get('assigned', 0)).' in use'" :href="route('it.assets')" />
-        <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Ready for use" :href="route('it.assets', ['status' => 'available'])" />
-        <x-stat-card label="Needs attention" :value="number_format($damagedCount + $poorCount)" icon="alert" :tone="$damagedCount + $poorCount > 0 ? 'danger' : 'neutral'" :hint="$damagedCount.' damaged · '.$poorCount.' in poor condition'" :href="route('it.assets', ['status' => 'damaged'])" />
+        <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Not currently assigned" :href="route('it.assets', ['status' => 'available'])" />
+        <x-stat-card label="Damaged condition" :value="number_format($damagedCount)" icon="alert" :tone="$damagedCount > 0 ? 'danger' : 'neutral'" :hint="$damagedCount.' in damaged condition'" :href="route('it.assets', ['condition' => 'damaged'])" />
         <x-stat-card label="Assigned maintenance" :value="number_format($pendingWork + $workInProgress + $awaitingReceipt)" icon="maintenance" tone="warning" :hint="$pendingWork.' waiting · '.$workInProgress.' in progress · '.$awaitingReceipt.' returned for receipt'" :href="route('operations.maintenance')" />
     </section>
 

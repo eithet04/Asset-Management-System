@@ -28,6 +28,16 @@
 @endif
 
 <x-table caption="User accounts">
+    <x-slot:toolbar>
+        <form class="ui-filters" method="GET" action="{{ route('admin.users') }}">
+            <x-form.field name="q" label="Search" type="search" :value="$userFilters['q'] ?? ''" placeholder="Name, email or employee code" />
+            <x-form.field name="role_id" label="Role" type="select" :options="$roleOptions" :value="$userFilters['role_id'] ?? ''" placeholder="All roles" />
+            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" :value="$userFilters['department_id'] ?? ''" placeholder="All departments" />
+            <x-form.field name="access" label="Access" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$userFilters['access'] ?? ''" placeholder="All access" />
+            <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
+            <a class="ui-btn ui-btn-ghost" href="{{ route('admin.users') }}">Clear</a>
+        </form>
+    </x-slot:toolbar>
     <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
         @forelse ($users as $user)
@@ -50,7 +60,7 @@
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="5" title="No user accounts found." icon="users" />
+            <x-table.empty colspan="5" title="No users match these filters." icon="users" />
         @endforelse
     </tbody>
 </x-table>
@@ -72,6 +82,10 @@
         <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." hint="Myanmar mobile number." />
         <x-form.field :scope="$scope" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" :value="$user->role_id" />
         <x-form.field :scope="$scope" name="department_id" label="Department" type="select" :options="$departmentOptions" placeholder="Not assigned" :value="$user->employee?->department_id" />
+        @if ($user->employee)
+            <x-form.field :scope="$scope" name="employee_code" label="Employee code" :value="$user->employee->employee_code" required maxlength="255" />
+            <x-form.field :scope="$scope" name="employment_status" label="Employment status" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$user->employee->employment_status" required hint="Changing employment status preserves all assignment history. Account access is managed separately." />
+        @endif
         <x-form.field :scope="$scope" name="is_active" label="Access" type="select" :options="$activeOptions" :value="$user->is_active ? '1' : '0'" />
     </x-dialog-form>
 @endforeach

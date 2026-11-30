@@ -10,7 +10,7 @@
     </x-page-header>
 
     <x-card title="Asset details" description="What you can see here depends on your viewer permissions.">
-        <x-slot:actions><x-badge :status="$asset->status" /></x-slot:actions>
+        <x-slot:actions><x-badge :status="$asset->display_status" /></x-slot:actions>
         <dl class="ui-details">
             <div><dt>Asset code</dt><dd>{{ $asset->asset_code }}</dd></div>
             <div><dt>Asset name</dt><dd>{{ $asset->name }}</dd></div>
@@ -20,12 +20,13 @@
             <div><dt>Department</dt><dd>{{ $departmentName ?? '—' }}</dd></div>
             <div><dt>Location</dt><dd>{{ $asset->location?->name ?? '—' }}</dd></div>
             <div><dt>Current condition</dt><dd><x-badge :status="$asset->condition" /></dd></div>
-            <div><dt>Current status</dt><dd><x-badge :status="$asset->status" /></dd></div>
+            <div><dt>Current status</dt><dd><x-badge :status="$asset->display_status" /></dd></div>
             @if ($canViewCurrentHolder)<div><dt>Current holder</dt><dd>{{ $asset->currentEmployee?->user?->name ?? 'Unassigned' }}</dd></div>@endif
         </dl>
     </x-card>
 
     @if ($canViewHistory)
+        <p><a class="ui-btn ui-btn-secondary" href="{{ route('assets.lifecycle', $asset) }}">View lifecycle timeline</a></p>
         <x-card title="Asset history" description="Status and condition changes recorded for this asset.">
             @if ($asset->statusHistories->isNotEmpty())
                 <ul class="ui-feed">
@@ -33,8 +34,8 @@
                         <li>
                             <span class="ui-feed-dot" aria-hidden="true"></span>
                             <div>
-                                <span class="ui-cell-main">{{ ucwords(str_replace('_', ' ', $history->new_status)) }} · {{ ucfirst($history->new_condition) }}</span>
-                                <span class="ui-cell-sub">{{ ucfirst(str_replace('_', ' ', $history->old_status)) }} / {{ ucfirst($history->old_condition) }} → {{ ucfirst(str_replace('_', ' ', $history->new_status)) }} / {{ ucfirst($history->new_condition) }}</span>
+                                <span class="ui-cell-main">{{ ucwords(str_replace('_', ' ', $history->new_status)) }} · {{ ucfirst(str_replace('_', ' ', $history->new_condition)) }}</span>
+                                <span class="ui-cell-sub">{{ ucfirst(str_replace('_', ' ', $history->old_status)) }} / {{ ucfirst(str_replace('_', ' ', $history->old_condition)) }} → {{ ucfirst(str_replace('_', ' ', $history->new_status)) }} / {{ ucfirst(str_replace('_', ' ', $history->new_condition)) }}</span>
                                 @if ($history->remarks)<span class="ui-cell-sub">{{ $history->remarks }}</span>@endif
                             </div>
                             <time>{{ $history->changed_at?->format('M j, Y · g:i A') }}</time>
@@ -46,7 +47,7 @@
                     @foreach ($asset->activities as $activity)
                         <li>
                             <span class="ui-feed-dot" aria-hidden="true"></span>
-                            <div><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($activity->description) ?: 'Asset activity recorded.' }}</span></div>
+                            <div><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($activity->description, $activity->details) ?: 'Asset activity recorded.' }}</span></div>
                             <time>{{ $activity->occurred_at?->format('M j, Y · g:i A') }}</time>
                         </li>
                     @endforeach

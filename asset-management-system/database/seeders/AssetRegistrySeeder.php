@@ -92,11 +92,11 @@ class AssetRegistrySeeder extends Seeder
                 ? 'code:'.$row['location_code']
                 : ($row['location_name'] ? 'name:'.$row['location_name'] : null);
 
-            Asset::query()->updateOrCreate(
+            $asset = Asset::query()->updateOrCreate(
                 ['asset_code' => $row['asset_code']],
                 [
                     'category_id' => $categoryIds[$row['category_code']],
-                    'location_id' => $locationKey ? ($locationIds[$locationKey] ?? null) : null,
+                    'location_id' => ! $row['current_employee_code'] && $locationKey ? ($locationIds[$locationKey] ?? null) : null,
                     'current_employee_id' => $row['current_employee_code']
                         ? ($employeeIds[$row['current_employee_code']] ?? null)
                         : null,
@@ -112,6 +112,16 @@ class AssetRegistrySeeder extends Seeder
                     'description' => $row['description'],
                 ],
             );
+            if ($asset->status === 'assigned' && ($asset->current_employee_id || $asset->location_id)
+                && ! $asset->assignments()->whereNull('closed_at')->exists()) {
+                $asset->assignments()->create([
+                    'employee_id' => $asset->current_employee_id,
+                    'location_id' => $asset->current_employee_id ? null : $asset->location_id,
+                    'assignment_type' => $asset->current_employee_id ? 'employee' : 'location',
+                    'source_action' => 'INITIAL_ASSIGNMENT',
+                    'assigned_at' => now(), 'remarks' => 'Initial seeded assignment.',
+                ]);
+            }
         }
     }
 

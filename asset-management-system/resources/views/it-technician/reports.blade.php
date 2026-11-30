@@ -55,7 +55,7 @@
                 @forelse ($rows as $row)
                     <tr>
                         <td><span class="ui-cell-main">#{{ $row->id }}</span><span class="ui-cell-sub">{{ $row->reported_at?->format('M j, Y') }} · {{ $row->createdBy?->name ?? '—' }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->asset?->name }} <span class="ui-code">{{ $row->asset?->asset_code }}</span></span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($row->description) }}</span></td>
+                        <td><span class="ui-cell-main">{{ $row->asset?->name }} <span class="ui-code">{{ $row->asset?->asset_code }}</span></span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($row->description, $row->details) }}</span></td>
                         <td>{{ $row->assignedTo?->name ?? 'Unassigned' }}</td>
                         <td><x-badge :status="$row->status" /></td>
                         <td class="ui-col-num">{{ $row->cost ?? '—' }}</td>
@@ -75,7 +75,7 @@
                         <td><span class="ui-code">{{ $row->serial_number ?? '—' }}</span></td>
                         <td>{{ $row->currentEmployee?->department?->name ?? $row->currentAssignment?->department?->name ?? '—' }}</td>
                         <td>{{ $row->location?->name ?? '—' }}</td>
-                        <td><x-badge :status="$row->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($row->condition) }}</span></td>
+                        <td><x-badge :status="$row->display_status" /><span class="ui-cell-sub">Condition: {{ ucfirst(str_replace('_', ' ', $row->condition)) }}</span></td>
                     </tr>
                 @empty
                     <x-table.empty colspan="6" title="No IT assets found." />

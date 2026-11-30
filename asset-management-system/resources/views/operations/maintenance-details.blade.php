@@ -23,7 +23,7 @@
                 @if ($record->technical_notes)<div><dt>Technical notes</dt><dd>{{ $record->technical_notes }}</dd></div>@endif
                 @if ($record->replaced_parts)<div><dt>Replaced parts</dt><dd>{{ $record->replaced_parts }}</dd></div>@endif
                 @if ($record->cost !== null)<div><dt>Repair cost</dt><dd>{{ number_format((float) $record->cost, 2) }}</dd></div>@endif
-                @if ($record->returned_at)<div><dt>Returned by IT</dt><dd>{{ $record->assignedTo?->name }} · {{ $record->returned_at->format('M j, Y H:i') }}. Asset remains Damaged until receipt is confirmed.</dd></div>@endif
+                @if ($record->returned_at)<div><dt>Returned by IT</dt><dd>{{ $record->assignedTo?->name }} · {{ $record->returned_at->format('M j, Y H:i') }}. Asset remains Under maintenance until receipt is confirmed.</dd></div>@endif
                 @if ($record->received_at)<div><dt>Receipt confirmed by</dt><dd>{{ $record->receivedBy?->name }} · {{ $record->received_at->format('M j, Y H:i') }}</dd></div>@endif
                 @if ($record->handover_remarks)<div><dt>Handover remarks</dt><dd>{{ $record->handover_remarks }}</dd></div>@endif
             </dl>
@@ -35,7 +35,7 @@
                     @csrf @method('PUT')
                     <x-form.field name="status" label="Progress" type="select" required :options="['in_progress' => 'In progress', 'awaiting_receipt' => 'Repair complete · return to Admin / Asset Controller']" :value="$record->status" />
                     <x-form.field name="outcome" label="Repair outcome" type="select" :options="\App\Models\MaintenanceRecord::OUTCOMES" :value="$record->outcome" placeholder="Choose at completion" />
-                    <x-form.field name="condition" label="Final condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" :value="$record->final_condition" placeholder="Choose at completion" />
+                    <x-form.field name="condition" label="Final condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged']" :value="$record->final_condition" placeholder="Choose at completion" />
                     <x-form.field name="cost" label="Repair cost" type="number" min="0" step="0.01" :value="$record->cost" />
                     <x-form.field name="repair_description" label="Repair performed" type="textarea" maxlength="5000" :value="$record->repair_description" :wide="true" />
                     <x-form.field name="technical_notes" label="Technical notes / progress" type="textarea" required minlength="3" maxlength="5000" :value="$record->technical_notes" :wide="true" />

@@ -12,7 +12,7 @@
 
     <form class="auth-form auth-otp" method="POST" action="{{ route('login.verify.store') }}">
         @csrf
-        <x-form.field name="code" label="Sign-in code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="000000" required autofocus />
+        <x-form.field name="code" label="Sign-in code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" data-six-digit-code placeholder="000000" required autofocus />
         <button class="ui-btn ui-btn-primary auth-submit" type="submit">Verify and sign in</button>
     </form>
 
@@ -31,6 +31,11 @@
     </form>
 
     <script>
+        const codeInput = document.querySelector('[data-six-digit-code]');
+        codeInput?.addEventListener('input', () => {
+            const digits = codeInput.value.replace(/\D/g, '').slice(0, 6);
+            if (codeInput.value !== digits) codeInput.value = digits;
+        });
         // Count down until a new code may be sent, then enable the buttons.
         (() => {
             const buttons = document.querySelectorAll('[data-resend-in]');

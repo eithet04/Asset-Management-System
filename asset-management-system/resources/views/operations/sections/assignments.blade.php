@@ -1,6 +1,10 @@
 @php
     // Phase 11: one page for assignments, returns, transfers and asset requests. Tabs follow the role.
-    $operationTabs = ['assignment-history' => 'Assignments', 'returns' => 'Record a return', 'return-history' => 'Return history'];
+    $operationTabs = ['assignment-history' => 'Assignments'];
+    if ($canRecordReturns) {
+        $operationTabs['returns'] = 'Record a return';
+    }
+    $operationTabs['return-history'] = 'Return history';
     $operationCounts = ['returns' => $openAssignments->count()];
     if ($showTransfers) {
         $operationTabs['transfers'] = 'Transfers';
@@ -26,20 +30,45 @@
 
 <x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
     <x-table caption="Assignment history">
-        <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Returned</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <x-slot:toolbar>
+            <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#assignment-history">
+                <x-form.field name="asset_id" label="Asset" type="select" :options="$assignmentAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" placeholder="All assets" :value="$assignmentFilters['asset_id'] ?? ''" />
+                <button class="ui-btn ui-btn-primary" type="submit">Filter history</button>
+                <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#assignment-history">Clear</a>
+            </form>
+        </x-slot:toolbar>
+        <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Assignment state</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
             @forelse ($assignments as $assignment)
                 <tr>
                     <td><x-asset-cell :asset="$assignment->asset" /></td>
-                    <td><span class="ui-cell-main">{{ $assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ ucfirst($assignment->assignment_type ?? 'employee') }} assignment</span></td>
+                    <td><span class="ui-cell-main">{{ $assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->source_action === 'TRANSFER' ? 'Transfer assignment' : 'Initial assignment' }} ? {{ ucfirst($assignment->assignment_type ?? 'employee') }}</span></td>
                     <td><span class="ui-cell-main">{{ $assignment->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $assignment->assignedBy?->name ?? '—' }}</span></td>
-                    <td>@if ($assignment->closed_at){{ $assignment->closed_at->format('M j, Y') }}@else<x-badge tone="primary">Active</x-badge>@endif</td>
+                    <td>
+                        @if ($next = $assignment->nextAssignments->first())
+                            <x-badge tone="info">Transferred out</x-badge>
+                            <span class="ui-cell-sub">To {{ $next->employee ? $formatName($next->employee) : $next->location?->name }} ? {{ $assignment->closed_at?->format('M j, Y H:i') }}</span>
+                        @elseif ($assignment->closed_at)
+                            <x-badge tone="neutral">{{ $assignment->assetReturn ? 'Returned' : 'Closed' }}</x-badge>
+                            <span class="ui-cell-sub">{{ $assignment->closed_at->format('M j, Y H:i') }}</span>
+                        @else
+                            <x-badge tone="primary">Active</x-badge>
+                        @endif
+                        @if ($assignment->source_action === 'TRANSFER')
+                            <span class="ui-cell-sub">From {{ $assignment->previousAssignment?->employee ? $formatName($assignment->previousAssignment->employee) : ($assignment->previousAssignment?->location?->name ?? 'Unassigned') }}</span>
+                            <span class="ui-cell-sub">{{ $assignment->transfer_reason }}</span>
+                        @endif
+                    </td>
                     <td class="ui-col-actions">
                         <div class="ui-actions">
+                            @if ($assignment->source_action !== 'TRANSFER' && $assignment->nextAssignments->isEmpty())
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-assignment-{{ $assignment->id }}">Edit</button>
                             @unless ($assignment->assetReturn)
                                 <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" label="Undo" title="Undo this assignment?" confirm="Use this only to fix a mistake. The record is removed and the asset goes back to Available. To take an asset back from someone, use Record a return instead." />
                             @endunless
+                            @else
+                                <span class="ui-cell-sub">Transfer history</span>
+                            @endif
                         </div>
                     </td>
                 </tr>
@@ -59,7 +88,7 @@
     @include('operations.sections.requests')
 @endif
 
-<x-dialog-form id="assign-asset" title="Assign an available asset" description="Only assets marked Available can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
+<x-dialog-form id="assign-asset" title="Assign an available asset" description="Only unassigned assets in Good or Fair condition can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
     <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" data-searchable :wide="true" required
         :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' — '.$asset->name])->all()" placeholder="Select an available asset" />
     <x-form.field scope="assign-asset" name="assignment_type" label="Assign to" type="select" :options="['employee' => 'Employee', 'location' => 'Location']" required :wide="true" />
@@ -79,23 +108,7 @@
     <x-form.field scope="assign-asset" name="remarks" label="Remarks" maxlength="5000" :wide="true" />
 </x-dialog-form>
 
-<script>
-document.addEventListener('change', (event) => {
-    if (event.target.name !== 'assignment_type') return;
-    updateAssignmentTarget(event.target.form, event.target.value);
-});
-function updateAssignmentTarget(form, type) {
-    form?.querySelectorAll('[data-assignment-target]').forEach((group) => {
-        const active = group.dataset.assignmentTarget === type;
-        group.hidden = !active;
-        group.querySelectorAll('select,input,textarea').forEach((field) => {
-            field.disabled = !active;
-            field.required = active;
-        });
-    });
-}
-document.querySelectorAll('#assign-asset [name="assignment_type"]').forEach((field) => updateAssignmentTarget(field.form, field.value));
-</script>
+
 
 @foreach ($assignments as $assignment)
     @php($scope = 'edit-assignment-'.$assignment->id)
@@ -104,3 +117,5 @@ document.querySelectorAll('#assign-asset [name="assignment_type"]').forEach((fie
         <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$assignment->remarks" maxlength="5000" :wide="true" />
     </x-dialog-form>
 @endforeach
+
+@include('operations.partials.assignment-target-script')

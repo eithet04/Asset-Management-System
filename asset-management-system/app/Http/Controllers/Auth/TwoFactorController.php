@@ -42,7 +42,6 @@ class TwoFactorController extends Controller
         if ($user === null) {
             return $this->restart($request);
         }
-        $request->merge(['code' => preg_replace('/\D/', '', (string) $request->input('code'))]);
         $request->validate(['code' => ['required', 'digits:6']], [
             'code.required' => 'Enter the 6-digit code.',
             'code.digits' => 'The code has 6 digits.',

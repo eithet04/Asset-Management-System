@@ -4,7 +4,7 @@
 
 @section('content')
     @php
-        $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'damaged' => 'Damaged', 'disposed' => 'Disposed'];
+        $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'disposed' => 'Disposed'];
     @endphp
 
     <x-page-header title="Assets" :description="number_format($assets->total()).' assets you can view. Read-only.'" />
@@ -24,7 +24,7 @@
                     <x-slot:more>
                         <x-form.field name="department" label="Department" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="All departments" :value="$filters['department'] ?? ''" id="filter-department" />
                         <x-form.field name="location" label="Location" type="select" :options="$locations->pluck('name', 'id')->all()" placeholder="All locations" :value="$filters['location'] ?? ''" id="filter-location" />
-                        <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
+                        <x-form.field name="condition" label="Condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance']" placeholder="All conditions" :value="$filters['condition'] ?? ''" id="filter-condition" />
                     </x-slot:more>
                 </x-filter-bar>
             </x-slot:toolbar>
@@ -36,7 +36,7 @@
                         <td>{{ $asset->category?->name ?? '—' }}</td>
                         <td>{{ $asset->currentEmployee?->department?->name ?? $asset->currentAssignment?->department?->name ?? '—' }}</td>
                         <td>{{ $asset->location?->name ?? '—' }}</td>
-                        <td><x-badge :status="$asset->status" /><span class="ui-cell-sub">Condition: {{ ucfirst($asset->condition) }}</span></td>
+                        <td><x-badge :status="$asset->display_status" /><span class="ui-cell-sub">Condition: {{ ucfirst(str_replace('_', ' ', $asset->condition)) }}</span></td>
                         <td class="ui-col-actions"><a class="ui-btn ui-btn-ghost ui-btn-sm" href="{{ route('viewer.assets.show', $asset) }}">View details</a></td>
                     </tr>
                 @empty

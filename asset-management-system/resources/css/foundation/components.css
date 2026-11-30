@@ -159,7 +159,7 @@
 .purchase-items-heading > div { flex: 1; }
 .purchase-items-list { display: grid; gap: var(--space-3); min-width: 0; }
 .purchase-line-card .ui-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.purchase-line-card .ui-field { min-width: 0; }
+.purchase-line-card .ui-field { min-width: 0; align-self: start; align-content: start; }
 .purchase-line-heading strong { font-size: var(--text-base); }
 .purchase-line-heading .ui-btn { color: var(--color-muted); }
 .purchase-line-heading .ui-btn:hover { color: var(--color-ink); }
@@ -944,6 +944,9 @@ textarea.ui-control {
 
 /* Shared form finish: dialog, page, and account forms use the same controls. */
 .ui-field { gap: var(--space-2); }
+.brand-picker { min-width: 0; }
+.brand-picker [data-brand-search] { min-height: 36px; font-size: var(--text-sm); }
+.brand-picker-add { justify-self: start; font-size: var(--text-xs); }
 .ui-label { font-weight: 600; line-height: 1.35; }
 .ui-control {
     min-height: 42px;

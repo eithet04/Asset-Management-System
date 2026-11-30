@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'received_by_user_id',
     'returned_at',
     'returned_condition',
+    'return_location_id',
     'next_status',
     'remarks',
 ])]
@@ -30,6 +31,11 @@ class AssetReturn extends Model
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class);
+    }
+
+    public function returnLocation(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'return_location_id');
     }
 
     public function receivedBy(): BelongsTo

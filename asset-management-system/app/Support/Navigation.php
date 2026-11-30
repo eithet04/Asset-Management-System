@@ -132,13 +132,16 @@ final class Navigation
             self::link('Disposals', 'disposals', 'operations.disposals'),
         ]);
 
-        return match ($role) {
+        $menu = match ($role) {
             User::ROLE_ADMIN => [
                 $dashboard('admin.dashboard'),
                 $notifications,
                 self::group('Assets', 'assets', [
                     self::link('Asset register', 'assets', 'operations.assets'),
+                    self::link('Stock by model', 'assets', 'operations.stock-by-model'),
                     self::link('Items', 'categories', 'operations.categories'),
+                    self::link('Brands', 'categories', 'operations.brands'),
+                    self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports', 'operations.consumables.import.index']]),
                     self::link('Status & condition', 'status', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
                 ]),
@@ -162,6 +165,7 @@ final class Navigation
                     self::link('Employee assets', 'people', 'operations.people'),
                 ]),
                 $managerOperations,
+                self::link('Consumables received', 'assets', 'operations.my-consumables'),
                 $purchasing,
                 $reports,
                 self::link('Audit Logs', 'history', 'audit-logs'),
@@ -171,8 +175,11 @@ final class Navigation
                 $notifications,
                 self::group('Assets', 'assets', [
                     self::link('Asset register', 'assets', 'operations.assets'),
+                    self::link('Stock by model', 'assets', 'operations.stock-by-model'),
                     self::link('Register an asset', 'plus', 'operations.assets', ['fragment' => 'register-asset']),
                     self::link('Items', 'categories', 'operations.categories'),
+                    self::link('Brands', 'categories', 'operations.brands'),
+                    self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports', 'operations.consumables.import.index']]),
                     self::link('Status & condition', 'status', 'operations.status'),
                 ]),
                 $dailyOperations,
@@ -182,12 +189,13 @@ final class Navigation
             ],
             User::ROLE_EMPLOYEE => [
                 $dashboard('employee.dashboard'),
+                self::link('Consumables received', 'assets', 'operations.my-consumables'),
                 self::link('Notifications', 'notifications', 'employee.notifications', ['badge' => 'notifications']),
                 self::group('Requests', 'requests', [
                     self::link('My requests', 'requests', 'employee.requests'),
                     self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                     self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
-                    self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'return-request']),
+                    self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'employee-return']),
                 ]),
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
@@ -224,11 +232,17 @@ final class Navigation
                 $notifications,
                 self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
                 self::link('Purchases', 'purchases', 'operations.purchases'),
+                self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports']]),
                 self::link('Reports', 'reports', 'operations.reports'),
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             default => [],
         };
+        if (! in_array($role, [User::ROLE_EMPLOYEE, User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true) && in_array($role, User::ROLES, true)) {
+            array_splice($menu, 1, 0, [self::link('My assigned assets', 'assets', 'employee.dashboard')]);
+        }
+
+        return $menu;
     }
 
     /**

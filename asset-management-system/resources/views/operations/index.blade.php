@@ -5,8 +5,9 @@
 --}}
 @php
     $role = auth()->user()->role?->slug;
-    $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'damaged' => 'Damaged', 'disposed' => 'Disposed'];
-    $conditionOptions = ['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor'];
+    $canRecordReturns = $role !== 'admin';
+    $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'disposed' => 'Disposed'];
+    $conditionOptions = ['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance'];
     $formatName = fn ($person) => $person ? trim($person->first_name.' '.$person->last_name) : null;
     $descriptions = [
         'assets' => 'Register, search and update every asset in the company register.',
@@ -14,7 +15,7 @@
         'assignments' => 'Give available assets to employees and record returns.',
         'returns' => 'Close active assignments and set each asset’s next status.',
         'transfers' => 'Move an asset to a new holder or location. Every move is kept in the history.',
-        'status' => 'Statuses: Available, Assigned, Under maintenance, Damaged, Disposed. Conditions: Good, Fair, Poor.',
+        'status' => 'Statuses: Available, Assigned, Disposed. Conditions: Good, Fair, Damaged, Under maintenance.',
         'requests' => 'Review requests, inspect existing allocations, assign matching available assets, or cancel with a reason.',
         'my-requests' => 'Ask for equipment and follow each request until it is fulfilled.',
         'my-maintenance' => 'Report a problem with an authorized asset and follow its repair progress.',

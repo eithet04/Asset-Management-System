@@ -192,15 +192,18 @@ class MaintenanceWorkflowController extends Controller
             $record = MaintenanceRecord::query()->lockForUpdate()->findOrFail($maintenanceRecord->id);
             abort_unless($record->status === 'awaiting_receipt', 422, 'This task has not been handed back by IT.');
             $asset = Asset::query()->lockForUpdate()->findOrFail($record->asset_id);
-            abort_unless($asset->status === 'damaged', 422, 'The asset must remain Damaged until receipt is confirmed.');
+            abort_unless($asset->condition === 'under_maintenance', 422, 'The asset condition must remain Under maintenance until receipt is confirmed.');
             $previousAssetStatus = $asset->status;
             $previousCondition = $asset->condition;
-            $newAssetStatus = $record->outcome === 'repaired' ? 'available' : 'damaged';
+            $finalCondition = $record->outcome === 'repaired' ? ($record->final_condition ?? $asset->condition) : 'damaged';
+            abort_if($record->outcome === 'repaired' && ! in_array($finalCondition, Asset::ASSIGNABLE_CONDITIONS, true), 422, 'A repaired asset must have Good or Fair condition.');
+            $newAssetStatus = 'available';
             \App\Models\AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->update(['closed_at' => now()]);
             $asset->update([
                 'status' => $newAssetStatus,
                 'current_employee_id' => null,
-                'condition' => $record->final_condition ?? $asset->condition,
+                'condition' => $finalCondition,
+                'location_id' => null,
                 'updated_by' => $request->user()->id,
             ]);
             if ($previousAssetStatus !== $asset->status || $previousCondition !== $asset->condition) {
@@ -224,12 +227,14 @@ class MaintenanceWorkflowController extends Controller
             ]);
             $this->history($record, 'asset_received_by_controller', $previousStatus, 'completed', $request->user(), $validated['handover_remarks'] ?? null);
             if ($newAssetStatus === 'available') {
-                $this->history($record, 'asset_status_changed_to_available', 'damaged', 'available', $request->user(), $validated['handover_remarks'] ?? null);
+                $this->history($record, 'asset_status_changed_to_available', $previousAssetStatus, 'available', $request->user(), $validated['handover_remarks'] ?? null);
             }
             AssetActivity::query()->create([
                 'asset_id' => $asset->id,
                 'user_id' => $request->user()->id,
                 'action_type' => 'maintenance_received',
+                'previous_status' => $previousAssetStatus, 'new_status' => $asset->status,
+                'previous_condition' => $previousCondition, 'new_condition' => $asset->condition,
                 'description' => "Repaired asset {$asset->asset_code} received; asset status is {$asset->status}.",
                 'details' => ['maintenance_record_id' => $record->id],
                 'occurred_at' => now(),

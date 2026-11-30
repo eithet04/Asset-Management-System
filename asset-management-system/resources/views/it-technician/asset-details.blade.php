@@ -5,6 +5,7 @@
     <x-page-header :title="$asset->name" :description="$asset->asset_code.' · '.($asset->category?->name ?? 'No item assigned')">
         <x-slot:actions>
             <a class="ui-btn ui-btn-secondary" href="{{ route('it.dashboard') }}#asset-overview"><x-icon name="chevron-left" /> Back to IT assets</a>
+            @if ($canViewHistory)<a class="ui-btn ui-btn-secondary" href="{{ route('assets.lifecycle', $asset) }}">Lifecycle timeline</a>@endif
             <a class="ui-btn ui-btn-primary" href="#inspect"><x-icon name="inspection" /> Record inspection</a>
         </x-slot:actions>
     </x-page-header>
@@ -28,7 +29,7 @@
         <x-card title="Condition and status">
             <dl class="ui-details">
                 <div><dt>Current condition</dt><dd><x-badge :status="$asset->condition" /></dd></div>
-                <div><dt>Current status</dt><dd><x-badge :status="$asset->status" /></dd></div>
+                <div><dt>Current status</dt><dd><x-badge :status="$asset->display_status" /></dd></div>
                 <div><dt>Last inspection</dt><dd>{{ $lastInspection?->occurred_at?->format('M j, Y H:i') ?? 'No inspection recorded' }}</dd></div>
                 <div><dt>Last technical note</dt><dd>{{ $lastInspection?->details['technical_notes'] ?? '—' }}</dd></div>
             </dl>
@@ -39,7 +40,7 @@
         <form method="POST" action="{{ route('it.inspections.store', $asset) }}">
             @csrf
             <div class="ui-form-grid">
-                <x-form.field name="condition" label="Updated condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor']" :value="$asset->condition" required />
+                <x-form.field name="condition" label="Updated condition" type="select" :options="['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance']" :value="$asset->condition" required />
                 <x-form.field name="technical_notes" label="Technical notes / reason" type="textarea" maxlength="5000" required :wide="true" />
             </div>
             <div class="ui-form-actions">

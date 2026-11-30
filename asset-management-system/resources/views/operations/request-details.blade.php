@@ -73,7 +73,7 @@
                 <tr>
                     <td class="ui-code">{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td>
                     <td>{{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) ?: '—' }}</td><td class="ui-code">{{ $asset->serial_number ?? '—' }}</td>
-                    <td>{{ $asset->currentAssignment?->assigned_at?->format('M j, Y') ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td><td><x-badge :status="$asset->status" /></td>
+                    <td>{{ $asset->currentAssignment?->assigned_at?->format('M j, Y') ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td><td><x-badge :status="$asset->display_status" /></td>
                 </tr>
             @empty
                 <x-table.empty colspan="8" title="No assets are currently assigned to this requester." />
@@ -88,7 +88,7 @@
             <thead><tr><th>Asset code</th><th>Asset name</th><th>Item</th><th>Brand / model</th><th>Serial number</th><th>Condition</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse ($availableAssets as $asset)
-                    <tr><td class="ui-code">{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) ?: '—' }}</td><td class="ui-code">{{ $asset->serial_number ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td><td><x-badge :status="$asset->status" /></td></tr>
+                    <tr><td class="ui-code">{{ $asset->asset_code }}</td><td>{{ $asset->name }}</td><td>{{ $asset->category?->name ?? '—' }}</td><td>{{ trim(($asset->brand ?? '').' '.($asset->model ?? '')) ?: '—' }}</td><td class="ui-code">{{ $asset->serial_number ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td><td><x-badge :status="$asset->display_status" /></td></tr>
                 @empty
                     <x-table.empty colspan="7" title="No matching assets are available." message="The request cannot be approved until an asset in this item is available." />
                 @endforelse

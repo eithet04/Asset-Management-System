@@ -16,11 +16,34 @@ use App\Http\Controllers\ManagerDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseCsvImportController;
 use App\Http\Controllers\ReportsDashboardController;
+use App\Http\Controllers\BrandController;
+use App\Http\Controllers\AssetLifecycleController;
+use App\Http\Controllers\ConsumableInventoryController;
+use App\Http\Controllers\ConsumableCsvImportController;
+use App\Http\Controllers\MyConsumablesController;
 use App\Http\Controllers\ViewerDashboardController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
+
+Route::middleware('auth')->get('/operations/my-consumables', MyConsumablesController::class)->name('operations.my-consumables');
+
+Route::middleware(['auth', 'role:admin,asset_controller,finance_officer'])->prefix('operations/consumables')->name('operations.consumables.')->group(function (): void {
+    Route::get('/', [ConsumableInventoryController::class, 'index'])->name('index');
+    Route::get('/reports', [ConsumableInventoryController::class, 'reports'])->name('reports');
+    Route::middleware('role:admin,asset_controller')->prefix('import')->name('import.')->group(function (): void {
+        Route::get('/', [ConsumableCsvImportController::class, 'index'])->name('index');
+        Route::get('/template', [ConsumableCsvImportController::class, 'template'])->name('template');
+        Route::post('/preview', [ConsumableCsvImportController::class, 'preview'])->name('preview');
+        Route::post('/confirm', [ConsumableCsvImportController::class, 'confirm'])->name('confirm');
+    });
+    Route::get('/{consumable}', [ConsumableInventoryController::class, 'show'])->name('show');
+    Route::post('/', [ConsumableInventoryController::class, 'store'])->name('store');
+    Route::put('/{consumable}', [ConsumableInventoryController::class, 'update'])->name('update');
+    Route::put('/{consumable}/status', [ConsumableInventoryController::class, 'status'])->name('status');
+    Route::post('/{consumable}/transactions', [ConsumableInventoryController::class, 'transact'])->name('transact');
+});
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthenticationController::class, 'createLogin'])->name('login');
@@ -51,8 +74,17 @@ Route::post('/logout', [AuthenticationController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function (): void {
+    Route::get('/assets/{asset}/lifecycle', [AssetLifecycleController::class, 'show'])->name('assets.lifecycle');
+    Route::get('/operations/brands/options', [BrandController::class, 'options'])->name('operations.brands.options');
     Route::get('/change-password', [FirstPasswordController::class, 'show'])->name('password.change');
     Route::post('/change-password', [FirstPasswordController::class, 'update'])->name('password.change.update');
+});
+
+Route::middleware(['auth', 'role:admin,asset_controller'])->group(function (): void {
+    Route::get('/operations/brands', [BrandController::class, 'index'])->name('operations.brands');
+    Route::post('/operations/brands', [BrandController::class, 'store'])->name('operations.brands.store');
+    Route::put('/operations/brands/{brand}', [BrandController::class, 'update'])->name('operations.brands.update');
+    Route::patch('/operations/brands/{brand}/status', [BrandController::class, 'toggle'])->name('operations.brands.toggle');
 });
 
 Route::middleware(['auth', 'role:admin'])->group(function (): void {
@@ -164,13 +196,19 @@ Route::middleware(['auth', 'role:it_technician'])->prefix('it-technician')->name
 
 Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations')->name('operations.')->group(function (): void {
     Route::get('/assets', [AssetOperationsController::class, 'assetRegistry'])->name('assets');
+    Route::get('/stock-by-model', [AssetOperationsController::class, 'stockByModel'])->name('stock-by-model');
     Route::post('/assets', [AssetOperationsController::class, 'storeAsset'])->name('assets.store');
     Route::put('/assets/{asset}', [AssetOperationsController::class, 'updateAsset'])->name('assets.update');
     Route::get('/categories', [AssetOperationsController::class, 'categories'])->name('categories');
 });
 
-Route::middleware(['auth', 'role:employee'])->group(function (): void {
+// Personal asset workspace for staff roles outside Admin and Asset Controller.
+Route::middleware(['auth', 'role:manager,employee,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer'])->group(function (): void {
     Route::get('/employee', [AssetOperationsController::class, 'employeeDashboard'])->name('employee.dashboard');
+    Route::post('/employee/transfers', [AssetOperationsController::class, 'storeTransfer'])->name('employee.transfers.store');
+});
+
+Route::middleware(['auth', 'role:employee'])->group(function (): void {
     Route::get('/employee/asset-requests', [AssetOperationsController::class, 'index'])
         ->defaults('section', 'my-requests')->name('employee.requests');
     Route::get('/employee/asset-requests/{assetRequest}', [AssetOperationsController::class, 'showRequest'])
@@ -179,10 +217,8 @@ Route::middleware(['auth', 'role:employee'])->group(function (): void {
         ->name('employee.maintenance.show');
     Route::post('/employee/asset-requests', [AssetOperationsController::class, 'storeRequest'])
         ->name('employee.requests.store');
-    Route::post('/employee/return-requests', [AssetOperationsController::class, 'storeEmployeeReturnRequest'])
+    Route::post('/employee/returns', [AssetOperationsController::class, 'storeEmployeeReturn'])
         ->name('employee.returns.store');
-    Route::post('/employee/return-requests/{returnRequest}/cancel', [AssetOperationsController::class, 'cancelEmployeeReturnRequest'])
-        ->name('employee.returns.cancel');
     // Phase 10: an employee reports a problem with an asset they hold; it goes to Admin / the Asset Controller.
     Route::post('/employee/maintenance-reports', [MaintenanceWorkflowController::class, 'report'])
         ->name('employee.maintenance.report');
@@ -221,7 +257,7 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::get('/returns', function (): RedirectResponse {
         session()->reflash();
 
-        return redirect()->to(route('operations.assignments').'#returns');
+        return redirect()->to(route('operations.assignments').(auth()->user()->role?->slug === \App\Models\User::ROLE_ADMIN ? '#return-history' : '#returns'));
     })->name('returns');
     Route::post('/assignments', [AssetOperationsController::class, 'storeAssignment'])->name('assignments.store');
     Route::post('/returns/{assignment}', [AssetOperationsController::class, 'storeReturn'])->name('returns.store');

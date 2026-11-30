@@ -60,6 +60,9 @@ class AssetPolicy
 
     public function viewHistory(User $user, Asset $asset): bool
     {
+        if ($user->role?->slug === User::ROLE_EMPLOYEE) {
+            return $asset->currentEmployee?->user_id === $user->id;
+        }
         return $this->hasAnyRole($user, [
             User::ROLE_ADMIN,
             User::ROLE_MANAGER,

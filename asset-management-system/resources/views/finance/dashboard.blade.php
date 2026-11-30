@@ -28,7 +28,7 @@
                     @forelse ($recentPurchases as $purchase)
                         <tr>
                             <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->received_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $purchase->purchaseMaster->recordedBy?->name ?? '—' }}</span></td>
-                            <td><span class="ui-cell-main">{{ $purchase->quantity > 1 ? $purchase->quantity.' × ' : '' }}{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered</span></td>
+                            <td><span class="ui-cell-main">{{ $purchase->quantity > 1 ? $purchase->quantity.' × ' : '' }}{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ $purchase->registered_assets_count + $purchase->receivedConsumableQuantity() }} of {{ $purchase->quantity }} {{ $purchase->inventory_type === 'consumable' ? 'received' : 'registered' }}</span></td>
                             <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->supplier }}</span><span class="ui-cell-sub">PO {{ $purchase->purchaseMaster->purchase_order_reference ?? '—' }}</span></td>
                             <td class="ui-col-num">{{ $money($purchase->totalCost()) }}</td>
                         </tr>

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Storage;
  * Sends an asset to IT for repair (Phase 10).
  *
  * Either opens a new repair request, or forwards a problem someone reported
- * ($report). The asset shows Damaged while IT has it. IT technicians, admins
+ * ($report). The asset has condition Under maintenance while IT has it. IT technicians, admins
  * and managers are told; the person who reported the problem is told it went to IT.
  * Call it inside a transaction with the asset locked.
  */
@@ -85,18 +85,15 @@ class OpenMaintenanceRequest
             ]);
         }
 
-        if ($asset->status !== 'damaged') {
-            $oldStatus = $asset->status;
-            $asset->update(['status' => 'damaged', 'updated_by' => $sentBy->id]);
+        $previousAssetStatus = $asset->status;
+        $previousCondition = $asset->condition;
+        $asset->update(['condition' => 'under_maintenance', 'updated_by' => $sentBy->id]);
+        if ($previousCondition !== $asset->condition) {
             AssetStatusHistory::query()->create([
-                'asset_id' => $asset->id,
-                'changed_by_user_id' => $sentBy->id,
-                'old_status' => $oldStatus,
-                'new_status' => 'damaged',
-                'old_condition' => $asset->condition,
-                'new_condition' => $asset->condition,
-                'changed_at' => now(),
-                'remarks' => "Sent to IT for repair (maintenance #{$record->id}).",
+                'asset_id' => $asset->id, 'changed_by_user_id' => $sentBy->id,
+                'old_status' => $previousAssetStatus, 'new_status' => $asset->status,
+                'old_condition' => $previousCondition, 'new_condition' => $asset->condition,
+                'changed_at' => now(), 'remarks' => "Sent to IT for repair (maintenance #{$record->id}).",
             ]);
         }
 
@@ -105,6 +102,8 @@ class OpenMaintenanceRequest
             'user_id' => $sentBy->id,
             'action_type' => 'maintenance_requested',
             'description' => "Sent {$asset->asset_code} to IT for repair: {$record->description}",
+            'previous_status' => $previousAssetStatus, 'new_status' => $asset->status,
+            'previous_condition' => $previousCondition, 'new_condition' => $asset->condition,
             'details' => ['maintenance_record_id' => $record->id],
             'occurred_at' => now(),
         ]);

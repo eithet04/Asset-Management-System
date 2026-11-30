@@ -4,6 +4,7 @@ namespace App\Actions\Purchases;
 
 use App\Models\AssetPurchaseRecord;
 use App\Models\Category;
+use App\Models\Brand;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -203,6 +204,9 @@ class PurchaseCsvImport
                 $errors[] = "{$label} cannot exceed 255 characters.";
             }
         }
+        if (($source['brand'] ?? '') !== '' && ! Brand::query()->where('normalized_name', Brand::normalize($source['brand']))->where('is_active', true)->exists()) {
+            $errors[] = 'Brand must match an active brand in Brand Management.';
+        }
 
         $warrantyExpiry = null;
         $warrantyExpiryValue = $source['warranty expiry'] ?? '';
@@ -226,6 +230,7 @@ class PurchaseCsvImport
             'category_id' => $categoryId,
             'item_name' => $itemName,
             'brand' => ($source['brand'] ?? '') !== '' ? $source['brand'] : null,
+            'brand_id' => ($source['brand'] ?? '') !== '' ? Brand::query()->where('normalized_name', Brand::normalize($source['brand']))->value('id') : null,
             'model' => ($source['model'] ?? '') !== '' ? $source['model'] : null,
             'quantity' => $quantity === false ? null : $quantity,
             'purchase_cost' => is_numeric($costText) ? number_format((float) $costText, 2, '.', '') : null,

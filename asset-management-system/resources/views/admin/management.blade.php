@@ -6,7 +6,7 @@
 @php
     $descriptions = [
         'categories' => 'Archive items instead of deleting them, so asset history stays intact.',
-        'locations' => 'Organize assets by office, room or storage area.',
+        'locations' => 'Manage godowns, storerooms, offices and meeting rooms by name.',
         'departments' => 'Manage employee departments while keeping assignment history intact.',
         'users' => 'Create accounts, assign roles, and turn sign-in access on or off.',
         'maintenance' => 'Record a repair, assign a technician and track progress. In-progress work updates the asset status.',

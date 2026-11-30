@@ -6,7 +6,7 @@
 
 @php
     $total = $counts->sum();
-    $statuses = ['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'damaged' => 'Damaged', 'disposed' => 'Disposed'];
+    $statuses = ['available' => 'Available', 'assigned' => 'Assigned', 'under_maintenance' => 'Under maintenance', 'disposed' => 'Disposed'];
 @endphp
 
 @if ($total > 0)

@@ -35,7 +35,7 @@ use RuntimeException;
 
 class ManagementController extends Controller
 {
-    public function index(string $section = 'categories'): View
+    public function index(Request $request, string $section = 'categories'): View
     {
         $pageTitles = [
             'categories' => 'Items',
@@ -48,18 +48,38 @@ class ManagementController extends Controller
 
         abort_unless(isset($pageTitles[$section]), 404);
 
+        $userFilters = $section === 'users' ? $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'role_id' => ['nullable', 'integer', 'exists:roles,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'access' => ['nullable', Rule::in(['active', 'inactive'])],
+        ]) : [];
+
         $data = match ($section) {
             'categories' => [
                 'categories' => Category::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'locations' => [
+                'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
                 'locations' => Location::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'departments' => [
-                'departments' => Department::query()->withCount(['employees', 'assetAssignments'])->orderBy('name')->get(),
+                'departments' => Department::query()->withCount('employees')->withAssignmentCount()->orderBy('name')->get(),
             ],
             'users' => [
-                'users' => User::query()->with(['role', 'employee.department'])->orderBy('name')->get(),
+                'users' => User::query()->with(['role', 'employee.department'])
+                    ->when($userFilters['q'] ?? null, function ($query, string $term): void {
+                        $like = '%'.mb_strtolower($term).'%';
+                        $query->where(fn ($matches) => $matches
+                            ->whereRaw('LOWER(users.name) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(users.email) LIKE ?', [$like])
+                            ->orWhereHas('employee', fn ($employee) => $employee->whereRaw('LOWER(employee_code) LIKE ?', [$like])));
+                    })
+                    ->when($userFilters['role_id'] ?? null, fn ($query, int $id) => $query->where('role_id', $id))
+                    ->when($userFilters['department_id'] ?? null, fn ($query, int $id) => $query->whereHas('employee', fn ($employee) => $employee->where('department_id', $id)))
+                    ->when($userFilters['access'] ?? null, fn ($query, string $access) => $query->where('is_active', $access === 'active'))
+                    ->orderBy('name')->get(),
+                'userFilters' => $userFilters,
                 'roles' => Role::query()->orderBy('name')->get(),
                 'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
             ],
@@ -133,7 +153,7 @@ class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'location_type' => ['required', Rule::in(['office', 'room', 'storage', 'other'])],
+            'department_id' => ['nullable', Rule::exists('departments', 'id')],
         ]);
 
         Location::query()->create($validated);
@@ -145,7 +165,7 @@ class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'location_type' => ['required', Rule::in(['office', 'room', 'storage', 'other'])],
+            'department_id' => ['nullable', Rule::exists('departments', 'id')],
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -211,6 +231,9 @@ class ManagementController extends Controller
 
     public function updateUser(Request $request, User $user): RedirectResponse
     {
+        if ($request->exists('employee_code')) {
+            $request->merge(['employee_code' => mb_strtoupper(trim((string) $request->input('employee_code')))]);
+        }
         $phoneProvided = $request->exists('phone');
         $phone = trim((string) $request->input('phone', ''));
         $request->merge([
@@ -222,6 +245,8 @@ class ManagementController extends Controller
         $validated = $request->validate([
             // Optional in the request; when sent, the same rules as "Add user" (a unique Gmail address).
             'email' => ['sometimes', 'required', 'email', 'max:255', 'ends_with:@gmail.com', Rule::unique('users', 'email')->ignore($user->id)],
+            'employee_code' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('employees', 'employee_code')->ignore($user->employee?->id)],
+            'employment_status' => ['sometimes', 'required', Rule::in(['active', 'inactive'])],
             'role_id' => ['required', 'exists:roles,id'],
             'is_active' => ['required', 'boolean'],
             'department_id' => ['nullable', 'exists:departments,id'],
@@ -279,7 +304,7 @@ class ManagementController extends Controller
             }
             if ($willHaveEmployeeProfile) {
                 $profile = Employee::createForUser($user);
-                $profileFields = [];
+                $profileFields = array_intersect_key($validated, array_flip(['employee_code', 'employment_status']));
                 if (array_key_exists('department_id', $validated)) {
                     $profileFields['department_id'] = $validated['department_id'];
                 }
@@ -612,7 +637,7 @@ class ManagementController extends Controller
             'status' => ['required', Rule::in(['in_progress', 'awaiting_receipt'])],
             'cost' => ['nullable', 'numeric', 'min:0'],
             'outcome' => ['required_if:status,awaiting_receipt', Rule::in(array_keys(MaintenanceRecord::OUTCOMES))],
-            'condition' => ['required_if:status,awaiting_receipt', Rule::in(['good', 'fair', 'poor'])],
+            'condition' => ['required_if:status,awaiting_receipt', Rule::in(['good', 'fair', 'damaged'])],
             'repair_description' => ['required_if:status,awaiting_receipt', 'nullable', 'string', 'min:3', 'max:5000'],
             'technical_notes' => ['required', 'string', 'min:3', 'max:5000'],
             'replaced_parts' => ['nullable', 'string', 'max:2000'],
@@ -624,11 +649,13 @@ class ManagementController extends Controller
             abort_unless(in_array($record->status, ['requested', 'in_progress'], true), 422,
                 'Only your assigned task can be updated.');
             $asset = Asset::query()->lockForUpdate()->findOrFail($record->asset_id);
-            abort_unless($asset->status === 'damaged', 422, 'The asset must stay Damaged while IT has it.');
+            abort_unless($asset->condition === 'under_maintenance', 422, 'The asset condition must stay Under maintenance while IT has it.');
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
             $previousStatus = $record->status;
             $outcome = $validated['status'] === 'awaiting_receipt' ? $validated['outcome'] : null;
+            abort_if($outcome === 'repaired' && ($validated['condition'] ?? null) === 'damaged', 422,
+                'A repaired asset must have Good or Fair condition.');
             $record->update([
                 'cost' => $validated['cost'] ?? $record->cost,
                 'status' => $validated['status'],
@@ -636,7 +663,7 @@ class ManagementController extends Controller
                 'repair_description' => $validated['repair_description'] ?? $record->repair_description,
                 'technical_notes' => $validated['technical_notes'],
                 'replaced_parts' => $validated['replaced_parts'] ?? $record->replaced_parts,
-                'final_condition' => $validated['condition'] ?? $record->final_condition,
+                'final_condition' => $outcome && $outcome !== 'repaired' ? 'damaged' : ($validated['condition'] ?? $record->final_condition),
                 'completed_at' => $validated['status'] === 'awaiting_receipt' ? now() : $record->completed_at,
                 'returned_at' => $validated['status'] === 'awaiting_receipt' ? now() : $record->returned_at,
             ]);
@@ -669,6 +696,8 @@ class ManagementController extends Controller
                 'asset_id' => $asset->id,
                 'user_id' => $request->user()->id,
                 'action_type' => 'maintenance_'.$validated['status'],
+                'previous_status' => $oldStatus, 'new_status' => $asset->status,
+                'previous_condition' => $oldCondition, 'new_condition' => $asset->condition,
                 'description' => "Maintenance record #{$record->id} marked {$validated['status']}".($outcome ? ': '.strtolower((string) $record->outcomeLabel()) : '').'.',
                 'details' => [
                     'maintenance_record_id' => $record->id,
@@ -681,7 +710,7 @@ class ManagementController extends Controller
                 $record,
                 $validated['status'] === 'awaiting_receipt' ? 'Repaired asset returned by IT' : 'Maintenance progress updated',
                 $validated['status'] === 'awaiting_receipt'
-                    ? "IT completed maintenance #{$record->id} for {$asset->asset_code} and returned it. The asset remains Damaged until Admin or Asset Controller confirms receipt."
+                    ? "IT completed maintenance #{$record->id} for {$asset->asset_code} and returned it. The asset remains Under maintenance until Admin or Asset Controller confirms receipt."
                     : "IT updated maintenance #{$record->id} for {$asset->asset_code}: {$record->statusLabel()}.",
             );
         });

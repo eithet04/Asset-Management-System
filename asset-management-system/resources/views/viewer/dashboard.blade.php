@@ -24,12 +24,10 @@
     @if ($canViewStatistics)
         <section class="ui-stat-grid" aria-label="Asset statistics">
             <x-stat-card label="Total assets" :value="number_format($statusCounts->sum())" icon="assets" hint="Across the company inventory" />
-            <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Ready for assignment" />
+            <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Not currently assigned" />
             <x-stat-card label="Assigned" :value="number_format((int) $statusCounts->get('assigned', 0))" icon="assignments" tone="info" hint="Currently in use" />
-            @php
-                $attention = (int) $statusCounts->get('under_maintenance', 0) + (int) $statusCounts->get('damaged', 0);
-            @endphp
-            <x-stat-card label="Needs attention" :value="number_format($attention)" icon="alert" :tone="$attention > 0 ? 'danger' : 'neutral'" :hint="number_format((int) $statusCounts->get('under_maintenance', 0)).' in repair · '.number_format((int) $statusCounts->get('damaged', 0)).' damaged'" />
+            <x-stat-card label="Under maintenance" :value="number_format((int) $conditionCounts->get('under_maintenance', 0))" icon="maintenance" tone="warning" hint="Inspection or repair" />
+            <x-stat-card label="Damaged condition" :value="number_format((int) $conditionCounts->get('damaged', 0))" icon="alert" tone="danger" hint="Not ready for use" />
             <x-stat-card label="Recorded asset value" :value="$dashboardInsights['currency'].' '.number_format($dashboardInsights['assetValue'], 2)" icon="reports" hint="Current assets at recorded acquisition cost" />
             <x-stat-card label="Utilization" :value="number_format($dashboardInsights['utilizationRate'], 1).'%'" icon="assignments" hint="Assigned ÷ available and assigned" />
         </section>

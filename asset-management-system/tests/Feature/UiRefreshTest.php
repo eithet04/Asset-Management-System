@@ -43,7 +43,7 @@ class UiRefreshTest extends TestCase
         $this->assertSame('Returned AST-1; next status: under maintenance.', ActivityText::description('Returned AST-1; next status: under_maintenance.'));
         $this->assertSame(
             ['Previous status: Available', 'Status: Under maintenance'],
-            ActivityText::details(['employee_id' => 3, 'previous_status' => 'available', 'status' => 'under_maintenance', 'note' => null]),
+            ActivityText::details(['employee_id' => 3, 'previous_status' => 'available', 'status' => 'available', 'condition' => 'under_maintenance', 'note' => null]),
         );
     }
 
@@ -76,7 +76,7 @@ class UiRefreshTest extends TestCase
             ->assertSee('More filters')
             ->assertDontSee('>Clear</a>', false);
 
-        $this->actingAs($admin)->get(route('operations.assets', ['condition' => 'poor']))
+        $this->actingAs($admin)->get(route('operations.assets', ['condition' => 'damaged']))
             ->assertOk()
             ->assertDontSee('data-filters-more hidden', false)
             ->assertSee('<span class="ui-count">1</span>', false)
@@ -87,11 +87,11 @@ class UiRefreshTest extends TestCase
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $category = Category::query()->create(['name' => 'Laptop', 'code' => 'LAP', 'is_active' => true]);
-        foreach ([['AST-1', 'Office laptop', 'available'], ['AST-2', 'Spare laptop', 'damaged']] as [$code, $name, $status]) {
+        foreach ([['AST-1', 'Office laptop', 'available'], ['AST-2', 'Spare laptop', 'under_maintenance']] as [$code, $name, $status]) {
             Asset::query()->create(['asset_code' => $code, 'name' => $name, 'category_id' => $category->id, 'status' => $status, 'condition' => 'good']);
         }
 
-        $this->actingAs($admin)->get(route('operations.status', ['status' => 'damaged']))
+        $this->actingAs($admin)->get(route('operations.status', ['status' => 'available', 'condition' => 'under_maintenance']))
             ->assertOk()->assertSee('Spare laptop')->assertDontSee('Office laptop');
         $this->actingAs($admin)->get(route('operations.status', ['q' => 'office']))
             ->assertOk()->assertSee('Office laptop')->assertDontSee('Spare laptop');
