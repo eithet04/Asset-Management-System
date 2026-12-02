@@ -36,6 +36,77 @@ class AssetStateRulesTest extends TestCase
         return Asset::query()->create($overrides + ['category_id' => $category->id, 'asset_code' => 'STATE-'.str()->ulid(), 'name' => 'State laptop', 'status' => 'available', 'condition' => 'good']);
     }
 
+    public function test_manual_condition_update_preserves_status_and_rejects_status_changes(): void
+    {
+        $asset = $this->asset();
+        $this->actingAs($this->actor())->put(route('operations.status.update', $asset), [
+            'condition' => 'fair', 'remarks' => 'Routine inspection.',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame('fair', $asset->fresh()->condition);
+        $this->assertSame('available', $asset->fresh()->status);
+        $this->put(route('operations.status.update', $asset), [
+            'status' => 'assigned', 'condition' => 'fair', 'remarks' => 'Attempt manual status.',
+        ])->assertSessionHasErrors('status');
+        $this->assertSame('available', $asset->fresh()->status);
+    }
+
+    public function test_master_edit_cannot_move_an_available_asset(): void
+    {
+        $source = Location::query()->create(['code' => 'MASTER-SOURCE', 'name' => 'Source']);
+        $destination = Location::query()->create(['code' => 'MASTER-DEST', 'name' => 'Destination']);
+        $asset = $this->asset(['location_id' => $source->id]);
+        $details = ['asset_code' => $asset->asset_code, 'name' => $asset->name,
+            'category_id' => $asset->category_id, 'condition' => 'good', 'location_id' => $destination->id];
+        $this->actingAs($this->actor())->put(route('operations.assets.update', $asset), $details)
+            ->assertSessionHasErrors('location_id');
+        $this->put(route('admin.assets.update', $asset), $details)->assertSessionHasErrors('location_id');
+        $this->assertEquals($source->id, $asset->fresh()->location_id);
+    }
+
+    public function test_warehouse_relocation_uses_location_assignment_and_return(): void
+    {
+        $actor = $this->actor(User::ROLE_ASSET_CONTROLLER);
+        $source = Location::query()->create(['code' => 'WH-SOURCE', 'name' => 'Source warehouse']);
+        $destination = Location::query()->create(['code' => 'WH-DEST', 'name' => 'Destination warehouse']);
+        $asset = $this->asset(['location_id' => $source->id]);
+        $this->actingAs($actor)->post(route('operations.assignments.store'), [
+            'asset_id' => $asset->id, 'assignment_type' => 'location', 'location_id' => $source->id,
+            'assigned_at' => now()->toDateTimeString(), 'remarks' => 'Warehouse relocation.',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $assignment = $asset->assignments()->whereNull('closed_at')->sole();
+        $this->post(route('operations.returns.store', $assignment), [
+            'returned_at' => now()->toDateTimeString(), 'returned_condition' => 'good',
+            'return_location_id' => $destination->id, 'next_status' => 'available',
+            'remarks' => 'Received at destination warehouse.',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame('available', $asset->fresh()->status);
+        $this->assertEquals($destination->id, $asset->fresh()->location_id);
+        $this->assertNotNull($assignment->fresh()->closed_at);
+        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'returned']);
+    }
+
+    public function test_master_edit_rejects_status_changes_on_both_routes(): void
+    {
+        $asset = $this->asset();
+        $details = ['asset_code' => $asset->asset_code, 'name' => $asset->name,
+            'category_id' => $asset->category_id, 'condition' => 'good', 'status' => 'disposed'];
+        $this->actingAs($this->actor());
+        foreach (['operations.assets.update', 'admin.assets.update'] as $route) {
+            $this->put(route($route, $asset), $details)->assertSessionHasErrors('status');
+        }
+        $this->assertSame('available', $asset->fresh()->status);
+        $this->assertDatabaseCount('asset_status_histories', 0);
+    }
+
+    public function test_employee_cannot_manually_update_condition(): void
+    {
+        $asset = $this->asset();
+        $this->actingAs($this->actor(User::ROLE_EMPLOYEE))->put(route('operations.status.update', $asset), [
+            'condition' => 'fair', 'remarks' => 'Attempt unauthorized change.',
+        ])->assertForbidden();
+        $this->assertSame('good', $asset->fresh()->condition);
+    }
+
     public function test_damaged_and_maintenance_conditions_can_be_available_and_storage_is_not_an_assignment(): void
     {
         $admin = $this->actor();

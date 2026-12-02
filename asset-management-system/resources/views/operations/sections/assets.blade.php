@@ -384,7 +384,7 @@
         <x-form.field :scope="$scope" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" :value="$asset->purchase_cost" />
         <x-form.field :scope="$scope" name="warranty_expiry_date" label="Warranty expiry" type="date" :value="$asset->warranty_expiry_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" />
-        <x-form.field :scope="$scope" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="No location" :value="$asset->location_id" />
+        <div class="ui-field"><span class="ui-label">Current location</span><strong>{{ $asset->location?->name ?? 'No location' }}</strong><p class="ui-help">Use assignment and return to change the location.</p></div>
         <x-form.field :scope="$scope" name="description" label="Description" :wide="true" type="textarea" rows="2" :value="$asset->description" />
         <x-form.field :scope="$scope" name="remarks" :wide="true" label="Reason for the change" maxlength="5000" hint="Required when you change the condition. Saved in the asset history." />
     </x-dialog-form>

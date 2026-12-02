@@ -217,6 +217,40 @@ class AdminManagementTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'is_active' => true]);
     }
 
+    public function test_user_cannot_be_deactivated_or_reassigned_while_owning_active_maintenance_tasks(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $technician = $this->createUserWithRole(User::ROLE_IT_TECHNICIAN);
+        $manager = $this->createUserWithRole(User::ROLE_MANAGER);
+        $category = Category::query()->create(['code' => 'MAINT-OWNER', 'name' => 'Maintenance owner']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'MAINT-OWNER-ASSET',
+            'name' => 'Assigned repair asset',
+            'status' => 'available',
+            'condition' => 'under_maintenance',
+        ]);
+        MaintenanceRecord::query()->create([
+            'asset_id' => $asset->id,
+            'created_by_user_id' => $admin->id,
+            'assigned_to_user_id' => $technician->id,
+            'description' => 'Repair is in progress.',
+            'status' => 'in_progress',
+            'reported_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($admin)->from(route('admin.users'))->delete(route('admin.users.destroy', $technician))
+            ->assertRedirect(route('admin.users'))
+            ->assertSessionHasErrors('is_active');
+        $this->put(route('admin.users.update', $technician), [
+            'role_id' => $manager->role_id,
+            'is_active' => true,
+        ])->assertSessionHasErrors('role_id');
+
+        $this->assertTrue($technician->fresh()->is_active);
+        $this->assertSame(User::ROLE_IT_TECHNICIAN, $technician->fresh()->role?->slug);
+    }
+
     public function test_maintenance_records_cannot_be_deleted_and_history_is_retained(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);

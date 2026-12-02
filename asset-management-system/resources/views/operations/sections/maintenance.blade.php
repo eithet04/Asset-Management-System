@@ -32,6 +32,7 @@
                                         @csrf @method('PUT')<button class="ui-btn ui-btn-primary ui-btn-sm" type="submit">Approve</button>
                                     </form>
                                     <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" data-dialog-open="reject-maintenance-{{ $record->id }}">Reject</button>
+                                    <x-delete-button :action="route('operations.records.destroy', ['type' => 'maintenance', 'record' => $record->id])" label="Delete" confirm="Delete this unprocessed maintenance request? Only records without workflow history can be deleted; the record will be soft-deleted." />
                                 </div>
                             </td>
                         </tr>

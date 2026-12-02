@@ -1,19 +1,23 @@
 @php
     $reportTypes = $role === 'department_manager'
         ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee asset allocation', 'available' => 'Available assets', 'movements' => 'Asset movement history', 'department_summary' => 'Department asset summary']
-        : ['assets' => 'Asset register', 'assignments' => 'Assignments', 'available' => 'Available assets', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Movement history'];
+        : ['assets' => 'Asset inventory', 'current_assignments' => 'Current assignments', 'assignments' => 'Assignment history', 'available' => 'Available assets', 'status_condition' => 'Status / condition summary', 'disposals' => 'Disposal records', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Asset activity history'];
     $chartRows = $reportType === 'department_summary' ? collect() : $reportRows->getCollection();
     $chartTitle = match ($reportType) {
         'department_summary' => 'Department overview',
         'department', 'location', 'category' => 'Assets by '.($reportType === 'category' ? 'item' : $reportType),
-        'assignments', 'employee_allocation' => 'Assignment types',
+        'assignments', 'current_assignments', 'employee_allocation' => 'Assignment types',
+        'status_condition' => 'Status and condition',
+        'disposals' => 'Disposal methods',
         'movements' => 'Movement types',
         default => 'Asset status',
     };
     $chartItems = match ($reportType) {
         'department_summary' => collect($departmentSummary)->except('department')->mapWithKeys(fn ($value, $key) => [ucfirst(str_replace('_', ' ', $key)) => (int) $value]),
         'department', 'location', 'category' => $chartRows->mapWithKeys(fn ($row) => [$row->name => (int) ($reportType === 'department' ? $row->assigned_assets_count : $row->assets_count)]),
-        'assignments', 'employee_allocation' => $chartRows->countBy(fn ($row) => ucfirst($row->assignment_type ?? 'employee')),
+        'assignments', 'current_assignments', 'employee_allocation' => $chartRows->countBy(fn ($row) => ucfirst($row->assignment_type ?? 'employee')),
+        'status_condition' => $chartRows->mapWithKeys(fn ($row) => [str($row->status)->headline().' / '.str($row->condition)->headline() => (int) $row->asset_count]),
+        'disposals' => $chartRows->countBy(fn ($row) => ucfirst($row->method ?? 'Not recorded')),
         'movements' => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->action_type))),
         default => $chartRows->countBy(fn ($row) => ucfirst(str_replace('_', ' ', $row->display_status))),
     };
@@ -67,15 +71,37 @@
     </section>
 @else
     <x-table :caption="$reportTypes[$reportType] ?? 'Report'">
-        @if (in_array($reportType, ['assignments', 'employee_allocation'], true))
-            <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Returned</th></tr></thead>
+        @if ($reportType === 'status_condition')
+            <thead><tr><th>Status</th><th>Condition</th><th>Assets</th></tr></thead>
+            <tbody>
+                @forelse ($reportRows as $row)
+                    <tr><td><x-badge :status="$row->status" /></td><td><x-badge :status="$row->condition" /></td><td>{{ number_format($row->asset_count) }}</td></tr>
+                @empty
+                    <x-table.empty colspan="3" title="No assets found." />
+                @endforelse
+            </tbody>
+        @elseif ($reportType === 'disposals')
+            <thead><tr><th>Asset</th><th>Reason</th><th>Method</th><th>Disposal date</th><th>Performed by</th></tr></thead>
             <tbody>
                 @forelse ($reportRows as $row)
                     <tr>
-                        <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->assignment_type === 'location' ? ($row->location?->name ?? '—') : ($formatName($row->employee) ?? '—') }}</span><span class="ui-cell-sub">{{ ucfirst($row->assignment_type ?? 'employee') }} assignment</span></td>
-                        <td><span class="ui-cell-main">{{ $row->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $row->assignedBy?->name ?? '—' }}</span></td>
-                        <td>@if ($row->closed_at){{ $row->closed_at->format('M j, Y') }}@else<x-badge tone="primary">Active</x-badge>@endif</td>
+                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->asset_code }} · {{ $row->asset?->name }}</a></td>
+                        <td>{{ $row->reason }}</td><td>{{ ucfirst($row->method ?? 'Not recorded') }}</td>
+                        <td>{{ $row->disposed_at?->format('M j, Y H:i') }}</td><td>{{ $row->performedBy?->name ?? $row->reviewedBy?->name ?? 'Not recorded' }}</td>
+                    </tr>
+                @empty
+                    <x-table.empty colspan="5" title="No disposal records." />
+                @endforelse
+            </tbody>
+        @elseif (in_array($reportType, ['assignments', 'current_assignments', 'employee_allocation'], true))
+            <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Assignment closed</th></tr></thead>
+            <tbody>
+                @forelse ($reportRows as $row)
+                    <tr>
+                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->name }}</a><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
+                        <td><span class="ui-cell-main">{{ $row->holderLabel() }}</span><span class="ui-cell-sub">{{ ucfirst($row->assignment_type ?? 'employee') }} assignment</span>@if ($reportType === 'assignments' && $row->previousAssignment)<span class="ui-cell-sub">Transferred from {{ $row->previousAssignment->holderLabel() }}</span>@endif</td>
+                        <td><span class="ui-cell-main">{{ $row->assigned_at?->format('M j, Y H:i') }}</span><span class="ui-cell-sub">by {{ $row->assignedBy?->name ?? '—' }}</span></td>
+                        <td>@if ($row->closed_at){{ $row->closed_at->format('M j, Y H:i') }}@else<x-badge tone="primary">Active</x-badge>@endif @if ($reportType === 'assignments' && $row->assetReturn)<span class="ui-cell-sub">Returned {{ $row->assetReturn->returned_at?->format('M j, Y H:i') }} to {{ $row->assetReturn->returnLocation?->name }}</span>@endif</td>
                     </tr>
                 @empty
                     <x-table.empty colspan="4" title="No assignment records." />
@@ -89,7 +115,7 @@
                         <td><span class="ui-cell-main">{{ $row->occurred_at?->format('M j, Y') }}</span><span class="ui-cell-sub">{{ $row->occurred_at?->format('H:i') }}</span></td>
                         <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
                         <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $row->action_type)) }}</span><span class="ui-cell-sub">{{ $row->user?->name ?? 'System' }}</span></td>
-                        <td>{{ \App\Support\ActivityText::description($row->description, $row->details) }}</td>
+                        <td>{{ \App\Support\ActivityText::description($row->description, $row->details) }}<span class="ui-cell-sub">{{ $row->referenceLabel() }} · {{ $row->previous_status }} → {{ $row->new_status }} · {{ $row->previous_condition }} → {{ $row->new_condition }}</span></td>
                     </tr>
                 @empty
                     <x-table.empty colspan="4" title="No asset movements found." />
@@ -109,10 +135,10 @@
             <tbody>
                 @forelse ($reportRows as $row)
                     <tr>
-                        <td><span class="ui-cell-main">{{ $row->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span></td>
+                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->id) }}">{{ $row->name }}</a><span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span></td>
                         <td><span class="ui-cell-main">{{ $row->category?->name }}</span><span class="ui-cell-sub">{{ $row->brandMaster?->name ?? $row->brand ?? '—' }}</span></td>
                         <td>{{ $row->location?->name ?? '—' }}</td>
-                        <td>{{ $formatName($row->currentEmployee) ?? '—' }}</td>
+                        <td>{{ $row->currentAssignment?->holderLabel() ?? $formatName($row->currentEmployee) ?? '—' }}</td>
                         <td><x-badge :status="$row->display_status" /></td>
                         <td>{{ ucfirst(str_replace('_', ' ', $row->condition)) }}</td>
                     </tr>

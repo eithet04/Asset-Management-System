@@ -101,12 +101,10 @@ class UiRefreshTest extends TestCase
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
-        $technician = $this->createUserWithRole(User::ROLE_IT_TECHNICIAN);
         $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
-        foreach (['warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'request-disposal'] as $section => $dialog) {
-            // Disposal requests come from IT (Phase 10); verification is the Asset Controller's (Phase 11).
+        foreach (['warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'record-disposal'] as $section => $dialog) {
             $user = match ($section) {
-                'disposals' => $technician, 'verification' => $controller, default => $admin
+                'disposals', 'verification' => $controller, default => $admin
             };
             $html = $this->actingAs($user)->get(route('operations.'.$section))->assertOk()->getContent();
             $this->assertSame(2, substr_count($html, 'data-dialog-open="'.$dialog.'"'), "The empty {$section} list should repeat its main button.");

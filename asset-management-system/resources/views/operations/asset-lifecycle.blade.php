@@ -1,15 +1,39 @@
 <x-layouts.app title="Asset lifecycle">
     <div class="ui-page">
         <x-page-header title="Asset lifecycle" :description="$asset->asset_code.' · '.$asset->name">
-            <x-slot:actions><a class="ui-btn ui-btn-secondary" href="{{ url()->previous() }}">Back</a></x-slot:actions>
+            <x-slot:actions><a class="ui-btn ui-btn-secondary" href="{{ url()->previous() }}"><x-icon name="chevron-left" /> Back</a></x-slot:actions>
         </x-page-header>
         <section class="ui-card lifecycle-summary" aria-label="Current asset details">
-            <div><span>Asset</span><strong>{{ $asset->asset_code }} · {{ $asset->name }}</strong></div>
-            <div><span>Brand / model</span><strong>{{ $asset->brandMaster?->name ?? $asset->brand ?? '—' }} · {{ $asset->model ?: '—' }}</strong></div>
-            <div><span>Status / condition</span><strong>{{ str($asset->display_status)->headline() }} · {{ ucfirst(str_replace('_', ' ', $asset->condition)) }}</strong></div>
-            <div><span>Location</span><strong>{{ $asset->location?->name ?? '—' }}</strong></div>
-            <div><span>Current assignment</span><strong>{{ $asset->currentAssignment?->holderLabel() ?? 'Unassigned' }}</strong></div>
-            <div><span>Purchase date</span><strong>{{ $asset->purchaseRecord?->purchaseMaster?->received_at?->format('M j, Y') ?? $asset->purchase_date?->format('M j, Y') ?? '—' }}</strong></div>
+            <div class="lifecycle-identity">
+                <span class="lifecycle-asset-icon" aria-hidden="true"><x-icon name="assets" /></span>
+                <div class="lifecycle-identity-text">
+                    <span class="lifecycle-eyebrow">Asset overview</span>
+                    <h2>{{ $asset->name }}</h2>
+                    <span class="lifecycle-asset-code">{{ $asset->asset_code }}</span>
+                </div>
+                <div class="lifecycle-state" aria-label="Status and condition">
+                    <x-badge :status="$asset->display_status" />
+                    <x-badge :status="$asset->condition" />
+                </div>
+            </div>
+            <dl class="lifecycle-details">
+                <div class="lifecycle-detail">
+                    <span class="lifecycle-detail-icon" aria-hidden="true"><x-icon name="categories" /></span>
+                    <div><dt>Brand / model</dt><dd>{{ $asset->brandMaster?->name ?? $asset->brand ?? '—' }}<span class="lifecycle-secondary-value">{{ $asset->model ?: 'Model not recorded' }}</span></dd></div>
+                </div>
+                <div class="lifecycle-detail">
+                    <span class="lifecycle-detail-icon" aria-hidden="true"><x-icon name="people" /></span>
+                    <div><dt>Current assignment</dt><dd>{{ $asset->currentAssignment?->holderLabel() ?? 'Unassigned' }}</dd></div>
+                </div>
+                <div class="lifecycle-detail">
+                    <span class="lifecycle-detail-icon" aria-hidden="true"><x-icon name="locations" /></span>
+                    <div><dt>Location</dt><dd>{{ $asset->location?->name ?? 'No location recorded' }}</dd></div>
+                </div>
+                <div class="lifecycle-detail">
+                    <span class="lifecycle-detail-icon" aria-hidden="true"><x-icon name="purchases" /></span>
+                    <div><dt>Purchase date</dt><dd>{{ $asset->purchaseRecord?->purchaseMaster?->received_at?->format('M j, Y') ?? $asset->purchase_date?->format('M j, Y') ?? 'Not recorded' }}</dd></div>
+                </div>
+            </dl>
         </section>
         <form class="ui-card lifecycle-filters" method="GET" action="{{ route('assets.lifecycle', $asset) }}" aria-label="Filter timeline">
             <label class="ui-field"><span class="ui-label">Event type</span><select class="ui-control" name="type"><option value="">All events</option>@foreach ($types as $type)<option value="{{ $type }}" @selected(($filters['type'] ?? '') === $type)>{{ str($type)->replace('_', ' ')->title() }}</option>@endforeach</select></label>
@@ -20,7 +44,13 @@
             <div class="lifecycle-filter-actions"><button class="ui-btn ui-btn-primary" type="submit">Apply</button><a class="ui-btn ui-btn-ghost" href="{{ route('assets.lifecycle', $asset) }}">Clear</a></div>
         </form>
         <section class="ui-card lifecycle-panel" aria-labelledby="timeline-title">
-            <div class="lifecycle-panel-head"><h2 id="timeline-title">Timeline</h2><span>{{ number_format($events->total()) }} events</span></div>
+            <div class="lifecycle-panel-head">
+                <div>
+                    <h2 id="timeline-title">Asset activities</h2>
+                    <p>Business transactions and lifecycle state changes. Record-level create, update, and delete audit remains in Audit Logs.</p>
+                </div>
+                <span>{{ number_format($events->total()) }} events</span>
+            </div>
             @forelse ($events as $event)
                 @php($eventIcon = match (true) { $event['type'] === 'purchased' => 'purchases', $event['type'] === 'registered' => 'assets', str_starts_with($event['type'], 'maintenance_') => 'maintenance', str_contains($event['type'], 'verified') => 'inspection', $event['type'] === 'status_changed' => 'status', default => 'history' })
                 <article class="lifecycle-event">
@@ -39,10 +69,27 @@
         </section>
     </div>
     <style>
-        .lifecycle-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin-bottom: 20px; padding: 20px; }
-        .lifecycle-summary > div { display: grid; gap: 4px; min-width: 0; }
-        .lifecycle-summary span, .lifecycle-user { color: var(--color-muted); font-size: var(--text-xs); }
-        .lifecycle-summary strong { overflow-wrap: anywhere; color: var(--color-ink); font-size: var(--text-sm); }
+        .lifecycle-summary { margin-bottom: 24px; padding: 0; overflow: hidden; }
+        .lifecycle-identity { display: flex; align-items: center; gap: 16px; padding: 26px 28px; background: linear-gradient(110deg, var(--color-primary-soft), transparent 75%); border-bottom: 1px solid var(--color-border); }
+        .lifecycle-asset-icon { display: grid; place-items: center; flex: 0 0 56px; height: 56px; border: 1px solid var(--color-border); border-radius: 16px; color: var(--color-primary); background: var(--color-primary-soft); }
+        .lifecycle-asset-icon .icon { width: 28px; height: 28px; }
+        .lifecycle-identity-text { min-width: 0; }
+        .lifecycle-eyebrow { color: var(--color-muted); font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+        .lifecycle-identity h2 { margin: 4px 0 6px; color: var(--color-ink); font-size: clamp(18px, 2vw, 24px); line-height: 1.25; letter-spacing: -.025em; overflow-wrap: anywhere; }
+        .lifecycle-asset-code { color: var(--color-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+        .lifecycle-state { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; padding-left: 16px; }
+        .lifecycle-details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 24px 28px; gap: 24px; }
+        .lifecycle-detail { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+        .lifecycle-detail > div { min-width: 0; }
+        .lifecycle-detail-icon { color: var(--color-muted); padding-top: 1px; }
+        .lifecycle-detail-icon .icon { width: 17px; height: 17px; }
+        .lifecycle-detail dt { margin-bottom: 7px; color: var(--color-muted); font-size: var(--text-xs); }
+        .lifecycle-detail dd { margin: 0; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+        .lifecycle-secondary-value { display: block; margin-top: 2px; color: var(--color-muted); font-size: var(--text-xs); font-weight: 400; }
+        .lifecycle-user { color: var(--color-muted); font-size: var(--text-xs); }
+        @media (max-width: 1000px) { .lifecycle-details { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 600px) { .lifecycle-identity { flex-wrap: wrap; padding: 20px; gap: 12px; } .lifecycle-state { width: 100%; margin-left: 68px; padding-left: 0; } .lifecycle-details { padding: 20px; gap: 24px 16px; } }
+        @media (max-width: 380px) { .lifecycle-details { grid-template-columns: 1fr; } .lifecycle-state { margin-left: 0; } }
         .lifecycle-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); align-items: end; gap: 12px; margin-bottom: 20px; padding: 18px; }
         .lifecycle-filter-actions { display: flex; gap: 6px; }
         .lifecycle-panel { padding: 22px; }

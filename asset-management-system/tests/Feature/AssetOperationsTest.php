@@ -8,6 +8,7 @@ use App\Models\AssetAssignment;
 use App\Models\AssetRequest;
 use App\Models\AssetReturn;
 use App\Models\AssetStatusHistory;
+use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
@@ -145,7 +146,13 @@ class AssetOperationsTest extends TestCase
             'record' => $assignment->id,
         ]))->assertRedirect(route('operations.assignments'));
 
-        $this->assertDatabaseMissing('asset_assignments', ['id' => $assignment->id]);
+        $this->assertDatabaseHas('asset_assignments', ['id' => $assignment->id]);
+        $this->assertNotNull(AssetAssignment::withTrashed()->findOrFail($assignment->id)->deleted_at);
+        $this->assertDatabaseHas('audit_logs', [
+            'subject_type' => AssetAssignment::class,
+            'subject_id' => (string) $assignment->id,
+            'action' => 'deleted',
+        ]);
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
             'status' => 'available',
@@ -181,6 +188,7 @@ class AssetOperationsTest extends TestCase
             'assigned_at' => $assignedAt,
             'closed_at' => $returnedAt,
         ]);
+        $returnLocation = Location::query()->create(['code' => 'DELETE-RET-LOC', 'name' => 'Returns room']);
         $return = AssetReturn::query()->create([
             'asset_assignment_id' => $assignment->id,
             'asset_id' => $asset->id,
@@ -206,6 +214,7 @@ class AssetOperationsTest extends TestCase
         ]), [
             'returned_at' => $updatedReturnAt->format('Y-m-d\TH:i'),
             'returned_condition' => 'damaged',
+            'return_location_id' => $returnLocation->id,
             'next_status' => 'available',
             'remarks' => 'Updated return details',
         ])->assertRedirect(route('operations.returns'));
@@ -226,7 +235,10 @@ class AssetOperationsTest extends TestCase
             'record' => $return->id,
         ]))->assertRedirect(route('operations.returns'));
 
-        $this->assertDatabaseMissing('asset_returns', ['id' => $return->id]);
+        $this->assertDatabaseHas('asset_returns', ['id' => $return->id]);
+        $this->assertNotNull(AssetReturn::withTrashed()->findOrFail($return->id)->deleted_at);
+        $this->assertSame(1, AuditLog::query()->where('subject_type', AssetReturn::class)
+            ->where('subject_id', (string) $return->id)->where('action', 'deleted')->count());
         $this->assertDatabaseHas('asset_assignments', ['id' => $assignment->id, 'closed_at' => null]);
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
@@ -234,6 +246,210 @@ class AssetOperationsTest extends TestCase
             'condition' => 'good',
             'current_employee_id' => $employee->id,
         ]);
+
+        $this->actingAs($manager)->post(route('operations.returns.store', $assignment), [
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'good',
+            'return_location_id' => $returnLocation->id,
+            'next_status' => 'available',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(2, AssetReturn::withTrashed()->where('asset_assignment_id', $assignment->id)->count());
+        $this->assertSame(1, AssetReturn::query()->where('asset_assignment_id', $assignment->id)->count());
+    }
+
+    public function test_editing_the_current_assignment_updates_its_linked_status_and_activity_times(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
+        $employee = Employee::createForUser($employeeUser);
+        $category = Category::query()->create(['code' => 'ASSIGN-EDIT', 'name' => 'Assignment edit']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'ASSIGN-EDIT-ASSET',
+            'name' => 'Assignment edit asset',
+            'status' => 'assigned',
+            'current_employee_id' => $employee->id,
+        ]);
+        $assignedAt = now()->subDays(2);
+        $assignment = AssetAssignment::query()->create([
+            'asset_id' => $asset->id,
+            'employee_id' => $employee->id,
+            'assigned_by_user_id' => $admin->id,
+            'assigned_at' => $assignedAt,
+        ]);
+        $history = AssetStatusHistory::query()->create([
+            'asset_id' => $asset->id,
+            'changed_by_user_id' => $admin->id,
+            'old_status' => 'available',
+            'new_status' => 'assigned',
+            'old_condition' => 'good',
+            'new_condition' => 'good',
+            'changed_at' => $assignedAt,
+        ]);
+        $activity = AssetActivity::query()->create([
+            'asset_id' => $asset->id,
+            'user_id' => $admin->id,
+            'action_type' => 'assigned',
+            'occurred_at' => $assignedAt,
+            'reference_type' => 'asset_assignments',
+            'reference_id' => $assignment->id,
+        ]);
+        $correctedAt = now()->subDay()->startOfMinute();
+
+        $this->actingAs($admin)->put(route('operations.records.update', [
+            'type' => 'assignment',
+            'record' => $assignment->id,
+        ]), [
+            'assigned_at' => $correctedAt->format('Y-m-d\TH:i'),
+            'remarks' => 'Corrected assignment date',
+        ])->assertRedirect(route('operations.assignments'));
+
+        $this->assertTrue($assignment->fresh()->assigned_at->equalTo($correctedAt));
+        $this->assertTrue($history->fresh()->changed_at->equalTo($correctedAt));
+        $this->assertTrue($activity->fresh()->occurred_at->equalTo($correctedAt));
+    }
+
+    public function test_latest_transfer_can_be_edited_and_deleted_to_restore_its_previous_holder(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'TRANSFER-EDIT', 'name' => 'Transfer edit']);
+        $previousHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-EDIT-1', 'first_name' => 'Previous', 'last_name' => 'Holder',
+        ]);
+        $currentHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-EDIT-2', 'first_name' => 'Current', 'last_name' => 'Holder',
+        ]);
+        $newHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-EDIT-3', 'first_name' => 'New', 'last_name' => 'Holder',
+        ]);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'TRANSFER-EDIT-ASSET',
+            'name' => 'Transferred asset',
+            'status' => 'assigned',
+            'current_employee_id' => $currentHolder->id,
+        ]);
+        $assignedAt = now()->subDays(2);
+        $transferredAt = now()->subDay();
+        $previousAssignment = AssetAssignment::query()->create([
+            'asset_id' => $asset->id,
+            'employee_id' => $previousHolder->id,
+            'assignment_type' => 'employee',
+            'assigned_at' => $assignedAt,
+            'closed_at' => $transferredAt,
+        ]);
+        $transfer = AssetAssignment::query()->create([
+            'asset_id' => $asset->id,
+            'previous_assignment_id' => $previousAssignment->id,
+            'source_action' => 'TRANSFER',
+            'transfer_reason' => 'Original transfer reason',
+            'employee_id' => $currentHolder->id,
+            'assignment_type' => 'employee',
+            'assigned_by_user_id' => $admin->id,
+            'assigned_at' => $transferredAt,
+        ]);
+        $transferHistory = AssetStatusHistory::query()->create([
+            'asset_id' => $asset->id,
+            'changed_by_user_id' => $admin->id,
+            'old_status' => 'assigned',
+            'new_status' => 'assigned',
+            'old_condition' => 'good',
+            'new_condition' => 'good',
+            'changed_at' => $transferredAt,
+            'remarks' => 'Original transfer reason',
+        ]);
+        $transferActivity = AssetActivity::query()->create([
+            'asset_id' => $asset->id,
+            'user_id' => $admin->id,
+            'action_type' => 'transferred',
+            'description' => 'Transfer to current holder.',
+            'details' => ['assignment_id' => $transfer->id],
+            'occurred_at' => $transferredAt,
+            'reference_type' => 'asset_assignments',
+            'reference_id' => $transfer->id,
+        ]);
+
+        $editedAt = now()->subHours(6)->startOfMinute();
+        $this->actingAs($admin)->put(route('operations.records.update', [
+            'type' => 'transfer', 'record' => $transfer->id,
+        ]), [
+            'to_employee_id' => $newHolder->id,
+            'to_location_id' => '',
+            'transferred_at' => $editedAt->format('Y-m-d\TH:i'),
+            'reason' => 'Corrected transfer destination',
+        ])->assertRedirect(route('operations.transfers'));
+
+        $this->assertSame($newHolder->id, $asset->fresh()->current_employee_id);
+        $this->assertSame('Corrected transfer destination', $transfer->fresh()->transfer_reason);
+        $this->assertTrue($previousAssignment->fresh()->closed_at->equalTo($editedAt));
+        $this->assertTrue($transferHistory->fresh()->changed_at->equalTo($editedAt));
+        $this->assertTrue($transferActivity->fresh()->occurred_at->equalTo($editedAt));
+
+        $this->delete(route('operations.records.destroy', ['type' => 'transfer', 'record' => $transfer->id]))
+            ->assertRedirect(route('operations.transfers'));
+
+        $this->assertSame($previousHolder->id, $asset->fresh()->current_employee_id);
+        $this->assertNull($previousAssignment->fresh()->closed_at);
+        $this->assertNotNull(AssetAssignment::withTrashed()->findOrFail($transfer->id)->deleted_at);
+        $this->assertDatabaseHas('asset_activities', [
+            'action_type' => 'transfer_reversed',
+            'reference_type' => 'asset_assignments',
+            'reference_id' => $transfer->id,
+        ]);
+    }
+
+    public function test_open_transfer_is_not_deleted_when_it_is_not_the_assets_current_assignment(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'TRANSFER-STALE', 'name' => 'Stale transfer']);
+        $previousHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-STALE-1', 'first_name' => 'Previous', 'last_name' => 'Holder',
+        ]);
+        $transferHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-STALE-2', 'first_name' => 'Transfer', 'last_name' => 'Holder',
+        ]);
+        $otherHolder = Employee::query()->create([
+            'employee_code' => 'TRANSFER-STALE-3', 'first_name' => 'Other', 'last_name' => 'Holder',
+        ]);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'TRANSFER-STALE-ASSET',
+            'name' => 'Stale transfer asset',
+            'status' => 'assigned',
+            'current_employee_id' => $otherHolder->id,
+        ]);
+        $previousAssignment = AssetAssignment::query()->create([
+            'asset_id' => $asset->id,
+            'employee_id' => $previousHolder->id,
+            'assignment_type' => 'employee',
+            'assigned_at' => now()->subDays(2),
+            'closed_at' => now()->subDay(),
+        ]);
+        $transfer = AssetAssignment::query()->create([
+            'asset_id' => $asset->id,
+            'previous_assignment_id' => $previousAssignment->id,
+            'source_action' => 'TRANSFER',
+            'employee_id' => $transferHolder->id,
+            'assignment_type' => 'employee',
+            'assigned_by_user_id' => $admin->id,
+            'assigned_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($admin)->put(route('operations.records.update', [
+            'type' => 'transfer', 'record' => $transfer->id,
+        ]), [
+            'to_employee_id' => $transferHolder->id,
+            'to_location_id' => '',
+            'transferred_at' => now()->subHours(6)->format('Y-m-d\TH:i'),
+            'reason' => 'Attempted stale transfer edit',
+        ])->assertSessionHas('error');
+
+        $this->actingAs($admin)->deleteJson(route('operations.records.destroy', [
+            'type' => 'transfer', 'record' => $transfer->id,
+        ]))->assertUnprocessable();
+
+        $this->assertNull(AssetAssignment::withTrashed()->findOrFail($transfer->id)->deleted_at);
+        $this->assertSame($otherHolder->id, $asset->fresh()->current_employee_id);
     }
 
     public function test_manager_can_assign_and_record_an_asset_return(): void

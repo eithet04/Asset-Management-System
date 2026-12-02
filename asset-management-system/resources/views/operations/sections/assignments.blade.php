@@ -26,6 +26,10 @@
 
 <x-flash-messages />
 
+@if ($canRecordReturns)
+    <p class="ui-note">Moving available stock between warehouses? For a Good or Fair asset, record a location assignment to its current warehouse, then record its return to the destination warehouse. The return closes the assignment and makes it Available at the destination.</p>
+@endif
+
 <x-tabs label="Asset operations" :tabs="$operationTabs" :counts="array_filter($operationCounts, fn ($count) => $count !== null)" />
 
 <x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
@@ -33,6 +37,9 @@
         <x-slot:toolbar>
             <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#assignment-history">
                 <x-form.field name="asset_id" label="Asset" type="select" :options="$assignmentAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" placeholder="All assets" :value="$assignmentFilters['asset_id'] ?? ''" />
+                <x-form.field name="department_id" label="Department" type="select" :options="$assignmentDepartments->mapWithKeys(fn ($department) => [$department->id => $department->name])->all()" placeholder="All departments" :value="$assignmentFilters['department_id'] ?? ''" />
+                <x-form.field name="category_id" label="Asset category" type="select" :options="$assignmentCategories->mapWithKeys(fn ($category) => [$category->id => $category->name])->all()" placeholder="All categories" :value="$assignmentFilters['category_id'] ?? ''" />
+                <x-form.field name="status" label="Status" type="select" :options="['active' => 'Active', 'returned' => 'Returned', 'transferred' => 'Transferred out', 'closed' => 'Closed']" placeholder="All statuses" :value="$assignmentFilters['status'] ?? ''" />
                 <button class="ui-btn ui-btn-primary" type="submit">Filter history</button>
                 <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#assignment-history">Clear</a>
             </form>
@@ -61,13 +68,11 @@
                     </td>
                     <td class="ui-col-actions">
                         <div class="ui-actions">
-                            @if ($assignment->source_action !== 'TRANSFER' && $assignment->nextAssignments->isEmpty())
+                            @if ($assignment->source_action !== 'TRANSFER' && $assignment->nextAssignments->isEmpty() && $assignment->closed_at === null)
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-assignment-{{ $assignment->id }}">Edit</button>
-                            @unless ($assignment->assetReturn)
-                                <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" label="Undo" title="Undo this assignment?" confirm="Use this only to fix a mistake. The record is removed and the asset goes back to Available. To take an asset back from someone, use Record a return instead." />
-                            @endunless
+                            <x-delete-button :action="route('operations.records.destroy', ['type' => 'assignment', 'record' => $assignment->id])" label="Undo" title="Undo this assignment?" confirm="Use this only to correct a mistake. If there are no dependent transactions, the assignment is soft-deleted, the asset goes back to Available, and the change is kept in history. To take an asset back, use Record a return." />
                             @else
-                                <span class="ui-cell-sub">Transfer history</span>
+                                <span class="ui-cell-sub">{{ $assignment->source_action === 'TRANSFER' ? 'Transfer history' : 'Closed assignment history' }}</span>
                             @endif
                         </div>
                     </td>
@@ -111,11 +116,13 @@
 
 
 @foreach ($assignments as $assignment)
-    @php($scope = 'edit-assignment-'.$assignment->id)
-    <x-dialog-form :id="$scope" title="Edit assignment" :description="$assignment->asset?->asset_code.' · '.($assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee))" :action="route('operations.records.update', ['type' => 'assignment', 'record' => $assignment->id])" method="PUT" size="sm">
-        <x-form.field :scope="$scope" name="assigned_at" label="Assigned date" type="datetime-local" :value="$assignment->assigned_at?->format('Y-m-d\TH:i')" required :wide="true" />
-        <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$assignment->remarks" maxlength="5000" :wide="true" />
-    </x-dialog-form>
+    @if ($assignment->source_action !== 'TRANSFER' && $assignment->nextAssignments->isEmpty() && $assignment->closed_at === null)
+        @php($scope = 'edit-assignment-'.$assignment->id)
+        <x-dialog-form :id="$scope" title="Edit assignment" :description="$assignment->asset?->asset_code.' · '.($assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee))" :action="route('operations.records.update', ['type' => 'assignment', 'record' => $assignment->id])" method="PUT" size="sm">
+            <x-form.field :scope="$scope" name="assigned_at" label="Assigned date" type="datetime-local" :value="$assignment->assigned_at?->format('Y-m-d\TH:i')" required :wide="true" />
+            <x-form.field :scope="$scope" name="remarks" label="Remarks" :value="$assignment->remarks" maxlength="5000" :wide="true" />
+        </x-dialog-form>
+    @endif
 @endforeach
 
 @include('operations.partials.assignment-target-script')

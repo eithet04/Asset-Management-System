@@ -145,11 +145,6 @@ class AuditLogObserver
         );
     }
 
-    public function trashed(Model $model): void
-    {
-        $this->deleted($model);
-    }
-
     /** @return array<string, array{old: mixed, new: mixed}> */
     private function changes(Model $model): array
     {

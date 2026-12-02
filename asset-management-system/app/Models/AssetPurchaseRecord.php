@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * One independently identified line item within a purchase master.
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class AssetPurchaseRecord extends Model
 {
+    use SoftDeletes;
+
     protected function casts(): array
     {
         return [
@@ -26,7 +29,7 @@ class AssetPurchaseRecord extends Model
 
     public function purchaseMaster(): BelongsTo
     {
-        return $this->belongsTo(PurchaseMaster::class, 'purchase_master_id');
+        return $this->belongsTo(PurchaseMaster::class, 'purchase_master_id')->withTrashed();
     }
 
     public function category(): BelongsTo

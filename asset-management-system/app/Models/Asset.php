@@ -220,7 +220,7 @@ class Asset extends Model
     /** The purchase this asset was registered from (Phase 10), if any. */
     public function purchaseRecord(): BelongsTo
     {
-        return $this->belongsTo(AssetPurchaseRecord::class, 'purchase_record_id');
+        return $this->belongsTo(AssetPurchaseRecord::class, 'purchase_record_id')->withTrashed();
     }
 
     public function warranties(): HasMany

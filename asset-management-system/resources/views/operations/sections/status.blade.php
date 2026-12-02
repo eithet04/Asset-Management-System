@@ -1,6 +1,5 @@
 @php
     $canEditStatus = in_array($role, ['admin', 'manager', 'asset_controller'], true);
-    $canDisposeHere = in_array($role, ['admin', 'asset_controller'], true);
     // Phase 10: managers and department managers assign and return from here (no transfers).
     $canAssignHere = in_array($role, ['manager', 'department_manager'], true);
     $hasActions = $canEditStatus || $canAssignHere;
@@ -37,7 +36,7 @@
                                 <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $asset->asset_code.' · '.$asset->name.' from '.($formatName($asset->currentEmployee) ?? '—') }}" data-fill-hide-reason="1">Return</button>
                             @endif
                             @if ($canEditStatus && $asset->status !== 'disposed')
-                                <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Change</button>
+                                <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Edit condition</button>
                             @endif
                         </div>
                     </td>
@@ -54,18 +53,11 @@
     @foreach ($assets as $asset)
         @php
             $scope = 'status-'.$asset->id;
-            $editableStatuses = $statusOptions;
-            if (! $canDisposeHere || $asset->condition !== 'damaged') {
-                $editableStatuses = \Illuminate\Support\Arr::except($editableStatuses, ['disposed']);
-            }
         @endphp
-        <x-dialog-form :id="$scope" title="Change status or condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', $asset)" method="PUT" size="sm">
-            <x-form.field :scope="$scope" name="status" label="Status" type="select" :options="$editableStatuses" :value="$asset->status" required />
+        <x-dialog-form :id="$scope" title="Edit asset condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', $asset)" method="PUT" size="sm">
+            <div class="ui-field ui-field-full"><span class="ui-label">Current status</span><div><x-badge :status="$asset->display_status" /></div><p class="ui-help">Status is updated through asset transactions.</p></div>
             <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" required />
-            <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing? Required for disposal." :wide="true" />
-            @if ($canDisposeHere && $asset->condition === 'damaged')
-                <p class="ui-help">If IT could not repair this asset, confirm receipt from IT first. You can then select Disposed here and record the reason. Disposal is final.</p>
-            @endif
+            <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing?" :wide="true" />
         </x-dialog-form>
     @endforeach
 @endif

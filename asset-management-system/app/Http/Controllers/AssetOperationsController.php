@@ -50,7 +50,7 @@ class AssetOperationsController extends Controller
 
     private const CONDITIONS = Asset::CONDITIONS;
 
-    private const REPORT_TYPES = ['assets', 'assignments', 'available', 'department', 'location', 'category', 'movements'];
+    private const REPORT_TYPES = ['assets', 'current_assignments', 'assignments', 'available', 'status_condition', 'disposals', 'department', 'location', 'category', 'movements'];
 
     private const DEPARTMENT_REPORT_TYPES = ['employee_allocation', 'department_summary'];
 
@@ -138,13 +138,22 @@ class AssetOperationsController extends Controller
             'requestCategories' => Category::query()->orderBy('name')->pluck('name', 'id')->all(),
         ];
         $assignmentFilters = $section === 'assignments'
-            ? $request->validate(['asset_id' => ['nullable', 'integer', 'exists:assets,id']]) : [];
+            ? $request->validate([
+                'asset_id' => ['nullable', 'integer', 'exists:assets,id'],
+                'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+                'category_id' => ['nullable', 'integer', 'exists:items,id'],
+                'status' => ['nullable', Rule::in(['active', 'returned', 'transferred', 'closed'])],
+            ]) : [];
         $showTransfers = $section === 'assignments' && $this->canOpenSection($request->user(), 'transfers');
         $showRequests = $section === 'assignments' && $this->canOpenSection($request->user(), 'requests');
 
         $data = match ($section) {
             'assignments' => [
                 'assignmentAssets' => $this->departmentAssetQuery($request->user())->orderBy('asset_code')->get(['id', 'asset_code', 'name']),
+                'assignmentDepartments' => Department::query()->where('is_active', true)
+                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
+                    ->orderBy('name')->get(),
+                'assignmentCategories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
                 'assignmentFilters' => $assignmentFilters,
                 'showTransfers' => $showTransfers,
                 'showRequests' => $showRequests,
@@ -159,6 +168,16 @@ class AssetOperationsController extends Controller
                 'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy', 'assetReturn', 'previousAssignment.employee', 'previousAssignment.location', 'nextAssignments.employee', 'nextAssignments.location'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
                     ->when($assignmentFilters['asset_id'] ?? null, fn (Builder $query, int $assetId) => $query->where('asset_id', $assetId))
+                    ->when($assignmentFilters['department_id'] ?? null, fn (Builder $query, int $departmentId) => $query->forDepartment($departmentId))
+                    ->when($assignmentFilters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->whereHas('asset', fn (Builder $asset) => $asset->where('category_id', $categoryId)))
+                    ->when($assignmentFilters['status'] ?? null, function (Builder $query, string $status): void {
+                        match ($status) {
+                            'active' => $query->whereNull('closed_at')->whereDoesntHave('nextAssignments'),
+                            'returned' => $query->whereNotNull('closed_at')->whereHas('assetReturn'),
+                            'transferred' => $query->whereHas('nextAssignments'),
+                            'closed' => $query->whereNotNull('closed_at')->whereDoesntHave('assetReturn')->whereDoesntHave('nextAssignments'),
+                        };
+                    })
                     ->latest('assigned_at')->latest('id')->paginate(15, ['*'], 'assignments_page')->withQueryString()->fragment('assignment-history'),
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'location.department', 'employee.department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
@@ -245,12 +264,11 @@ class AssetOperationsController extends Controller
                     ->with(['verifier', 'items.asset'])->latest('verified_at')->paginate(15),
             ],
             'disposals' => [
-                // What IT may put forward: damaged, not held by anyone, no request already waiting.
-                'assets' => Asset::query()->where('condition', 'damaged')->whereNull('current_employee_id')
-                    ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
-                    ->whereDoesntHave('disposals', fn (Builder $query) => $query->where('status', 'pending'))
+                'assets' => Asset::query()->available()->whereNull('current_employee_id')
+                    ->whereDoesntHave('assignments', fn (Builder $query) => $query->whereNull('closed_at'))
+                    ->whereDoesntHave('maintenanceRecords', fn (Builder $query) => $query->open())
                     ->orderBy('asset_code')->get(),
-                'disposals' => AssetDisposal::query()->with(['asset', 'requestedBy', 'reviewedBy'])
+                'disposals' => AssetDisposal::query()->with(['asset', 'performedBy', 'reviewedBy'])
                     ->latest()->paginate(20),
             ],
             'notifications' => [
@@ -617,13 +635,29 @@ class AssetOperationsController extends Controller
     {
         $this->authorizeAssetRegistry($request->user());
         $validated = $request->validate([
+            'status' => ['sometimes', Rule::in([$asset->status])],
             'asset_code' => ['required', 'string', 'max:255', Rule::unique('assets', 'asset_code')->ignore($asset->id)],
             'name' => ['required', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
-            'brand_id' => ['nullable', Rule::exists('brands', 'id')],
+            'brand_id' => [
+                'nullable',
+                Rule::exists('brands', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $asset->brand_id ?? 0)),
+            ],
             'model' => ['nullable', 'string', 'max:255'],
-            'category_id' => ['required', Rule::exists('items', 'id')],
-            'location_id' => ['nullable', Rule::exists('locations', 'id')],
+            'category_id' => [
+                'required',
+                Rule::exists('items', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $asset->category_id)),
+            ],
+            'location_id' => [
+                'nullable',
+                Rule::exists('locations', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $asset->location_id ?? 0)),
+            ],
             'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
@@ -640,8 +674,58 @@ class AssetOperationsController extends Controller
             unset($validated['remarks']);
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
-            if (array_key_exists('location_id', $validated) && (int) $validated['location_id'] !== (int) $asset->location_id && ($asset->current_employee_id || $asset->assignments()->whereNull('closed_at')->exists())) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['location_id' => 'Use an assignment or transfer to change the current location.']);
+            if (array_key_exists('location_id', $validated) && (int) $validated['location_id'] !== (int) $asset->location_id) {
+                throw ValidationException::withMessages(['location_id' => 'Use the assignment and return processes to change the asset location.']);
+            }
+            unset($validated['location_id'], $validated['status']);
+            if ($asset->status === 'disposed') {
+                foreach (['condition', 'location_id'] as $field) {
+                    if (array_key_exists($field, $validated) && (string) ($validated[$field] ?? '') !== (string) ($asset->{$field} ?? '')) {
+                        throw ValidationException::withMessages([
+                            $field => 'A disposed asset is final; correct its disposal transaction instead of changing its current state.',
+                        ]);
+                    }
+                }
+            }
+            $purchase = $asset->purchaseRecord;
+            if ($purchase) {
+                $purchaseFields = [
+                    'name' => $purchase->itemLabel(),
+                    'category_id' => $purchase->category_id,
+                    'brand' => $purchase->brand,
+                    'brand_id' => $purchase->brand_id,
+                    'model' => $purchase->model,
+                    'purchase_date' => $purchase->purchaseMaster?->received_at?->toDateString(),
+                    'purchase_cost' => $purchase->purchase_cost,
+                ];
+                if (! $asset->warranties()->exists()) {
+                    $purchaseFields['warranty_expiry_date'] = $purchase->warranty_expiry_date?->toDateString();
+                }
+                foreach ($purchaseFields as $field => $sourceValue) {
+                    if (! array_key_exists($field, $validated)) {
+                        continue;
+                    }
+                    $currentValue = $asset->{$field};
+                    $requestedValue = $validated[$field] ?? null;
+                    $sameValue = match ($field) {
+                        'category_id', 'brand_id' => (int) ($requestedValue ?? 0) === (int) ($sourceValue ?? 0),
+                        'purchase_cost' => round((float) $requestedValue, 2) === round((float) $sourceValue, 2),
+                        'purchase_date', 'warranty_expiry_date' => (string) ($requestedValue ?? '') === (string) ($sourceValue ?? ''),
+                        default => (string) ($requestedValue ?? '') === (string) ($sourceValue ?? ''),
+                    };
+                    if (! $sameValue) {
+                        throw ValidationException::withMessages([
+                            $field => 'This value is controlled by the linked purchase record and must be retained to preserve the registration reference.',
+                        ]);
+                    }
+                }
+            }
+            if (array_key_exists('warranty_expiry_date', $validated)
+                && $asset->warranties()->exists()
+                && (string) ($validated['warranty_expiry_date'] ?? '') !== (string) ($asset->warranty_expiry_date?->toDateString() ?? '')) {
+                throw ValidationException::withMessages([
+                    'warranty_expiry_date' => 'The active warranty records control this date. Edit the warranty transaction instead.',
+                ]);
             }
             abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()
                 && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
@@ -1098,37 +1182,20 @@ class AssetOperationsController extends Controller
     {
         $this->authorizeMutation($request->user(), 'status');
         $validated = $request->validate([
-            'status' => ['required', Rule::in(self::STATUSES)],
+            'status' => ['sometimes', Rule::in(self::STATUSES)],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
             'remarks' => [$request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER ? 'required' : 'nullable', 'string', 'min:3', 'max:5000'],
         ]);
 
-        $reviewedDisposal = DB::transaction(function () use ($validated, $request, $asset): ?AssetDisposal {
+        DB::transaction(function () use ($validated, $request, $asset): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
-            $disposing = $validated['status'] === 'disposed' && $asset->status !== 'disposed';
-            abort_if($disposing && ! in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403,
-                'Only Admin and Asset Controller can dispose of an asset from this page.');
-            abort_if($disposing && ! filled($validated['remarks'] ?? null), 422,
-                'Give a reason for disposing of this asset.');
-            abort_if($disposing && $validated['condition'] !== 'damaged', 422,
-                'Set the condition to Damaged before disposal.');
-            abort_if($asset->status === 'disposed' && $validated['status'] !== 'disposed', 422,
-                'This asset has been disposed. Disposal is final, so its status cannot change.');
-            abort_if($validated['status'] === 'assigned' && ! AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
-                'Create an employee or location assignment before setting its status to Assigned.');
-            abort_if($validated['status'] === 'available' && $asset->current_employee_id, 422,
-                'Return or transfer this asset before setting its status to available.');
-            abort_if($validated['status'] === 'disposed' && $asset->current_employee_id, 422,
-                'Return or transfer this asset before setting it to Disposed.');
+            if (isset($validated['status']) && $validated['status'] !== $asset->status) {
+                throw ValidationException::withMessages(['status' => 'Asset status changes only through assignment, return, transfer, or disposal transactions.']);
+            }
+            abort_if($asset->status === 'disposed', 422, 'A disposed asset cannot have its condition changed.');
 
-            $atIt = MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists();
             abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', MaintenanceRecord::AT_IT)->exists()
                 && $validated['condition'] !== 'under_maintenance', 422, 'Confirm maintenance receipt before changing the maintenance condition.');
-            abort_if($atIt && $validated['status'] !== $asset->status, 422,
-                'This asset is with IT. Its status changes when IT sends it back.');
-            abort_if($disposing && MaintenanceRecord::query()->where('asset_id', $asset->id)
-                ->whereIn('status', ['requested', 'in_progress', 'awaiting_receipt'])->exists(), 422,
-                'Confirm receipt from IT before disposing of this asset.');
             $oldStatus = $asset->status;
             $openAssignment = AssetAssignment::query()->where('asset_id', $asset->id)
                 ->whereNull('closed_at')->lockForUpdate()->first();
@@ -1138,63 +1205,22 @@ class AssetOperationsController extends Controller
                 ? $openAssignment->location_id !== $asset->location_id
                 : $openAssignment->employee_id !== $asset->current_employee_id), 422,
                 'The open assignment does not match the current asset holder.');
-            abort_if($disposing && $openAssignment, 422,
-                'Close the active asset assignment before disposal.');
             $oldCondition = $asset->condition;
             $asset->update([
-                'status' => $validated['status'],
-                'location_id' => $disposing ? null : $asset->location_id,
                 'condition' => $validated['condition'],
                 'updated_by' => $request->user()->id,
             ]);
             $this->recordStatusChange($asset, $request, $oldStatus, $asset->status, $oldCondition, $asset->condition, $validated['remarks'] ?? null);
-            $disposal = null;
-            if ($disposing) {
-                $disposal = AssetDisposal::query()->where('asset_id', $asset->id)
-                    ->where('status', 'pending')->lockForUpdate()->first();
-                if ($disposal) {
-                    $disposal->update([
-                        'status' => 'approved',
-                        'reviewed_by_user_id' => $request->user()->id,
-                        'reviewed_at' => now(),
-                        'disposed_at' => now(),
-                        'reviewer_remarks' => $validated['remarks'],
-                    ]);
-                } else {
-                    $disposal = AssetDisposal::query()->create([
-                        'asset_id' => $asset->id,
-                        'requested_by_user_id' => $request->user()->id,
-                        'reviewed_by_user_id' => $request->user()->id,
-                        'reason' => $validated['remarks'],
-                        'status' => 'approved',
-                        'reviewer_remarks' => $validated['remarks'],
-                        'reviewed_at' => now(),
-                        'disposed_at' => now(),
-                    ]);
-                }
-            }
-            $this->recordActivity($asset, $request, $disposing ? 'disposed' : 'status_changed', "Updated {$asset->asset_code} to {$asset->status} ({$asset->condition}).", [
+            $this->recordActivity($asset, $request, 'status_changed', "Updated {$asset->asset_code} to {$asset->status} ({$asset->condition}).", [
                 'previous_status' => $oldStatus,
                 'status' => $asset->status,
                 'previous_condition' => $oldCondition,
                 'condition' => $asset->condition,
                 'reason' => $validated['remarks'] ?? null,
-                'disposal_id' => $disposal?->id,
             ]);
-            return $disposal?->requested_by_user_id === $request->user()->id ? null : $disposal;
         });
 
-        $reviewedDisposal?->requestedBy?->notify(new AssetOperationNotification(
-            kind: 'disposal_review',
-            title: 'Disposal request reviewed',
-            message: "Your disposal request for {$asset->asset_code} was approved.",
-            url: route('operations.disposals'),
-            details: ['disposal_id' => $reviewedDisposal->id],
-        ));
-
-        return to_route('operations.status')->with('status', $validated['status'] === 'disposed'
-            ? 'Asset disposed. The disposal and status history have been recorded.'
-            : 'Asset status and condition updated.');
+        return to_route('operations.status')->with('status', 'Asset condition updated.');
     }
 
     public function storePurchase(Request $request): RedirectResponse
@@ -1303,11 +1329,15 @@ class AssetOperationsController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'submitted_at' => ['required', 'date'],
         ]);
-        $claim = $warranty->claims()->create([
-            ...$validated,
-            'created_by_user_id' => $request->user()->id,
-            'status' => 'submitted',
-        ]);
+        $claim = DB::transaction(function () use ($warranty, $validated, $request): WarrantyClaim {
+            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($warranty->id);
+
+            return $warranty->claims()->create([
+                ...$validated,
+                'created_by_user_id' => $request->user()->id,
+                'status' => 'submitted',
+            ]);
+        });
         $this->recordActivity($warranty->asset, $request, 'warranty_claim_submitted',
             "Warranty claim #{$claim->id} submitted for {$warranty->asset->asset_code}.",
             ['warranty_id' => $warranty->id, 'claim_id' => $claim->id]);
@@ -1392,94 +1422,54 @@ class AssetOperationsController extends Controller
 
     public function storeDisposal(Request $request): RedirectResponse
     {
-        // Phase 10: the IT technician asks for disposal of an asset that cannot be repaired.
-        abort_unless($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, 403,
-            'Only an IT technician can request a disposal.');
+        abort_unless(in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
         $validated = $request->validate([
             'asset_id' => ['required', 'exists:assets,id'],
-            'reason' => ['required', 'string', 'min:10', 'max:5000'],
+            'reason' => ['required', 'string', 'max:5000'],
+            'method' => ['required', 'string', Rule::in(['sale', 'donation', 'recycling', 'destruction', 'other'])],
+            'disposed_at' => ['required', 'date', 'before_or_equal:today'],
+            'confirm' => ['accepted'],
         ]);
-        $disposal = DB::transaction(function () use ($validated, $request): AssetDisposal {
+        DB::transaction(function () use ($validated, $request): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            abort_if($asset->status === 'disposed', 422, 'This asset has already been disposed.');
-            abort_unless($asset->condition === 'damaged', 422,
-                'Only a damaged asset (one that cannot be repaired) can be put forward for disposal.');
-            abort_if($asset->current_employee_id !== null, 422,
-                'This asset is still assigned. The Asset Controller must record its return first.');
-            abort_if(AssetDisposal::query()->where('asset_id', $asset->id)->where('status', 'pending')->exists(), 422,
-                'A disposal request is already awaiting approval for this asset.');
-
-            return AssetDisposal::query()->create([
+            abort_unless($asset->status === 'available' && $asset->condition !== 'under_maintenance', 422,
+                'Only Available assets can be disposed of.');
+            abort_if($asset->current_employee_id !== null || AssetAssignment::query()->where('asset_id', $asset->id)
+                ->whereNull('closed_at')->exists(), 422, 'Return the asset and close its active assignment before disposal.');
+            abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists(), 422,
+                'Complete maintenance and confirm receipt before disposal.');
+            $disposal = AssetDisposal::query()->where('asset_id', $asset->id)->where('status', 'pending')
+                ->lockForUpdate()->first();
+            $details = [
                 'asset_id' => $asset->id,
                 'requested_by_user_id' => $request->user()->id,
+                'performed_by_user_id' => $request->user()->id,
                 'reason' => $validated['reason'],
-                'status' => 'pending',
-            ]);
-        });
-        $this->recordActivity($disposal->asset, $request, 'disposal_requested',
-            "Disposal requested for {$disposal->asset->asset_code}: {$disposal->reason}",
-            ['disposal_id' => $disposal->id]);
-        $this->notifyRoleUsers(
-            'disposal_approval',
-            'Asset disposal approval needed',
-            "Disposal request for {$disposal->asset->asset_code} needs review.",
-            route('operations.disposals'),
-            ['disposal_id' => $disposal->id, 'asset_id' => $disposal->asset_id],
-            [User::ROLE_ASSET_CONTROLLER],
-        );
-
-        return to_route('operations.disposals')->with('status', 'Disposal request sent to the Asset Controller.');
-    }
-
-    public function reviewDisposal(Request $request, AssetDisposal $disposal): RedirectResponse
-    {
-        abort_unless($request->user()->role?->slug === User::ROLE_ASSET_CONTROLLER, 403,
-            'Only the Asset Controller records disposals.');
-        $validated = $request->validate([
-            'decision' => ['required', Rule::in(['approve', 'reject'])],
-            'disposed_at' => ['required_if:decision,approve', 'nullable', 'date'],
-            'reviewer_remarks' => ['nullable', 'string', 'max:5000'],
-        ]);
-
-        DB::transaction(function () use ($validated, $request, $disposal): void {
-            $disposal = AssetDisposal::query()->lockForUpdate()->findOrFail($disposal->id);
-            abort_unless($disposal->status === 'pending', 422, 'Only pending disposal requests can be reviewed.');
-            $asset = Asset::query()->lockForUpdate()->findOrFail($disposal->asset_id);
-            $status = $validated['decision'] === 'approve' ? 'approved' : 'rejected';
-            $disposedAt = $validated['decision'] === 'approve' ? ($validated['disposed_at'] ?? now()) : null;
-
-            if ($status === 'approved') {
-                abort_if($asset->current_employee_id !== null, 422, 'Return or transfer the asset before disposal.');
-                abort_if(AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
-                    'Close the active asset assignment before disposal.');
-                abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)
-                    ->whereIn('status', ['requested', 'in_progress', 'awaiting_receipt'])->exists(), 422,
-                    'Complete maintenance work before disposal.');
-                $oldStatus = $asset->status;
-                $asset->update(['status' => 'disposed', 'location_id' => null, 'updated_by' => $request->user()->id]);
-                $this->recordStatusChange($asset, $request, $oldStatus, 'disposed', $asset->condition, $asset->condition,
-                    $disposal->reason, $disposedAt);
-                $this->recordActivity($asset, $request, 'disposed',
-                    "Disposed {$asset->asset_code}: {$disposal->reason}", ['disposal_id' => $disposal->id, 'previous_status' => $oldStatus, 'status' => 'disposed', 'previous_condition' => $asset->condition, 'condition' => $asset->condition], $disposedAt);
+                'method' => $validated['method'],
+                'status' => 'completed',
+                'disposed_at' => $validated['disposed_at'],
+            ];
+            if ($disposal) {
+                unset($details['requested_by_user_id']);
+                $disposal->update($details);
+            } else {
+                $disposal = AssetDisposal::query()->create($details);
             }
-
-            $disposal->update([
-                'status' => $status,
-                'reviewed_by_user_id' => $request->user()->id,
-                'reviewed_at' => now(),
-                'disposed_at' => $disposedAt,
-                'reviewer_remarks' => $validated['reviewer_remarks'] ?? null,
-            ]);
+            $asset->update(['status' => 'disposed', 'location_id' => null, 'updated_by' => $request->user()->id]);
+            $this->recordStatusChange($asset, $request, 'available', 'disposed', $asset->condition, $asset->condition,
+                $validated['reason'], $validated['disposed_at']);
+            $this->recordActivity($asset, $request, 'disposed', "Disposed {$asset->asset_code}: {$validated['reason']}", [
+                'disposal_id' => $disposal->id,
+                'previous_status' => 'available',
+                'status' => 'disposed',
+                'previous_condition' => $asset->condition,
+                'condition' => $asset->condition,
+                'reason' => $validated['reason'],
+                'method' => $validated['method'],
+            ], $validated['disposed_at']);
         });
-        $disposal->requestedBy->notify(new AssetOperationNotification(
-            kind: 'disposal_review',
-            title: 'Disposal request reviewed',
-            message: "Your disposal request for {$disposal->asset->asset_code} was ".($validated['decision'] === 'approve' ? 'approved' : 'rejected').'.',
-            url: route('operations.disposals'),
-            details: ['disposal_id' => $disposal->id],
-        ));
 
-        return to_route('operations.disposals')->with('status', 'Disposal request reviewed.');
+        return to_route('operations.disposals')->with('status', 'Asset disposal recorded.');
     }
 
     public function updateRecord(Request $request, string $type, int $record): RedirectResponse
@@ -1491,9 +1481,14 @@ class AssetOperationsController extends Controller
             'purchase' => 'purchases',
             'warranty' => 'warranties',
             'verification' => 'verification',
+            'disposal' => 'disposals',
             default => abort(404),
         };
-        $this->authorizeMutation($request->user(), $section);
+        if ($type === 'disposal') {
+            abort_unless(in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
+        } else {
+            $this->authorizeMutation($request->user(), $section);
+        }
 
         switch ($type) {
             case 'assignment':
@@ -1513,6 +1508,9 @@ class AssetOperationsController extends Controller
                 break;
             case 'verification':
                 $this->updateVerificationRecord($request, $record);
+                break;
+            case 'disposal':
+                $this->updateDisposalRecord($request, $record);
                 break;
         }
 
@@ -1536,7 +1534,7 @@ class AssetOperationsController extends Controller
         if ($type === 'disposal') {
             $role = $request->user()->role?->slug;
             $disposal = AssetDisposal::query()->findOrFail($record);
-            abort_unless($role === User::ROLE_ASSET_CONTROLLER
+            abort_unless(in_array($role, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true)
                 || ($role === User::ROLE_IT_TECHNICIAN && $disposal->requested_by_user_id === $request->user()->id && $disposal->status === 'pending'), 403);
         } elseif (! ($type === 'notification' && $request->user()->role?->slug === 'employee')) {
             $this->authorizeMutation($request->user(), $section);
@@ -1550,7 +1548,8 @@ class AssetOperationsController extends Controller
                 $this->deleteReturnRecord($request, $record);
                 break;
             case 'transfer':
-                abort(422, 'Transfer history cannot be deleted. Record a new transfer to correct the destination.');
+                $this->deleteTransferRecord($request, (int) $record);
+                break;
             case 'purchase':
                 abort_if($request->user()->role?->slug === User::ROLE_FINANCE_OFFICER, 403,
                     'Purchase records are kept for financial reporting. Ask an administrator to delete one.');
@@ -1560,35 +1559,88 @@ class AssetOperationsController extends Controller
                 $this->deleteWarrantyRecord($record);
                 break;
             case 'claim':
-                WarrantyClaim::query()->findOrFail($record)->delete();
+                $this->deleteWarrantyClaimRecord((int) $record);
                 break;
             case 'verification':
                 $this->deleteVerificationRecord($record);
                 break;
             case 'disposal':
-                $this->deleteDisposalRecord($record);
+                $this->deleteDisposalRecord($request, (int) $record);
+                break;
+            case 'maintenance':
+                $this->deleteMaintenanceRecord($request, (int) $record);
                 break;
             case 'notification':
                 $request->user()->notifications()->findOrFail($record)->delete();
                 break;
         }
 
-        return to_route('operations.'.$section)->with('status', 'Record permanently deleted.');
+        return to_route('operations.'.$section)->with('status', 'Record deleted and preserved in history.');
     }
 
     private function updateAssignmentRecord(Request $request, int $record): void
     {
         $assignment = AssetAssignment::query()->findOrFail($record);
-        abort_if($assignment->source_action === 'TRANSFER' || $assignment->nextAssignments()->exists(), 422,
-            'Assignments in a transfer chain cannot be edited or removed. Record a new transfer to correct the holder.');
-        $this->assertDepartmentAssignmentAccess($request, $assignment);
         $validated = $request->validate([
             'assigned_at' => ['required', 'date'],
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
-        abort_if($assignment->closed_at && Carbon::parse($validated['assigned_at'])->gt($assignment->closed_at), 422,
-            'The assignment date cannot be later than its return date.');
-        $assignment->update($validated);
+        DB::transaction(function () use ($record, $validated, $request): void {
+            $assignment = AssetAssignment::query()->lockForUpdate()->findOrFail($record);
+            abort_if($assignment->source_action === 'TRANSFER' || $assignment->nextAssignments()->exists(), 422,
+                'Assignments in a transfer chain cannot be edited. Edit or delete the later transfer first.');
+            abort_if($assignment->closed_at !== null || $assignment->assetReturn()->exists(), 422,
+                'Closed assignments are historical records. Edit the associated return or transfer instead.');
+            $this->assertDepartmentAssignmentAccess($request, $assignment);
+            abort_if($this->hasLaterAssetActivity($assignment->asset_id, $assignment->assigned_at, 'asset_assignments', $assignment->id)
+                || $this->hasLaterStatusHistory($assignment->asset_id, $assignment->assigned_at), 422,
+                'This assignment has later asset transactions. Edit or delete the later transaction first.');
+            abort_if(AssetAssignment::query()->where('asset_id', $assignment->asset_id)
+                ->where('id', '!=', $assignment->id)
+                ->where(function (Builder $query) use ($assignment): void {
+                    $query->where('assigned_at', '>=', $assignment->assigned_at)
+                        ->orWhere('closed_at', '>', $assignment->assigned_at);
+                })->exists(), 422,
+                'This assignment has dependent transactions. Edit or delete the later transaction first.');
+
+            $asset = Asset::query()->lockForUpdate()->findOrFail($assignment->asset_id);
+            abort_unless($this->assignmentMatchesCurrentAsset($assignment, $asset), 422,
+                'Only the current open assignment can be edited. The asset holder must still match this record.');
+            $history = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->where('changed_at', $assignment->assigned_at)
+                ->where('new_status', 'assigned')->latest('id')->lockForUpdate()->first();
+            abort_unless($history, 422,
+                'This assignment cannot be edited because its status history record is unavailable.');
+            $latestHistoryId = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->latest('changed_at')->latest('id')->value('id');
+            abort_unless((int) $latestHistoryId === $history->id, 422,
+                'This assignment cannot be edited because a later status transaction exists.');
+            abort_if(AssetAssignment::query()->where('asset_id', $asset->id)
+                ->where('id', '!=', $assignment->id)
+                ->where('assigned_at', '<', $assignment->assigned_at)
+                ->where('assigned_at', '>', Carbon::parse($validated['assigned_at']))
+                ->exists(), 422,
+                'The revised date would conflict with another assignment.');
+
+            $oldAssignedAt = $assignment->assigned_at;
+            $assignment->update($validated);
+            $asset->update(['updated_by' => $request->user()->id]);
+            $history->update([
+                'changed_at' => $validated['assigned_at'],
+                'remarks' => $validated['remarks'] ?? null,
+            ]);
+            AssetActivity::query()->where('reference_type', 'asset_assignments')
+                ->where('reference_id', $assignment->id)->get()
+                ->each(function (AssetActivity $activity) use ($validated, $oldAssignedAt): void {
+                    $activity->update([
+                        'occurred_at' => $validated['assigned_at'],
+                        'details' => array_replace($activity->details ?? [], [
+                            'assigned_at' => $validated['assigned_at'],
+                            'previous_assigned_at' => $oldAssignedAt?->toDateTimeString(),
+                        ]),
+                    ]);
+                });
+        });
     }
 
     private function updateReturnRecord(Request $request, int $record): void
@@ -1648,7 +1700,91 @@ class AssetOperationsController extends Controller
 
     private function updateTransferRecord(Request $request, int $record): void
     {
-        abort(422, 'Transfer history cannot be edited. Record a new transfer to correct the destination.');
+        $transfer = AssetAssignment::query()->with('previousAssignment')->findOrFail($record);
+        abort_unless($transfer->source_action === 'TRANSFER', 404);
+        abort_if($transfer->nextAssignments()->exists() || $transfer->assetReturn()->exists(), 422,
+            'This transfer has dependent transactions. Edit or delete the later transaction first.');
+        $validated = $request->validate([
+            'to_employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('employment_status', 'active')],
+            'to_location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')->where('is_active', true)],
+            'transferred_at' => ['required', 'date', 'after_or_equal:'.$transfer->previousAssignment?->assigned_at],
+            'reason' => ['required', 'string', 'max:5000'],
+        ]);
+        abort_if((bool) ($validated['to_employee_id'] ?? null) === (bool) ($validated['to_location_id'] ?? null), 422,
+            'Select exactly one new holder: an employee or a location.');
+        abort_unless($this->transferMatchesCurrentAsset($transfer, $transfer->asset), 422,
+            'This transfer cannot be edited because the asset is no longer held by this transfer destination.');
+        abort_if($this->hasLaterAssetActivity($transfer->asset_id, $transfer->assigned_at, 'asset_assignments', $transfer->id)
+            || $this->hasLaterStatusHistory($transfer->asset_id, $transfer->assigned_at), 422,
+            'This transfer has later asset transactions. Edit or delete the later transaction first.');
+
+        DB::transaction(function () use ($record, $validated, $request): void {
+            $transfer = AssetAssignment::query()->with('previousAssignment')->lockForUpdate()->findOrFail($record);
+            abort_unless($transfer->source_action === 'TRANSFER', 404);
+            $asset = Asset::query()->lockForUpdate()->findOrFail($transfer->asset_id);
+            abort_unless($this->transferMatchesCurrentAsset($transfer, $asset), 422,
+                'This transfer cannot be edited because the asset is no longer held by this transfer destination.');
+            abort_if($transfer->nextAssignments()->exists() || $transfer->assetReturn()->exists(), 422,
+                'This transfer has dependent transactions. Edit or delete the later transaction first.');
+            abort_if($this->hasLaterAssetActivity($transfer->asset_id, $transfer->assigned_at, 'asset_assignments', $transfer->id)
+                || $this->hasLaterStatusHistory($transfer->asset_id, $transfer->assigned_at), 422,
+                'This transfer has later asset transactions. Edit or delete the later transaction first.');
+
+            $previous = $transfer->previousAssignment;
+            if ($previous) {
+                $previous = AssetAssignment::query()->lockForUpdate()->findOrFail($previous->id);
+                abort_unless($previous->closed_at?->equalTo($transfer->assigned_at), 422,
+                    'The previous assignment date no longer matches this transfer. Resolve the assignment history first.');
+                abort_if(Carbon::parse($validated['transferred_at'])->lt($previous->assigned_at), 422,
+                    'The transfer date cannot be earlier than its previous assignment.');
+            }
+            $history = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->where('changed_at', $transfer->assigned_at)
+                ->where('new_status', 'assigned')->latest('id')->lockForUpdate()->first();
+            abort_unless($history, 422,
+                'This transfer cannot be edited because its status history record is unavailable.');
+            $latestHistoryId = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->latest('changed_at')->latest('id')->value('id');
+            abort_unless((int) $latestHistoryId === $history->id, 422,
+                'This transfer cannot be edited because a later status transaction exists.');
+
+            $employeeId = $validated['to_employee_id'] ?? null;
+            $locationId = $validated['to_location_id'] ?? null;
+            $oldAssignedAt = $transfer->assigned_at;
+            $transfer->update([
+                'employee_id' => $employeeId,
+                'location_id' => $locationId,
+                'assignment_type' => $employeeId ? 'employee' : 'location',
+                'assigned_at' => $validated['transferred_at'],
+                'transfer_reason' => $validated['reason'],
+            ]);
+            $previous?->update(['closed_at' => $validated['transferred_at']]);
+            $asset->update([
+                'current_employee_id' => $employeeId,
+                'location_id' => $locationId,
+                'updated_by' => $request->user()->id,
+            ]);
+            $history->update([
+                'changed_at' => $validated['transferred_at'],
+                'remarks' => $validated['reason'],
+            ]);
+            AssetActivity::query()->where('reference_type', 'asset_assignments')
+                ->where('reference_id', $transfer->id)->where('action_type', 'transferred')
+                ->get()->each(function (AssetActivity $activity) use ($transfer, $validated, $employeeId, $locationId, $oldAssignedAt): void {
+                    $activity->update([
+                        'occurred_at' => $validated['transferred_at'],
+                        'description' => $transfer->historyDescription(),
+                        'details' => array_replace($activity->details ?? [], [
+                            'previous_assigned_at' => $oldAssignedAt->toDateTimeString(),
+                            'transfer_reason' => $validated['reason'],
+                            'reason' => $validated['reason'],
+                            'to_holder' => $transfer->holderLabel(),
+                            'employee_id' => $employeeId,
+                            'location_id' => $locationId,
+                        ]),
+                    ]);
+                });
+        });
     }
 
     private function updatePurchaseRecord(Request $request, int $record): void
@@ -1659,7 +1795,9 @@ class AssetOperationsController extends Controller
     private function updateLockedPurchaseRecord(Request $request, int $record): void
     {
         $purchase = AssetPurchaseRecord::query()->withCount('registeredAssets')->lockForUpdate()->findOrFail($record);
-        $allocated = (int) $purchase->registered_assets_count + $purchase->receivedConsumableQuantity();
+        $registeredAssets = $purchase->registeredAssets()->lockForUpdate()->get();
+        $receivedQuantity = $purchase->receivedConsumableQuantity();
+        $allocated = $registeredAssets->count() + $receivedQuantity;
         $validated = $request->validate([
             'supplier' => ['required', 'string', 'max:255'],
             'purchase_order_reference' => ['nullable', 'string', 'max:255'],
@@ -1677,13 +1815,34 @@ class AssetOperationsController extends Controller
         ], [
             'quantity.min' => "{$allocated} units from this purchase are already registered or received, so the quantity cannot be lower.",
         ]);
-        if ($purchase->purchaseMaster->items()->whereHas('consumableReceipts')->exists()) {
+        $masterHasAllocations = $purchase->purchaseMaster->items()
+            ->where(function (Builder $query): void {
+                $query->whereHas('registeredAssets')->orWhereHas('consumableReceipts');
+            })->exists();
+        if ($masterHasAllocations) {
             foreach (['supplier', 'purchase_order_reference', 'received_at'] as $field) {
                 if (! array_key_exists($field, $validated)) continue;
                 $original = $purchase->purchaseMaster->{$field};
                 if ($field === 'received_at') $original = $original?->toDateString();
                 if ((string) ($validated[$field] ?? '') !== (string) ($original ?? '')) {
-                    throw ValidationException::withMessages([$field => 'This voucher is linked to received stock. Its supplier, reference, and date must be retained.']);
+                    throw ValidationException::withMessages([$field => 'This voucher has registered assets or received stock. Its supplier, reference, and date must be retained.']);
+                }
+            }
+        }
+        if ($registeredAssets->isNotEmpty()) {
+            foreach (['category_id', 'brand_id', 'inventory_type', 'item_name', 'brand', 'model', 'purchase_cost', 'warranty_expiry_date'] as $field) {
+                if (! array_key_exists($field, $validated)) continue;
+                $original = $purchase->{$field};
+                if ($field === 'warranty_expiry_date') $original = $original?->toDateString();
+                $same = match ($field) {
+                    'category_id', 'brand_id' => (int) ($validated[$field] ?? 0) === (int) ($original ?? 0),
+                    'purchase_cost' => round((float) ($validated[$field] ?? 0), 2) === round((float) ($original ?? 0), 2),
+                    default => (string) ($validated[$field] ?? '') === (string) ($original ?? ''),
+                };
+                if (! $same) {
+                    throw ValidationException::withMessages([
+                        $field => 'This purchase item has registered assets. Its item, model, brand, cost, and warranty details must be retained.',
+                    ]);
                 }
             }
         }
@@ -1703,26 +1862,33 @@ class AssetOperationsController extends Controller
         $validated = $this->resolveBrandSelection($validated);
         $purchase->update(collect($validated)->except(['supplier', 'purchase_order_reference', 'received_at'])->all());
         $purchase->purchaseMaster->update(collect($validated)->only(['supplier', 'purchase_order_reference', 'received_at'])->all());
-        $purchase->registeredAssets()->update([
-            'brand_id' => $validated['brand_id'],
-            'brand' => $validated['brand'],
-            'purchase_cost' => $validated['purchase_cost'],
-            'purchase_date' => $validated['received_at'],
-            'warranty_expiry_date' => $validated['warranty_expiry_date'] ?? null,
-        ]);
     }
 
     private function updateWarrantyRecord(Request $request, int $record): void
     {
-        $warranty = AssetWarranty::query()->findOrFail($record);
         $validated = $request->validate([
             'provider' => ['required', 'string', 'max:255'],
             'starts_at' => ['required', 'date'],
             'expires_at' => ['required', 'date', 'after_or_equal:starts_at'],
         ]);
-        $warranty->update([...$validated, 'reminder_days_sent' => null]);
-        $latestExpiry = AssetWarranty::query()->where('asset_id', $warranty->asset_id)->max('expires_at');
-        $warranty->asset->update(['warranty_expiry_date' => $latestExpiry]);
+        DB::transaction(function () use ($record, $validated): void {
+            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($record);
+            if ($warranty->claims()->exists()) {
+                foreach (['provider', 'starts_at', 'expires_at'] as $field) {
+                    $original = $warranty->{$field};
+                    if ($original instanceof Carbon) $original = $original->toDateString();
+                    if ((string) ($validated[$field] ?? '') !== (string) ($original ?? '')) {
+                        throw ValidationException::withMessages([
+                            $field => 'This warranty has linked claim history. Keep its provider and coverage dates unchanged to preserve that reference.',
+                        ]);
+                    }
+                }
+            }
+            $warranty->update([...$validated, 'reminder_days_sent' => null]);
+            $asset = Asset::query()->lockForUpdate()->findOrFail($warranty->asset_id);
+            $latestExpiry = AssetWarranty::query()->where('asset_id', $warranty->asset_id)->max('expires_at');
+            $asset->update(['warranty_expiry_date' => $latestExpiry]);
+        });
     }
 
     private function updateVerificationRecord(Request $request, int $record): void
@@ -1741,37 +1907,107 @@ class AssetOperationsController extends Controller
     private function deleteAssignmentRecord(Request $request, int $record): void
     {
         $assignment = AssetAssignment::query()->findOrFail($record);
-        abort_if($assignment->source_action === 'TRANSFER' || $assignment->nextAssignments()->exists(), 422,
-            'Assignments in a transfer chain cannot be edited or removed. Record a new transfer to correct the holder.');
+        abort_if($assignment->source_action === 'TRANSFER', 422,
+            'Delete a transfer through its transfer history record.');
+        abort_if($assignment->closed_at !== null, 422,
+            'Closed assignments are historical records. Delete the associated return or transfer first.');
+        abort_if($assignment->nextAssignments()->exists(), 422,
+            'This assignment has dependent transfers. Delete the later transfer first.');
         $this->assertDepartmentAssignmentAccess($request, $assignment);
         abort_if($assignment->assetReturn()->exists(), 422,
             'Delete the associated return first, then delete this assignment.');
-        if ($assignment->closed_at === null) {
-            $latestHistory = AssetStatusHistory::query()->where('asset_id', $assignment->asset_id)
-                ->latest('changed_at')->latest('id')->first();
-            abort_unless($latestHistory?->new_status === 'assigned'
-                && $latestHistory->changed_at->gte($assignment->assigned_at), 422,
-                'This assignment cannot be deleted because the asset has newer status history.');
-        }
+        abort_if($this->hasLaterAssetActivity($assignment->asset_id, $assignment->assigned_at, 'asset_assignments', $assignment->id), 422,
+            'This assignment has later asset transactions. Delete the later transaction first.');
+        abort_if($this->hasLaterStatusHistory($assignment->asset_id, $assignment->assigned_at), 422,
+            'This assignment has later status transactions. Delete the later transaction first.');
 
-        DB::transaction(function () use ($assignment, $request): void {
+        DB::transaction(function () use ($record, $request): void {
+            $assignment = AssetAssignment::query()->lockForUpdate()->findOrFail($record);
+            abort_if($assignment->source_action === 'TRANSFER' || $assignment->closed_at !== null
+                || $assignment->nextAssignments()->exists() || $assignment->assetReturn()->exists(), 422,
+                'Only a current open assignment without returns or transfers can be deleted.');
+            $this->assertDepartmentAssignmentAccess($request, $assignment);
+            abort_if($this->hasLaterAssetActivity($assignment->asset_id, $assignment->assigned_at, 'asset_assignments', $assignment->id)
+                || $this->hasLaterStatusHistory($assignment->asset_id, $assignment->assigned_at), 422,
+                'This assignment has later asset transactions. Delete the later transaction first.');
             $asset = Asset::query()->lockForUpdate()->findOrFail($assignment->asset_id);
-            if ($assignment->closed_at === null) {
-                abort_unless($asset->status === 'assigned', 422,
-                    'This assignment cannot be deleted because the asset is no longer assigned.');
-                abort_unless($asset->current_employee_id === $assignment->employee_id, 422,
-                    'This assignment cannot be deleted because another employee currently holds the asset.');
-                $assignment->update(['closed_at' => now()]);
-                $asset->update([
-                    'status' => 'available',
-                    'location_id' => null,
-                    'current_employee_id' => null,
-                    'updated_by' => $request->user()->id,
-                ]);
-            }
-            AssetActivity::query()->where('reference_type', 'asset_assignments')->where('reference_id', $assignment->id)->delete();
+            abort_unless($this->assignmentMatchesCurrentAsset($assignment, $asset), 422,
+                "This assignment cannot be deleted because it is not the asset's current holder.");
+            $latestHistory = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->where('changed_at', $assignment->assigned_at)
+                ->where('new_status', 'assigned')->latest('id')->first();
+            $latestHistoryId = AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->latest('changed_at')->latest('id')->value('id');
+            abort_unless($latestHistory && (int) $latestHistoryId === $latestHistory->id, 422,
+                'This assignment cannot be deleted because its current status history is unavailable or has later changes.');
+            $assignment->update(['closed_at' => now()]);
+            $asset->update([
+                'status' => 'available',
+                'location_id' => null,
+                'current_employee_id' => null,
+                'updated_by' => $request->user()->id,
+            ]);
+            $this->recordStatusChange($asset, $request, 'assigned', 'available', $asset->condition, $asset->condition,
+                'Assignment transaction deleted.');
+            $this->recordActivity($asset, $request, 'assignment_reversed',
+                "Assignment for {$asset->asset_code} was deleted.", ['assignment_id' => $assignment->id]);
             $assignment->delete();
         });
+    }
+
+    private function deleteTransferRecord(Request $request, int $record): void
+    {
+        $transfer = AssetAssignment::query()->with('previousAssignment')->findOrFail($record);
+        abort_unless($transfer->source_action === 'TRANSFER', 404);
+        abort_if($transfer->nextAssignments()->exists() || $transfer->assetReturn()->exists(), 422,
+            'This transfer has dependent transactions. Delete the later transaction first.');
+        abort_if($this->hasLaterAssetActivity($transfer->asset_id, $transfer->assigned_at, 'asset_assignments', $transfer->id)
+            || $this->hasLaterStatusHistory($transfer->asset_id, $transfer->assigned_at), 422,
+            'This transfer has later asset transactions. Delete the later transaction first.');
+
+        DB::transaction(function () use ($transfer, $request): void {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($transfer->asset_id);
+            $isCurrent = $this->transferMatchesCurrentAsset($transfer, $asset);
+            abort_if($transfer->closed_at === null && ! $isCurrent, 422,
+                "This open transfer is no longer the asset's current assignment and cannot be deleted.");
+            if ($isCurrent) {
+                $transfer->update(['closed_at' => now()]);
+                $previous = $transfer->previousAssignment;
+                if ($previous) {
+                    $previous->update(['closed_at' => null]);
+                    $asset->update([
+                        'status' => 'assigned',
+                        'current_employee_id' => $previous->employee_id,
+                        'location_id' => $previous->location_id,
+                        'updated_by' => $request->user()->id,
+                    ]);
+                } else {
+                    $asset->update([
+                        'status' => 'available',
+                        'current_employee_id' => null,
+                        'location_id' => null,
+                        'updated_by' => $request->user()->id,
+                    ]);
+                }
+            }
+            $transfer->delete();
+            $this->recordActivity($asset, $request, 'transfer_reversed',
+                "Transfer transaction for {$asset->asset_code} was deleted.",
+                ['assignment_id' => $transfer->id, 'previous_assignment_id' => $transfer->previous_assignment_id]);
+        });
+    }
+
+    private function transferMatchesCurrentAsset(AssetAssignment $transfer, Asset $asset): bool
+    {
+        return $this->assignmentMatchesCurrentAsset($transfer, $asset);
+    }
+
+    private function assignmentMatchesCurrentAsset(AssetAssignment $assignment, Asset $asset): bool
+    {
+        return $asset->status === 'assigned'
+            && $asset->currentAssignment?->id === $assignment->id
+            && $asset->current_employee_id === $assignment->employee_id
+            && $asset->location_id === $assignment->location_id;
     }
 
     private function deleteReturnRecord(Request $request, int $record): void
@@ -1811,38 +2047,51 @@ class AssetOperationsController extends Controller
             ]);
             $return->delete();
             $history->delete();
-            AssetActivity::query()->where('asset_id', $return->asset_id)
-                ->where('action_type', 'returned')
-                ->where('reference_type', 'asset_returns')->where('reference_id', $return->id)
-                ->delete();
+            $this->recordStatusChange($return->asset, $request, $history->new_status, $history->old_status ?? 'assigned',
+                $history->new_condition ?? $return->returned_condition, $history->old_condition ?? $return->returned_condition,
+                'Return transaction deleted.');
+            $this->recordActivity($return->asset, $request, 'return_reversed',
+                "Return transaction for {$return->asset->asset_code} was deleted.",
+                ['return_id' => $return->id, 'assignment_id' => $return->asset_assignment_id]);
         });
     }
 
     private function deletePurchaseRecord(int $record): void
     {
-        $purchase = AssetPurchaseRecord::query()->findOrFail($record);
-        abort_if($purchase->consumableReceipts()->exists(), 422, 'Purchases linked to stock receipts cannot be deleted.');
-        $master = $purchase->purchaseMaster;
-        $purchase->delete();
-        if (! $master->items()->exists()) {
-            if ($master->invoice_path) {
-                Storage::disk('local')->delete($master->invoice_path);
+        DB::transaction(function () use ($record): void {
+            $purchase = AssetPurchaseRecord::query()->lockForUpdate()->findOrFail($record);
+            abort_if($purchase->registeredAssets()->exists(), 422,
+                'This purchase has registered assets and must be retained as their source transaction.');
+            abort_if($purchase->consumableReceipts()->exists(), 422, 'Purchases linked to stock receipts cannot be deleted.');
+            $master = PurchaseMaster::query()->lockForUpdate()->findOrFail($purchase->purchase_master_id);
+            $purchase->delete();
+            if (! $master->items()->exists()) {
+                $master->delete();
             }
-            $master->delete();
-        }
+        });
     }
 
     private function deleteWarrantyRecord(int $record): void
     {
-        $warranty = AssetWarranty::query()->findOrFail($record);
-        $asset = $warranty->asset;
-        if ($warranty->document_path) {
-            Storage::disk('local')->delete($warranty->document_path);
-        }
-        $warranty->delete();
-        $asset->update([
-            'warranty_expiry_date' => AssetWarranty::query()->where('asset_id', $asset->id)->max('expires_at'),
-        ]);
+        DB::transaction(function () use ($record): void {
+            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($record);
+            abort_if($warranty->claims()->exists(), 422, 'Delete the associated warranty claims before deleting this warranty.');
+            $asset = Asset::query()->lockForUpdate()->findOrFail($warranty->asset_id);
+            $warranty->delete();
+            $asset->update([
+                'warranty_expiry_date' => AssetWarranty::query()->where('asset_id', $asset->id)->max('expires_at'),
+            ]);
+        });
+    }
+
+    private function deleteWarrantyClaimRecord(int $record): void
+    {
+        $warrantyId = WarrantyClaim::query()->whereKey($record)->value('asset_warranty_id');
+        abort_unless($warrantyId, 404);
+        DB::transaction(function () use ($record, $warrantyId): void {
+            AssetWarranty::query()->lockForUpdate()->findOrFail($warrantyId);
+            WarrantyClaim::query()->lockForUpdate()->findOrFail($record)->delete();
+        });
     }
 
     private function deleteVerificationRecord(int $record): void
@@ -1855,12 +2104,88 @@ class AssetOperationsController extends Controller
         }
     }
 
-    private function deleteDisposalRecord(int $record): void
+    private function deleteMaintenanceRecord(Request $request, int $record): void
+    {
+        abort_unless(in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
+        DB::transaction(function () use ($record): void {
+            $maintenance = MaintenanceRecord::query()->lockForUpdate()->findOrFail($record);
+            $asset = Asset::query()->lockForUpdate()->findOrFail($maintenance->asset_id);
+            abort_unless($maintenance->status === 'reported' && ! $maintenance->history()->exists(), 422,
+                'This maintenance record has dependent workflow history and cannot be deleted.');
+            $maintenance->delete();
+        });
+    }
+
+    private function updateDisposalRecord(Request $request, int $record): void
+    {
+        abort_unless(in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true), 403);
+        $disposal = AssetDisposal::query()->findOrFail($record);
+        abort_if($this->hasLaterAssetActivity($disposal->asset_id, $disposal->disposed_at, 'asset_disposals', $disposal->id)
+            || $this->hasLaterStatusHistory($disposal->asset_id, $disposal->disposed_at), 422,
+            'This disposal has later transactions. Edit the later transaction first.');
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:5000'],
+            'method' => ['required', 'string', Rule::in(['sale', 'donation', 'recycling', 'destruction', 'other'])],
+            'disposed_at' => ['required', 'date', 'before_or_equal:today'],
+        ]);
+
+        DB::transaction(function () use ($disposal, $validated, $request): void {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($disposal->asset_id);
+            abort_unless($asset->status === 'disposed', 422,
+                'This disposal cannot be edited because the asset state changed.');
+            $disposal->update([
+                'reason' => $validated['reason'],
+                'method' => $validated['method'],
+                'disposed_at' => $validated['disposed_at'],
+            ]);
+            AssetStatusHistory::query()->where('asset_id', $asset->id)
+                ->where('new_status', 'disposed')
+                ->latest('changed_at')->latest('id')
+                ->first()?->update([
+                    'changed_at' => $validated['disposed_at'],
+                    'remarks' => $validated['reason'],
+                ]);
+            AssetActivity::query()->where('reference_type', 'asset_disposals')
+                ->where('reference_id', $disposal->id)
+                ->get()->each(function (AssetActivity $activity) use ($validated): void {
+                    $activity->update([
+                        'occurred_at' => $validated['disposed_at'],
+                        'description' => 'Disposed asset: '.$validated['reason'],
+                        'details' => array_replace($activity->details ?? [], [
+                            'reason' => $validated['reason'],
+                            'method' => $validated['method'],
+                        ]),
+                    ]);
+                });
+        });
+    }
+
+    private function deleteDisposalRecord(Request $request, int $record): void
     {
         $disposal = AssetDisposal::query()->findOrFail($record);
-        abort_unless(in_array($disposal->status, ['pending', 'rejected'], true), 422,
-            'Approved or completed disposals cannot be deleted.');
-        $disposal->delete();
+        abort_if($this->hasLaterAssetActivity($disposal->asset_id, $disposal->disposed_at, 'asset_disposals', $disposal->id)
+            || $this->hasLaterStatusHistory($disposal->asset_id, $disposal->disposed_at), 422,
+            'This disposal has later transactions and cannot be deleted.');
+
+        DB::transaction(function () use ($disposal, $request): void {
+            if ($disposal->status === 'completed') {
+                $asset = Asset::query()->lockForUpdate()->findOrFail($disposal->asset_id);
+                abort_unless($asset->status === 'disposed', 422,
+                    'This disposal cannot be deleted because the asset state changed.');
+                $previousCondition = $asset->condition;
+                $asset->update(['status' => 'available', 'location_id' => null, 'updated_by' => $request->user()->id]);
+                $this->recordStatusChange($asset, $request, 'disposed', 'available', $previousCondition, $previousCondition,
+                    'Disposal transaction deleted.');
+                $this->recordActivity($asset, $request, 'disposal_reversed',
+                    "Disposal transaction for {$asset->asset_code} was deleted.", ['disposal_id' => $disposal->id]);
+            }
+            AssetStatusHistory::query()->where('asset_id', $disposal->asset_id)
+                ->where('new_status', 'disposed')
+                ->where('changed_at', $disposal->disposed_at)
+                ->get()->each(fn (AssetStatusHistory $history) => $history->delete());
+            $disposal->delete();
+        });
     }
 
     private function assertDepartmentAssignmentAccess(Request $request, AssetAssignment $assignment): void
@@ -1868,6 +2193,22 @@ class AssetOperationsController extends Controller
         if ($this->isDepartmentManager($request->user())) {
             abort_unless($assignment->department_id === $this->departmentId($request->user()), 403);
         }
+    }
+
+    private function hasLaterAssetActivity(int $assetId, Carbon $occurredAt, string $referenceType, int $referenceId): bool
+    {
+        return AssetActivity::query()->where('asset_id', $assetId)
+            ->where('occurred_at', '>', $occurredAt)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('reference_type')->orWhere('reference_type', '!=', $referenceType)
+                ->orWhereNull('reference_id')->orWhere('reference_id', '!=', $referenceId))
+            ->exists();
+    }
+
+    private function hasLaterStatusHistory(int $assetId, Carbon $occurredAt): bool
+    {
+        return AssetStatusHistory::query()->where('asset_id', $assetId)
+            ->where('changed_at', '>', $occurredAt)->exists();
     }
 
     public function markNotificationRead(Request $request, string $notification): RedirectResponse
@@ -2319,7 +2660,7 @@ class AssetOperationsController extends Controller
 
     private function unassignedAssets(?User $user = null): Builder
     {
-        return Asset::query()->with('category')
+        return Asset::query()->with(['category', 'brandMaster', 'location', 'currentEmployee', 'currentAssignment.employee.user', 'currentAssignment.location'])
             ->available()
             ->whereDoesntHave('assignments', fn (Builder $query) => $query->whereNull('closed_at'))
             ->whereNull('current_employee_id')
@@ -2363,8 +2704,9 @@ class AssetOperationsController extends Controller
 
     /**
      * Pages that only some roles may open, whatever their other rights (Phase 10).
-     * Transfers: Admin and Asset Controller only. Disposals: IT asks, the Asset Controller records,
-     * Admin can look. Verification and Maintenance: the Asset Controller now runs them too.
+     * Transfers: Admin and Asset Controller. IT may view disposal records,
+     * while Admin and Asset Controller record them. Verification and maintenance
+     * have their own role rules.
      *
      * @var array<string, list<string>>
      */
@@ -2437,7 +2779,7 @@ class AssetOperationsController extends Controller
         $role = $user->role?->slug;
         abort_if($section === 'returns' && $role === User::ROLE_ADMIN, 403);
         // Changes on these pages: transfers by Admin/AC; verification by Admin/Manager/AC.
-        // Disposals have their own rule (IT requests, AC records) in storeDisposal / reviewDisposal.
+        // Disposals are authorized in storeDisposal.
         $restricted = [
             'transfers' => [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
             'verification' => [User::ROLE_ASSET_CONTROLLER],
@@ -2537,7 +2879,8 @@ class AssetOperationsController extends Controller
         }
 
         $rows = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy'])
+            'current_assignments', 'status_condition', 'disposals' => $this->requiredReportQuery($type)->paginate(30)->withQueryString(),
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy', 'previousAssignment.employee.user', 'previousAssignment.location', 'assetReturn.returnLocation'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->forDepartment($this->departmentId($user)))
                 ->latest('assigned_at')->paginate(30)->withQueryString(),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee.department', 'location.department', 'assignedBy'])
@@ -2553,7 +2896,7 @@ class AssetOperationsController extends Controller
             'category' => Category::query()->withCount('assets')->orderBy('name')->paginate(30)->withQueryString(),
             'available' => $this->unassignedAssets($user)
                 ->paginate(30)->withQueryString(),
-            default => $this->departmentAssetQuery($user)->with(['category', 'brandMaster', 'location', 'currentEmployee'])->orderBy('asset_code')->paginate(30)->withQueryString(),
+            default => $this->departmentAssetQuery($user)->with(['category', 'brandMaster', 'location', 'currentEmployee', 'currentAssignment.employee.user', 'currentAssignment.location'])->orderBy('asset_code')->paginate(30)->withQueryString(),
         };
 
         return [
@@ -2609,7 +2952,8 @@ class AssetOperationsController extends Controller
             ]);
         }
         $query = match ($type) {
-            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy'])
+            'current_assignments', 'status_condition', 'disposals' => $this->requiredReportQuery($type),
+            'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy', 'previousAssignment.employee.user', 'previousAssignment.location', 'assetReturn.returnLocation'])
                 ->when($this->isDepartmentManager($user), fn (Builder $query) => $query->forDepartment($this->departmentId($user)))
                 ->latest('assigned_at'),
             'employee_allocation' => AssetAssignment::query()->with(['asset', 'employee.department', 'location.department', 'assignedBy'])
@@ -2623,36 +2967,44 @@ class AssetOperationsController extends Controller
             'location' => Location::query()->withCount('assets')->orderBy('name'),
             'category' => Category::query()->withCount('assets')->orderBy('name'),
             'available' => $this->unassignedAssets($user),
-            default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee'])->orderBy('asset_code'),
+            default => $this->departmentAssetQuery($user)->with(['category', 'location', 'currentEmployee', 'currentAssignment.employee.user', 'currentAssignment.location'])->orderBy('asset_code'),
         };
         $headers = match ($type) {
-            'assignments' => ['Asset code', 'Asset', 'Assignment type', 'Assigned to', 'Department', 'Assigned by', 'Assigned at', 'Returned at'],
+            'current_assignments' => ['Asset code', 'Asset', 'Holder type', 'Current holder', 'Assigned by', 'Assigned at'],
+            'status_condition' => ['Status', 'Condition', 'Asset count'],
+            'disposals' => ['Asset code', 'Asset', 'Reason', 'Method', 'Disposal date', 'Performed by'],
+            'assignments' => ['Asset code', 'Asset', 'Assignment type', 'Assigned to', 'Department', 'Assigned by', 'Assigned at', 'Closed at', 'Source action', 'Previous holder', 'Returned at', 'Return location'],
             'employee_allocation' => ['Asset code', 'Asset', 'Employee', 'Department', 'Assigned at'],
-            'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date'],
+            'movements' => ['Asset code', 'Asset', 'Action', 'Description', 'Responsible user', 'Date', 'Reference', 'Previous status', 'New status', 'Previous condition', 'New condition'],
             'department' => ['Department', 'Current assignments'],
             'location' => ['Location', 'Assets'],
             'category' => ['Item', 'Assets'],
             default => ['Asset code', 'Asset', 'Item', 'Location', 'Holder', 'Status', 'Condition'],
         };
         $rows = $query->get()->map(fn ($row) => match ($type) {
+            'current_assignments' => [$row->asset?->asset_code, $row->asset?->name, $row->assignment_type, $row->holderLabel(), $row->assignedBy?->name, $row->assigned_at?->toDateTimeString()],
+            'status_condition' => [Str::headline($row->status), Str::headline($row->condition), $row->asset_count],
+            'disposals' => [$row->asset?->asset_code, $row->asset?->name, $row->reason, $row->method, $row->disposed_at?->toDateTimeString(), $row->performedBy?->name ?? $row->reviewedBy?->name],
             'assignments' => [
                 $row->asset?->asset_code, $row->asset?->name, ucfirst($row->assignment_type ?? 'employee'),
                 $row->assignment_type === 'location' ? $row->location?->name : trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
                 $row->department?->name, $row->assignedBy?->name, $row->assigned_at?->toDateTimeString(), $row->closed_at?->toDateTimeString(),
+                $row->source_action, $row->previousAssignment?->holderLabel(), $row->assetReturn?->returned_at?->toDateTimeString(), $row->assetReturn?->returnLocation?->name,
             ],
             'employee_allocation' => [
                 $row->asset?->asset_code, $row->asset?->name, trim(($row->employee?->first_name ?? '').' '.($row->employee?->last_name ?? '')),
                 $row->department?->name, $row->assigned_at?->toDateTimeString(),
             ],
             'movements' => [
-                $row->asset?->asset_code, $row->asset?->name, $row->action_type, $row->description, $row->user?->name, $row->occurred_at?->toDateTimeString(),
+                $row->asset?->asset_code, $row->asset?->name, $row->action_type, \App\Support\ActivityText::description($row->description, $row->details), $row->user?->name, $row->occurred_at?->toDateTimeString(),
+                $row->referenceLabel(), $row->previous_status, $row->new_status, $row->previous_condition, $row->new_condition,
             ],
             'department' => [$row->name, $row->assigned_assets_count],
             'location' => [$row->name, $row->assets_count],
             'category' => [$row->name, $row->assets_count],
             default => [
                 $row->asset_code, $row->name, $row->category?->name, $row->location?->name,
-                trim(($row->currentEmployee?->first_name ?? '').' '.($row->currentEmployee?->last_name ?? '')),
+                $row->currentAssignment?->holderLabel() ?? trim(($row->currentEmployee?->first_name ?? '').' '.($row->currentEmployee?->last_name ?? '')),
                 $row->display_status, $row->condition,
             ],
         });
@@ -2671,5 +3023,18 @@ class AssetOperationsController extends Controller
         abort_unless(is_string($type) && in_array($type, [...self::REPORT_TYPES, ...self::DEPARTMENT_REPORT_TYPES], true), 404);
 
         return $type;
+    }
+
+    private function requiredReportQuery(string $type): Builder
+    {
+        return match ($type) {
+            'current_assignments' => AssetAssignment::query()->with(['asset', 'employee.user', 'location', 'assignedBy'])
+                ->whereNull('closed_at')->whereHas('asset', fn (Builder $query) => $query->where('status', 'assigned'))
+                ->latest('assigned_at'),
+            'status_condition' => Asset::query()->select('status', 'condition')->selectRaw('COUNT(*) AS asset_count')
+                ->groupBy('status', 'condition')->orderBy('status')->orderBy('condition'),
+            'disposals' => AssetDisposal::query()->with(['asset', 'performedBy', 'reviewedBy'])
+                ->whereNotNull('disposed_at')->latest('disposed_at'),
+        };
     }
 }

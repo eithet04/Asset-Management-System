@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 #[Fillable(['asset_id', 'user_id', 'performed_by_user_id', 'reference_type', 'reference_id', 'previous_status', 'new_status', 'previous_condition', 'new_condition', 'action_type', 'description', 'details', 'occurred_at'])]
 class AssetActivity extends Model
 {
+    // This ledger records business transactions and asset state transitions, not CRUD audit metadata.
     public const REFERENCE_MODELS = [
         'asset_assignments' => AssetAssignment::class,
         'asset_returns' => AssetReturn::class,
@@ -51,8 +52,11 @@ class AssetActivity extends Model
             if (! $activity->reference_type) {
                 $references = match ($activity->action_type) {
                     'assigned', 'transferred' => ['asset_assignments', $details['assignment_id'] ?? null],
+                    'assignment_reversed', 'transfer_reversed' => ['asset_assignments', $details['assignment_id'] ?? null],
                     'returned' => ['asset_returns', $details['return_id'] ?? null],
+                    'return_reversed' => ['asset_returns', $details['return_id'] ?? null],
                     'disposed', 'disposal_requested' => ['asset_disposals', $details['disposal_id'] ?? null],
+                    'disposal_reversed' => ['asset_disposals', $details['disposal_id'] ?? null],
                     default => null,
                 };
                 if (! $references) {

@@ -6,10 +6,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable(['asset_id', 'recorded_by_user_id', 'provider', 'starts_at', 'expires_at', 'document_path', 'reminder_days_sent'])]
 class AssetWarranty extends Model
 {
+    use SoftDeletes;
+
     protected function casts(): array
     {
         return [

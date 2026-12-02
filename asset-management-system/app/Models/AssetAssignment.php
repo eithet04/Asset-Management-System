@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 
 #[Fillable([
@@ -25,6 +26,8 @@ use Illuminate\Validation\ValidationException;
 ])]
 class AssetAssignment extends Model
 {
+    use SoftDeletes;
+
     protected static function booted(): void
     {
         static::saving(function (self $assignment): void {

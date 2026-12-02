@@ -208,7 +208,7 @@ final class Navigation
                 ]),
                 self::group('Technical work', 'maintenance', [
                     self::link('Maintenance', 'maintenance', 'operations.maintenance'),
-                    self::link('Disposal requests', 'disposals', 'operations.disposals'),
+                    self::link('Disposals', 'disposals', 'operations.disposals'),
                     self::link('Asset history', 'history', 'operations.history'),
                     self::link('IT reports', 'reports', 'it.reports'),
                 ]),

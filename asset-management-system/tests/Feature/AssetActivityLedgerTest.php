@@ -12,6 +12,7 @@ use App\Models\AssetStatusHistory;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Employee;
+use App\Models\Location;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -47,10 +48,12 @@ class AssetActivityLedgerTest extends TestCase
     {
         $this->travelTo(now()->startOfSecond());
         $admin = $this->user(User::ROLE_ADMIN);
+        $manager = $this->user(User::ROLE_MANAGER);
         $sender = $this->user(User::ROLE_EMPLOYEE);
         $recipient = $this->user(User::ROLE_EMPLOYEE);
         $one = Employee::createForUser($sender);
         $two = Employee::createForUser($recipient);
+        $returnLocation = Location::query()->create(['code' => 'LEDGER-RETURN', 'name' => 'Ledger return room']);
         $category = Category::query()->create(['code' => 'LEDGER', 'name' => 'Ledger']);
         $this->actingAs($admin);
         $asset = app(RegisterAsset::class)->handle(['category_id' => $category->id, 'asset_code' => 'LEDGER-1', 'name' => 'Ledger laptop', 'status' => 'available', 'condition' => 'good'], $admin->id);
@@ -71,10 +74,18 @@ class AssetActivityLedgerTest extends TestCase
         $this->assertSame('assigned', $activity->new_status);
         $this->assertSame('good', $activity->previous_condition);
         $this->assertSame('good', $activity->new_condition);
-        $this->actingAs($admin)->post(route('operations.returns.store', $transfer), ['returned_at' => now()->toDateTimeString(), 'returned_condition' => 'damaged', 'next_status' => 'available'])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->actingAs($manager)->post(route('operations.returns.store', $transfer), [
+            'return_location_id' => $returnLocation->id,
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'damaged',
+            'next_status' => 'available',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $return = AssetReturn::query()->sole();
-        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'returned', 'reference_type' => 'asset_returns', 'reference_id' => $return->id, 'previous_status' => 'assigned', 'new_status' => 'available', 'previous_condition' => 'good', 'new_condition' => 'damaged', 'performed_by_user_id' => $admin->id]);
-        $this->put(route('operations.status.update', $asset), ['status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Irreparable equipment.'])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'returned', 'reference_type' => 'asset_returns', 'reference_id' => $return->id, 'previous_status' => 'assigned', 'new_status' => 'available', 'previous_condition' => 'good', 'new_condition' => 'damaged', 'performed_by_user_id' => $manager->id]);
+        $this->actingAs($admin)->post(route('operations.disposals.store'), [
+            'asset_id' => $asset->id, 'reason' => 'Irreparable equipment.', 'method' => 'recycling',
+            'disposed_at' => today()->toDateString(), 'confirm' => '1',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $disposal = AssetDisposal::query()->sole();
         $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed', 'reference_type' => 'asset_disposals', 'reference_id' => $disposal->id, 'previous_status' => 'available', 'new_status' => 'disposed', 'previous_condition' => 'damaged', 'new_condition' => 'damaged', 'performed_by_user_id' => $admin->id]);
         $this->assertSame(4, $asset->activities()->count());

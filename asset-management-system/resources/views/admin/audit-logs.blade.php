@@ -3,7 +3,7 @@
         <link rel="stylesheet" href="{{ asset('css/audit-logs.css') }}?v=4">
     </x-slot:head>
     <div class="ui-page audit-page">
-    <x-page-header title="Audit Logs" description="A clear history of account access and important changes across your organization." />
+    <x-page-header title="Audit Logs" description="Record create, update, delete, access, and significant data-change auditing. Business transaction history is shown in Asset Activities." />
 
     <section class="ui-stat-grid audit-summary" aria-label="Audit log summary">
         <x-stat-card label="Total activities" :value="number_format($totalActivities)" />

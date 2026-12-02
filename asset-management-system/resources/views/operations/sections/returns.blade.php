@@ -65,7 +65,7 @@
                         @if ($canRecordReturns)
                         <div class="ui-actions">
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-return-{{ $return->id }}">Edit</button>
-                            <x-delete-button :action="route('operations.records.destroy', ['type' => 'return', 'record' => $return->id])" confirm="Permanently delete this return?" />
+                            <x-delete-button :action="route('operations.records.destroy', ['type' => 'return', 'record' => $return->id])" label="Undo" confirm="Undo this return? If there are no dependent transactions, the return is soft-deleted and the asset's prior assignment is restored." />
                         </div>
                         @endif
                     </td>

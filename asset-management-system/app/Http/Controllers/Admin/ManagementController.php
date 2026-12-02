@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\EmployeeAccountCredentials;
 use App\Models\Asset;
 use App\Models\AssetActivity;
+use App\Models\AssetAssignment;
 use App\Models\AssetStatusHistory;
 use App\Models\Category;
 use App\Models\CompanySetting;
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use App\Support\InitialEmployeePassword;
 use RuntimeException;
@@ -165,20 +167,53 @@ class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'department_id' => ['nullable', Rule::exists('departments', 'id')],
+            'department_id' => [
+                'nullable',
+                Rule::exists('departments', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $location->department_id ?? 0)),
+            ],
             'is_active' => ['required', 'boolean'],
         ]);
+        DB::transaction(function () use ($location, $validated): void {
+            $location = Location::query()->lockForUpdate()->findOrFail($location->id);
+            $departmentChanged = (int) ($validated['department_id'] ?? 0) !== (int) $location->department_id;
+            $deactivating = $location->is_active && ! (bool) $validated['is_active'];
+            if (($departmentChanged || $deactivating) && $this->locationHasCurrentReferences($location)) {
+                $field = $deactivating ? 'is_active' : 'department_id';
+                throw ValidationException::withMessages([
+                    $field => 'Move or reassign the assets, active assignments, employees, stock, and child locations before changing this location department or deactivating it.',
+                ]);
+            }
 
-        $location->update($validated);
+            $location->update($validated);
+        });
 
         return $this->backTo('locations', 'Location updated.');
     }
 
     public function destroyLocation(Location $location): RedirectResponse
     {
-        $location->update(['is_active' => false]);
+        DB::transaction(function () use ($location): void {
+            $location = Location::query()->lockForUpdate()->findOrFail($location->id);
+            if ($location->is_active && $this->locationHasCurrentReferences($location)) {
+                throw ValidationException::withMessages([
+                    'is_active' => 'Move or reassign the assets, active assignments, employees, stock, and child locations before deactivating this location.',
+                ]);
+            }
+            $location->update(['is_active' => false]);
+        });
 
         return $this->backTo('locations', 'Location deleted from active use. Existing asset records were retained.');
+    }
+
+    private function locationHasCurrentReferences(Location $location): bool
+    {
+        return $location->assets()->where('status', 'assigned')->exists()
+            || $location->assetAssignments()->whereNull('closed_at')->exists()
+            || $location->employees()->where('employment_status', 'active')->exists()
+            || $location->storedConsumables()->exists()
+            || $location->children()->where('is_active', true)->exists();
     }
 
     public function storeDepartment(Request $request): RedirectResponse
@@ -203,17 +238,39 @@ class ManagementController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
             'is_active' => ['required', 'boolean'],
         ]);
+        DB::transaction(function () use ($department, $validated): void {
+            $department = Department::query()->lockForUpdate()->findOrFail($department->id);
+            if ($department->is_active && ! (bool) $validated['is_active'] && $this->departmentHasActiveReferences($department)) {
+                throw ValidationException::withMessages([
+                    'is_active' => 'Reassign active employees and locations before deactivating this department.',
+                ]);
+            }
 
-        $department->update($validated);
+            $department->update($validated);
+        });
 
         return $this->backTo('departments', 'Department updated.');
     }
 
     public function destroyDepartment(Department $department): RedirectResponse
     {
-        $department->update(['is_active' => false]);
+        DB::transaction(function () use ($department): void {
+            $department = Department::query()->lockForUpdate()->findOrFail($department->id);
+            if ($department->is_active && $this->departmentHasActiveReferences($department)) {
+                throw ValidationException::withMessages([
+                    'is_active' => 'Reassign active employees and locations before deactivating this department.',
+                ]);
+            }
+            $department->update(['is_active' => false]);
+        });
 
         return $this->backTo('departments', 'Department deactivated. Existing employee and assignment records were retained.');
+    }
+
+    private function departmentHasActiveReferences(Department $department): bool
+    {
+        return $department->employees()->where('employment_status', 'active')->exists()
+            || $department->locations()->where('is_active', true)->exists();
     }
 
     private function uniqueCodeFor(string $model, string $name): string
@@ -249,7 +306,12 @@ class ManagementController extends Controller
             'employment_status' => ['sometimes', 'required', Rule::in(['active', 'inactive'])],
             'role_id' => ['required', 'exists:roles,id'],
             'is_active' => ['required', 'boolean'],
-            'department_id' => ['nullable', 'exists:departments,id'],
+            'department_id' => [
+                'nullable',
+                Rule::exists('departments', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $user->employee?->department_id ?? 0)),
+            ],
             'phone' => [
                 'nullable',
                 'regex:/^\+959[2-9]\d{6,8}$/',
@@ -284,6 +346,26 @@ class ManagementController extends Controller
             }
             if ($previousIsActive && ! $isActive) {
                 $this->ensureHoldsNoAssets($user);
+            }
+            $this->ensureNoActiveMaintenanceAssignments(
+                $user,
+                $isActive,
+                $newRoleSlug,
+                $isActive ? 'role_id' : 'is_active',
+            );
+
+            if (array_key_exists('department_id', $validated)) {
+                $employee = Employee::query()->where('user_id', $user->id)->first();
+                $departmentChanged = $employee
+                    && (int) ($validated['department_id'] ?? 0) !== (int) $employee->department_id;
+                if ($departmentChanged && (
+                    Asset::query()->where('current_employee_id', $employee->id)->exists()
+                    || AssetAssignment::query()->where('employee_id', $employee->id)->whereNull('closed_at')->exists()
+                )) {
+                    throw ValidationException::withMessages([
+                        'department_id' => "Return or transfer the employee's currently assigned assets before changing departments.",
+                    ]);
+                }
             }
 
             $userFields = [
@@ -555,6 +637,7 @@ class ManagementController extends Controller
             }
             if ($user->is_active) {
                 $this->ensureHoldsNoAssets($user);
+                $this->ensureNoActiveMaintenanceAssignments($user, false, $user->role?->slug, 'is_active');
             }
 
             $user->update(['is_active' => false]);
@@ -573,10 +656,31 @@ class ManagementController extends Controller
             ->whereHas('currentEmployee', fn ($query) => $query->where('user_id', $user->id))
             ->orderBy('asset_code')->pluck('asset_code');
 
-        abort_if($heldAssetCodes->isNotEmpty(), 422,
-            "{$user->name} still holds {$heldAssetCodes->count()} ".Str::plural('asset', $heldAssetCodes->count())
-            .' ('.$heldAssetCodes->take(5)->implode(', ').($heldAssetCodes->count() > 5 ? ', ...' : '')
-            .'). Record their return or transfer the assets first, then deactivate the account.');
+        if ($heldAssetCodes->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'is_active' => "{$user->name} still holds {$heldAssetCodes->count()} ".Str::plural('asset', $heldAssetCodes->count())
+                    .' ('.$heldAssetCodes->take(5)->implode(', ').($heldAssetCodes->count() > 5 ? ', ...' : '')
+                    .'). Record their return or transfer the assets first, then deactivate the account.',
+            ]);
+        }
+    }
+
+    private function ensureNoActiveMaintenanceAssignments(
+        User $user,
+        bool $willBeActive,
+        ?string $newRoleSlug,
+        string $field,
+    ): void
+    {
+        $hasActiveMaintenance = MaintenanceRecord::query()
+            ->where('assigned_to_user_id', $user->id)
+            ->whereIn('status', MaintenanceRecord::AT_IT)
+            ->exists();
+        if ($hasActiveMaintenance && (! $willBeActive || $newRoleSlug !== User::ROLE_IT_TECHNICIAN)) {
+            throw ValidationException::withMessages([
+                $field => 'Reassign or complete the active maintenance tasks before deactivating this account or changing its role.',
+            ]);
+        }
     }
 
     public function storeMaintenance(Request $request, OpenMaintenanceRequest $openMaintenanceRequest): RedirectResponse

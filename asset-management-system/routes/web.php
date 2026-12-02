@@ -273,14 +273,13 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::put('/warranty-claims/{claim}', [AssetOperationsController::class, 'reviewWarrantyClaim'])->name('warranties.claims.update');
     Route::post('/verification', [AssetOperationsController::class, 'storeVerification'])->name('verification.store');
     Route::post('/disposals', [AssetOperationsController::class, 'storeDisposal'])->name('disposals.store');
-    Route::put('/disposals/{disposal}', [AssetOperationsController::class, 'reviewDisposal'])->name('disposals.review');
     Route::post('/notifications/{notification}/read', [AssetOperationsController::class, 'markNotificationRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [AssetOperationsController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
     Route::put('/records/{type}/{record}', [AssetOperationsController::class, 'updateRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'verification'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'verification', 'disposal'])
         ->whereNumber('record')->name('records.update');
     Route::delete('/records/{type}/{record}', [AssetOperationsController::class, 'destroyRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'notification'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'maintenance', 'notification'])
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');

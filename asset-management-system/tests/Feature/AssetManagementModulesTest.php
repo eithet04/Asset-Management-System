@@ -9,6 +9,7 @@ use App\Models\AssetVerificationItem;
 use App\Models\AssetWarranty;
 use App\Models\Category;
 use App\Models\MaintenanceRecord;
+use App\Models\PurchaseMaster;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
@@ -84,23 +85,101 @@ class AssetManagementModulesTest extends TestCase
             'resolution' => 'Provider is inspecting the device.',
         ])->assertRedirect(route('operations.warranties'));
         $this->assertDatabaseHas('warranty_claims', ['id' => $claim->id, 'status' => 'in_review']);
+        $this->actingAs($manager)->put(route('operations.records.update', [
+            'type' => 'warranty',
+            'record' => $warranty->id,
+        ]), [
+            'provider' => 'Updated provider',
+            'starts_at' => today()->toDateString(),
+            'expires_at' => today()->addYears(2)->toDateString(),
+        ])->assertSessionHasErrors('provider');
+        $this->assertSame('Acme Care', $warranty->fresh()->provider);
         // Phase 10: a purchase is not tied to an asset any more, so it is not in an asset's history until a unit is registered.
 
         $this->actingAs($manager)->delete(route('operations.records.destroy', [
             'type' => 'warranty',
             'record' => $warranty->id,
+        ]))->assertSessionHas('error');
+        $this->assertModelExists($warranty);
+        $this->actingAs($manager)->delete(route('operations.records.destroy', [
+            'type' => 'claim',
+            'record' => $claim->id,
         ]))->assertRedirect(route('operations.warranties'));
-        $this->assertDatabaseMissing('asset_warranties', ['id' => $warranty->id]);
-        $this->assertDatabaseMissing('warranty_claims', ['id' => $claim->id]);
-        Storage::disk('local')->assertMissing($warranty->document_path);
+        $this->actingAs($manager)->delete(route('operations.records.destroy', [
+            'type' => 'warranty',
+            'record' => $warranty->id,
+        ]))->assertRedirect(route('operations.warranties'));
+        $this->assertNotNull($warranty->fresh()->deleted_at);
+        $this->assertNotNull($claim->fresh()->deleted_at);
+        Storage::disk('local')->assertExists($warranty->document_path);
 
         $this->actingAs($manager)->delete(route('operations.records.destroy', [
             'type' => 'purchase',
             'record' => $purchase->id,
         ]))->assertRedirect(route('operations.purchases'));
-        $this->assertDatabaseMissing('asset_purchase_records', ['id' => $purchase->id]);
+        $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id]);
+        $this->assertNotNull($purchase->fresh()->deleted_at);
         $this->assertDatabaseHas('assets', ['id' => $asset->id, 'purchase_cost' => null]);
-        Storage::disk('local')->assertMissing($purchase->purchaseMaster->invoice_path);
+        $this->assertNotNull($purchase->purchaseMaster()->firstOrFail()->deleted_at);
+        Storage::disk('local')->assertExists($purchase->purchaseMaster->invoice_path);
+    }
+
+    public function test_registered_purchase_references_are_immutable_and_cannot_be_deleted(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $category = Category::query()->create(['code' => 'PURCHASE-LINK', 'name' => 'Purchase linked']);
+        $master = PurchaseMaster::query()->create([
+            'recorded_by_user_id' => $admin->id,
+            'supplier' => 'Linked supplier',
+            'received_at' => today()->toDateString(),
+        ]);
+        $purchase = AssetPurchaseRecord::query()->create([
+            'purchase_master_id' => $master->id,
+            'category_id' => $category->id,
+            'inventory_type' => 'asset',
+            'item_name' => 'Linked laptop',
+            'quantity' => 1,
+            'purchase_cost' => '100.00',
+        ]);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'purchase_record_id' => $purchase->id,
+            'asset_code' => 'PURCHASE-LINK-1',
+            'name' => 'Linked laptop',
+            'purchase_date' => today()->toDateString(),
+            'purchase_cost' => '100.00',
+            'status' => 'available',
+        ]);
+
+        $this->actingAs($admin)->put(route('operations.records.update', [
+            'type' => 'purchase',
+            'record' => $purchase->id,
+        ]), [
+            'supplier' => 'Linked supplier',
+            'received_at' => today()->toDateString(),
+            'category_id' => $category->id,
+            'item_name' => 'Renamed laptop',
+            'quantity' => 1,
+            'purchase_cost' => '100.00',
+        ])->assertSessionHasErrors('item_name');
+
+        $this->delete(route('operations.records.destroy', [
+            'type' => 'purchase',
+            'record' => $purchase->id,
+        ]))->assertSessionHas('error');
+
+        $this->put(route('operations.assets.update', $asset), [
+            'asset_code' => $asset->asset_code,
+            'name' => $asset->name,
+            'category_id' => $category->id,
+            'purchase_date' => today()->toDateString(),
+            'purchase_cost' => '200.00',
+            'condition' => 'good',
+        ])->assertSessionHasErrors('purchase_cost');
+
+        $this->assertNull($purchase->fresh()->deleted_at);
+        $this->assertSame($purchase->id, $asset->fresh()->purchase_record_id);
+        $this->assertSame('100.00', $asset->fresh()->purchase_cost);
     }
 
     public function test_warranty_reminders_are_persisted_once_per_threshold(): void
@@ -126,9 +205,8 @@ class AssetManagementModulesTest extends TestCase
         $this->assertSame(1, $admin->notifications()->where('data->kind', 'warranty_expiry')->count());
     }
 
-    public function test_verification_and_approved_disposal_create_auditable_history(): void
+    public function test_verification_and_direct_disposal_create_auditable_history(): void
     {
-        $admin = $this->userWithRole(User::ROLE_ADMIN);
         $manager = $this->userWithRole(User::ROLE_MANAGER);
         $verifier = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $asset = $this->createAsset('MODULE-003');
@@ -162,39 +240,36 @@ class AssetManagementModulesTest extends TestCase
             'type' => 'verification',
             'record' => $item->id,
         ]))->assertRedirect(route('operations.verification'));
-        $this->assertDatabaseMissing('asset_verification_sessions', ['id' => $session->id]);
+        $this->assertNotNull($session->fresh()->deleted_at);
 
-        // Phase 10: IT asks for disposal of a damaged asset, the Asset Controller records it.
+        // An authorized user records disposal directly.
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $details = [
+            'asset_id' => $asset->id,
+            'reason' => 'The asset is beyond economical repair.',
+            'method' => 'recycling',
+            'disposed_at' => now()->toDateString(),
+            'confirm' => '1',
+        ];
         $this->actingAs($technician)->post(route('operations.disposals.store'), [
-            'asset_id' => $asset->id,
-            'reason' => 'The asset is beyond economical repair.',
-        ])->assertSessionHas('error');
-        $asset->update(['status' => 'available', 'condition' => 'under_maintenance']);
-        $this->actingAs($manager)->post(route('operations.disposals.store'), [
-            'asset_id' => $asset->id,
-            'reason' => 'The asset is beyond economical repair.',
+            ...$details,
         ])->assertForbidden();
-        $this->actingAs($technician)->post(route('operations.disposals.store'), [
+        $this->actingAs($manager)->post(route('operations.disposals.store'), $details)
+            ->assertForbidden();
+        $this->actingAs($controller)->post(route('operations.disposals.store'), [
             'asset_id' => $asset->id,
             'reason' => 'The asset is beyond economical repair.',
-        ])->assertRedirect(route('operations.disposals'));
+        ])->assertSessionHasErrors(['method', 'disposed_at', 'confirm']);
+        $this->actingAs($controller)->post(route('operations.disposals.store'), $details)
+            ->assertRedirect(route('operations.disposals'));
         $disposal = AssetDisposal::query()->firstOrFail();
-        $this->actingAs($admin)->put(route('operations.disposals.review', $disposal), [
-            'decision' => 'approve',
-        ])->assertForbidden();
-        $this->actingAs($controller)->put(route('operations.disposals.review', $disposal), [
-            'decision' => 'approve',
-            'disposed_at' => now()->format('Y-m-d\TH:i'),
-            'reviewer_remarks' => 'Approved after verification.',
-        ])->assertRedirect(route('operations.disposals'));
 
         $this->assertDatabaseHas('assets', ['id' => $asset->id, 'status' => 'disposed']);
-        $this->assertDatabaseHas('asset_disposals', ['id' => $disposal->id, 'status' => 'approved']);
+        $this->assertDatabaseHas('asset_disposals', ['id' => $disposal->id, 'status' => 'completed', 'performed_by_user_id' => $controller->id]);
         $this->assertDatabaseHas('asset_status_histories', ['asset_id' => $asset->id, 'new_status' => 'disposed']);
         $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed']);
-        $this->assertSame(1, $technician->notifications()->where('data->kind', 'disposal_review')->count());
+        $this->assertSame(0, $technician->notifications()->count());
     }
 
     public function test_operations_module_pages_and_notifications_are_role_scoped(): void
@@ -276,7 +351,8 @@ class AssetManagementModulesTest extends TestCase
         $this->assertSame('available', $asset->fresh()->status);
         $this->actingAs($admin)->get(route('operations.maintenance'))
             ->assertOk()->assertDontSeeText('Delete');
-        $this->actingAs($admin)->delete('/operations/records/maintenance/'.$record->id)->assertNotFound();
+        $this->actingAs($admin)->delete(route('operations.records.destroy', ['type' => 'maintenance', 'record' => $record->id]))
+            ->assertSessionHas('error');
         $this->assertDatabaseHas('maintenance_records', ['id' => $record->id, 'status' => 'completed']);
         Storage::disk('local')->assertExists($record->attachment_path);
     }

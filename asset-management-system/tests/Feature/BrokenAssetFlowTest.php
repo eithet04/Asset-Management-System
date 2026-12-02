@@ -270,16 +270,17 @@ class BrokenAssetFlowTest extends TestCase
             $this->actingAs($actor)->put(route('operations.status.update', $asset), [
                 'status' => 'available', 'condition' => 'damaged', 'remarks' => 'IT confirmed irreparable damage.',
             ])->assertSessionHasNoErrors();
-            $this->actingAs($actor)->put(route('operations.status.update', $asset), [
-                'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'IT confirmed irreparable damage.',
+            $this->actingAs($actor)->post(route('operations.disposals.store'), [
+                'asset_id' => $asset->id, 'reason' => 'IT confirmed irreparable damage.',
+                'method' => 'recycling', 'disposed_at' => today()->toDateString(), 'confirm' => '1',
             ])->assertSessionHasNoErrors();
 
             $this->assertSame('disposed', $asset->fresh()->status);
             $this->assertDatabaseHas('asset_disposals', [
                 'asset_id' => $asset->id,
-                'status' => 'approved',
+                'status' => 'completed',
                 'requested_by_user_id' => $actor->id,
-                'reviewed_by_user_id' => $actor->id,
+                'performed_by_user_id' => $actor->id,
             ]);
             $this->assertDatabaseHas('asset_status_histories', ['asset_id' => $asset->id, 'new_status' => 'disposed']);
             $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed']);
@@ -295,44 +296,38 @@ class BrokenAssetFlowTest extends TestCase
 
         $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
             'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Irreparable.',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('status');
         $this->assertSame('under_maintenance', $asset->fresh()->condition);
 
         $record->update(['status' => 'completed']);
         $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
             'status' => 'disposed', 'condition' => 'damaged',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('status');
         $this->assertSame('under_maintenance', $asset->fresh()->condition);
 
         $manager = $this->userWithRole(User::ROLE_MANAGER);
-        $this->actingAs($manager)->put(route('operations.status.update', $asset), [
-            'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Irreparable.',
+        $this->actingAs($manager)->post(route('operations.disposals.store'), [
+            'asset_id' => $asset->id, 'reason' => 'Irreparable.', 'method' => 'recycling',
+            'disposed_at' => today()->toDateString(), 'confirm' => '1',
         ])->assertForbidden();
         $this->assertDatabaseCount('asset_disposals', 0);
     }
 
-    public function test_direct_disposal_approves_an_existing_it_request_without_duplicate_records(): void
+    public function test_direct_disposal_cannot_be_recorded_twice(): void
     {
         $admin = $this->userWithRole(User::ROLE_ADMIN);
-        $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         $asset = $this->laptop(['status' => 'available', 'condition' => 'damaged']);
-
-        $this->actingAs($technician)->post(route('operations.disposals.store'), [
-            'asset_id' => $asset->id, 'reason' => 'The equipment is beyond repair.',
-        ])->assertSessionHasNoErrors();
-
-        $this->actingAs($admin)->put(route('operations.status.update', $asset), [
-            'status' => 'disposed', 'condition' => 'damaged', 'remarks' => 'Confirmed after IT inspection.',
-        ])->assertSessionHasNoErrors();
+        $details = ['asset_id' => $asset->id, 'reason' => 'The equipment is beyond repair.',
+            'method' => 'recycling', 'disposed_at' => today()->toDateString(), 'confirm' => '1'];
+        $this->actingAs($admin)->post(route('operations.disposals.store'), $details)->assertSessionHasNoErrors();
+        $this->post(route('operations.disposals.store'), $details)->assertSessionHas('error');
 
         $this->assertDatabaseCount('asset_disposals', 1);
         $this->assertDatabaseHas('asset_disposals', [
             'asset_id' => $asset->id,
-            'status' => 'approved',
-            'requested_by_user_id' => $technician->id,
-            'reviewed_by_user_id' => $admin->id,
+            'status' => 'completed',
+            'performed_by_user_id' => $admin->id,
         ]);
-        $this->assertSame(1, $technician->notifications()->where('data->kind', 'disposal_review')->count());
     }
 
     public function test_a_successful_repair_can_set_the_condition_and_returns_the_asset_to_its_holder(): void
@@ -414,7 +409,7 @@ class BrokenAssetFlowTest extends TestCase
 
         $this->actingAs($admin)->from(route('operations.status'))->put(route('operations.status.update', $asset), [
             'status' => 'available', 'condition' => 'good', 'remarks' => 'Found it again.',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('status');
 
         $this->assertSame('disposed', $asset->fresh()->status);
     }

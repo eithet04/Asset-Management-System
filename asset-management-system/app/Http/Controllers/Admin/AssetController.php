@@ -196,6 +196,7 @@ class AssetController extends Controller
     public function update(Request $request, Asset $asset): RedirectResponse
     {
         $validated = $request->validate([
+            'status' => ['sometimes', Rule::in([$asset->status])],
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', Rule::exists('items', 'id')->where(
                 fn ($query) => $query->where('is_active', true)->orWhere('id', $asset->category_id)
@@ -213,9 +214,10 @@ class AssetController extends Controller
 
         DB::transaction(function () use ($validated, $request, $asset): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
-            if (array_key_exists('location_id', $validated) && (int) $validated['location_id'] !== (int) $asset->location_id && ($asset->current_employee_id || $asset->assignments()->whereNull('closed_at')->exists())) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['location_id' => 'Use an assignment or transfer to change the current location.']);
+            if (array_key_exists('location_id', $validated) && (int) $validated['location_id'] !== (int) $asset->location_id) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['location_id' => 'Use the assignment and return processes to change the asset location.']);
             }
+            unset($validated['location_id'], $validated['status']);
             $oldStatus = $asset->status;
             $oldCondition = $asset->condition;
             abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()

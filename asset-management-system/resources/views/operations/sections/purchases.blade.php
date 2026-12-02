@@ -57,7 +57,7 @@
                     @endif
                     <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-purchase-{{ $purchase->id }}">Edit</button>
                     @if ($role !== 'finance_officer' && $purchase->receivedConsumableQuantity() === 0)
-                        <x-delete-button :action="route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id])" confirm="Delete this purchase item? Registered assets will remain and lose their purchase item link. The master and invoice are removed only when this is its last item." />
+                        <x-delete-button :action="route('operations.records.destroy', ['type' => 'purchase', 'record' => $purchase->id])" confirm="Delete this purchase item? It will be soft-deleted; registered assets and invoice references remain available in history." />
                     @endif
                 </div></td>
             </tr>

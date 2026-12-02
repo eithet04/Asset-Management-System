@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class AuditLog extends Model
 {
+    // This ledger records record-level CRUD, access, and significant data changes. It may coexist with asset activities.
     public $timestamps = false;
 
     protected function casts(): array

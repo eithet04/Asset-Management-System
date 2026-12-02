@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetPurchaseRecord;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
@@ -43,10 +44,10 @@ class Phase10WorkflowTest extends TestCase
         $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('operations.verification'))->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.verification'))->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_IT_TECHNICIAN))->get(route('operations.disposals'))
-            ->assertOk()->assertSee('data-dialog-open="request-disposal"', false);
+            ->assertOk()->assertDontSee('data-dialog-open="record-disposal"', false);
         $this->actingAs($this->userWithRole(User::ROLE_MANAGER))->get(route('operations.disposals'))->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_ADMIN))->get(route('operations.disposals'))
-            ->assertOk()->assertDontSee('data-dialog-open="request-disposal"', false);
+            ->assertOk()->assertSee('data-dialog-open="record-disposal"', false);
     }
 
     public function test_menus_follow_the_new_permissions(): void
@@ -248,6 +249,11 @@ class Phase10WorkflowTest extends TestCase
         $finance = $this->userWithRole(User::ROLE_FINANCE_OFFICER);
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $category = Category::query()->firstOrCreate(['code' => 'LAPTOP'], ['name' => 'Laptop']);
+        Brand::query()->create([
+            'name' => 'Dell',
+            'normalized_name' => Brand::normalize('Dell'),
+            'is_active' => true,
+        ]);
 
         $this->actingAs($finance)->post(route('operations.purchases.store'), [
             'item_name' => 'Dell Latitude 5440',
@@ -331,6 +337,7 @@ class Phase10WorkflowTest extends TestCase
     public function test_the_asset_register_offers_actions_by_status_and_comes_back_to_the_list(): void
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $returnLocation = Location::query()->create(['code' => 'P10-RETURN', 'name' => 'Phase 10 return location']);
         $available = $this->laptop();
         [, $assigned] = $this->employeeWithLaptop();
         $damaged = $this->laptop(['status' => 'available', 'condition' => 'under_maintenance']);
@@ -351,7 +358,8 @@ class Phase10WorkflowTest extends TestCase
 
         $this->actingAs($controller)->post(route('operations.returns.store-for-asset'), [
             'asset_id' => $available->id, 'returned_at' => now()->addMinute()->toDateTimeString(),
-            'returned_condition' => 'good', 'next_status' => 'available', 'redirect_to' => 'assets',
+            'returned_condition' => 'good', 'return_location_id' => $returnLocation->id,
+            'next_status' => 'available', 'redirect_to' => 'assets',
         ])->assertRedirect(route('operations.assets'));
         $this->assertSame('available', $available->fresh()->status);
 
@@ -365,6 +373,11 @@ class Phase10WorkflowTest extends TestCase
     {
         $manager = $this->departmentManager();
         $department = Department::query()->where('code', 'IT')->firstOrFail();
+        $returnLocation = Location::query()->create([
+            'code' => 'P10-IT-RETURN',
+            'name' => 'IT return location',
+            'department_id' => $department->id,
+        ]);
         $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
         $employee = Employee::createForUser($employeeUser);
         $employee->update(['department_id' => $department->id]);
@@ -377,7 +390,8 @@ class Phase10WorkflowTest extends TestCase
 
         $this->actingAs($manager)->post(route('operations.returns.store-for-asset'), [
             'asset_id' => $asset->id, 'returned_at' => now()->toDateTimeString(),
-            'returned_condition' => 'good', 'next_status' => 'available', 'redirect_to' => 'status',
+            'returned_condition' => 'good', 'return_location_id' => $returnLocation->id,
+            'next_status' => 'available', 'redirect_to' => 'status',
         ])->assertRedirect(route('operations.status'));
         $this->assertSame('available', $asset->fresh()->status);
     }
