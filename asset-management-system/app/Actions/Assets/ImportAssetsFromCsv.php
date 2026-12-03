@@ -50,7 +50,6 @@ class ImportAssetsFromCsv
                 'location' => 'location',
                 'purchase date' => 'purchase_date',
                 'purchase cost' => 'purchase_cost',
-                'warranty expiry' => 'warranty_expiry_date',
                 'condition' => 'condition',
                 'status' => 'status',
             ];
@@ -66,7 +65,7 @@ class ImportAssetsFromCsv
                 || count(array_unique($headerNames)) !== count($headerNames)
             ) {
                 $this->fail([
-                    'CSV headers must be Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model columns are optional.',
+                    'CSV headers must be Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Condition, and Status. Brand and Model columns are optional.',
                 ]);
             }
 
@@ -136,7 +135,6 @@ class ImportAssetsFromCsv
                 'location' => ['nullable', 'string', 'max:255'],
                 'purchase_date' => ['nullable', 'date'],
                 'purchase_cost' => ['nullable', 'numeric', 'min:0'],
-                'warranty_expiry_date' => ['nullable', 'date'],
                 'condition' => ['required', Rule::in(Asset::CONDITIONS)],
                 'status' => ['required', 'string', 'max:255'],
                 'brand' => ['nullable', 'string', 'max:255'],
@@ -149,7 +147,6 @@ class ImportAssetsFromCsv
                 'location' => 'Location',
                 'purchase_date' => 'Purchase date',
                 'purchase_cost' => 'Purchase cost',
-                'warranty_expiry_date' => 'Warranty expiry',
                 'condition' => 'Condition',
                 'status' => 'Status',
                 'brand' => 'Brand',
@@ -212,9 +209,6 @@ class ImportAssetsFromCsv
             $data['purchase_date'] = $data['purchase_date'] === null
                 ? null
                 : Carbon::parse($data['purchase_date'])->toDateString();
-            $data['warranty_expiry_date'] = $data['warranty_expiry_date'] === null
-                ? null
-                : Carbon::parse($data['warranty_expiry_date'])->toDateString();
 
             $assetCode = $data['asset_code'];
             $assetCodes[] = $assetCode;
@@ -277,7 +271,6 @@ class ImportAssetsFromCsv
                     'serial_number' => $row['data']['serial_number'],
                     'purchase_date' => $row['data']['purchase_date'],
                     'purchase_cost' => $row['data']['purchase_cost'],
-                    'warranty_expiry_date' => $row['data']['warranty_expiry_date'],
                     'condition' => $row['data']['condition'],
                     'status' => $row['data']['status'],
                     'brand' => $row['data']['brand'] ?? null,

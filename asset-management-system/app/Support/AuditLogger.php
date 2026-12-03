@@ -109,7 +109,6 @@ class AuditLogger
             $model instanceof User, $model instanceof Employee, $model instanceof Department => 'people',
             default => match (Str::lower(class_basename($model))) {
                 'assetreturn', 'assetreturnrequest', 'assettransfer', 'assetactivity', 'assetstatushistory' => 'assets',
-                'assetwarranty', 'warrantyclaim' => 'purchasing',
                 'maintenancehistory' => 'maintenance',
                 'assetverificationitem', 'assetverificationsession' => 'verification',
                 'category', 'location', 'companysetting', 'role' => 'administration',
@@ -123,7 +122,7 @@ class AuditLogger
         return match (true) {
             Str::startsWith($routeName, ['admin.users']) => 'people',
             Str::startsWith($routeName, ['admin.locations', 'admin.categories', 'admin.settings']) => 'administration',
-            Str::contains($routeName, ['purchases', 'warranties', 'purchase']) => 'purchasing',
+            Str::contains($routeName, ['purchases', 'purchase']) => 'purchasing',
             Str::contains($routeName, ['maintenance', 'inspections', 'it.reports']) => 'maintenance',
             Str::contains($routeName, ['disposals']) => 'disposals',
             Str::contains($routeName, ['requests']) => 'requests',

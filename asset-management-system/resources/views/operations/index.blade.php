@@ -22,12 +22,11 @@
         'history' => 'Registration, assignment, return, transfer, maintenance and status events, with who did them.',
         'reports' => 'View and download the asset register, assignments, availability, grouped counts and movement history.',
         'purchases' => 'Supplier, purchase order, invoice, cost and the date each item was received.',
-        'warranties' => 'Reminders go out 30, 7 and 1 day before a warranty expires.',
         'verification' => 'Record physical checks and flag missing, mismatched or unregistered equipment.',
         'disposals' => 'Record disposal details for Available assets with no active assignment or maintenance.',
         'maintenance' => 'Report problems, assign a technician and track each repair.',
         'people' => 'Active employees and the assets they currently hold.',
-        'notifications' => 'Assignments, request decisions, maintenance and warranty reminders.',
+        'notifications' => 'Assignments, request decisions, maintenance updates.',
     ];
 @endphp
 

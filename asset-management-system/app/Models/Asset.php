@@ -29,7 +29,6 @@ use Illuminate\Validation\ValidationException;
     'serial_number',
     'purchase_date',
     'purchase_cost',
-    'warranty_expiry_date',
     'condition',
     'status',
     'description',
@@ -123,7 +122,6 @@ class Asset extends Model
         return [
             'purchase_date' => 'date',
             'purchase_cost' => 'decimal:2',
-            'warranty_expiry_date' => 'date',
         ];
     }
 
@@ -236,10 +234,6 @@ class Asset extends Model
         return $this->belongsTo(AssetPurchaseRecord::class, 'purchase_record_id')->withTrashed();
     }
 
-    public function warranties(): HasMany
-    {
-        return $this->hasMany(AssetWarranty::class);
-    }
 
     public function verificationItems(): HasMany
     {

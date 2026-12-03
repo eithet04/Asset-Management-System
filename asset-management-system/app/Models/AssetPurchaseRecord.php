@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * One independently identified line item within a purchase master.
  */
 #[Fillable([
-    'inventory_type', 'purchase_master_id', 'category_id', 'catalog_item_id', 'brand_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost', 'warranty_expiry_date', 'description',
+    'inventory_type', 'purchase_master_id', 'category_id', 'catalog_item_id', 'brand_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost', 'description',
 ])]
 class AssetPurchaseRecord extends Model
 {
@@ -31,7 +31,6 @@ class AssetPurchaseRecord extends Model
     protected function casts(): array
     {
         return [
-            'warranty_expiry_date' => 'date',
             'purchase_cost' => 'decimal:2',
             'quantity' => 'integer',
         ];

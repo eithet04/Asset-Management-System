@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\AssetActivity;
 use App\Models\AssetRequest;
-use App\Models\AssetWarranty;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,11 +22,9 @@ class ManagerDashboardController extends Controller
         return view('manager.dashboard', [
             'statusCounts' => $statusCounts,
             'pendingRequestCount' => AssetRequest::query()->where('status', 'pending')->count(),
-            'expiringWarrantyCount' => AssetWarranty::query()->whereBetween('expires_at', [today(), today()->addDays(30)])->count(),
             'pendingRequests' => AssetRequest::query()->with(['requester', 'category', 'department'])
                 ->where('status', 'pending')->latest()->limit(5)->get(),
             'recentActivities' => AssetActivity::query()->with(['asset', 'user'])
-                ->where('action_type', 'not like', 'warranty%')
                 ->latest('occurred_at')->limit(6)->get(),
         ]);
     }

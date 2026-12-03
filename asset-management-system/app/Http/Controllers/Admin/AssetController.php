@@ -63,7 +63,6 @@ class AssetController extends Controller
             'disposedAssets' => Asset::query()->where('status', 'disposed')->count(),
             'recentActivities' => AssetActivity::query()
                 ->with(['asset', 'user'])
-                ->where('action_type', 'not like', 'warranty%')
                 ->latest('occurred_at')
                 ->limit(3)
                 ->get(),
@@ -81,7 +80,6 @@ class AssetController extends Controller
             'serial_number' => ['nullable', 'string', 'max:255', 'unique:assets,serial_number'],
             'purchase_date' => ['nullable', 'date'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
-            'warranty_expiry_date' => ['nullable', 'date'],
             'condition' => ['required', Rule::in(Asset::CONDITIONS)],
             // New assets start Available; maintenance is represented by their condition. Repairs and disposal have their own steps.
             'status' => ['required', Rule::in(['available'])],
@@ -138,7 +136,6 @@ class AssetController extends Controller
                     'Location',
                     'Purchase Date',
                     'Purchase Cost',
-                    'Warranty expiry',
                     'Condition',
                     'Status',
                     'Brand',
@@ -154,7 +151,6 @@ class AssetController extends Controller
                         $this->spreadsheetSafeCsvValue($asset->location?->name),
                         $this->spreadsheetSafeCsvValue($asset->purchase_date?->format('Y-m-d')),
                         $this->spreadsheetSafeCsvValue($asset->purchase_cost),
-                        $this->spreadsheetSafeCsvValue($asset->warranty_expiry_date?->format('Y-m-d')),
                         $this->spreadsheetSafeCsvValue(Str::headline($asset->condition)),
                         $this->spreadsheetSafeCsvValue(Str::headline($asset->display_status)),
                         $this->spreadsheetSafeCsvValue($asset->brand),
@@ -208,7 +204,6 @@ class AssetController extends Controller
             'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],
             'purchase_date' => ['nullable', 'date'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
-            'warranty_expiry_date' => ['nullable', 'date'],
             'condition' => ['required', Rule::in(Asset::CONDITIONS)],
         ]);
 

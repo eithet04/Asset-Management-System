@@ -58,7 +58,6 @@
             "serial_number": "SN-0",
             "purchase_date": "2026-10-07",
             "purchase_cost": "1000000.00",
-            "warranty_expiry_date": "2027-11-21",
             "condition": "good",
             "status": "available",
             "description": null
@@ -75,7 +74,6 @@
             "serial_number": "SN-1",
             "purchase_date": "2026-10-08",
             "purchase_cost": "1500000.00",
-            "warranty_expiry_date": "2027-07-21",
             "condition": "good",
             "status": "available",
             "description": null
@@ -92,7 +90,6 @@
             "serial_number": "SN-2",
             "purchase_date": "2026-10-04",
             "purchase_cost": "890000.00",
-            "warranty_expiry_date": "2027-10-04",
             "condition": "good",
             "status": "available",
             "description": null
@@ -109,7 +106,6 @@
             "serial_number": "SN-3",
             "purchase_date": "2022-09-14",
             "purchase_cost": "2000000.00",
-            "warranty_expiry_date": "2023-09-14",
             "condition": "damaged",
             "status": "available",
             "description": null
@@ -126,7 +122,6 @@
             "serial_number": "SN-4",
             "purchase_date": "2025-01-11",
             "purchase_cost": "1800000.00",
-            "warranty_expiry_date": "2026-01-11",
             "condition": "fair",
             "status": "available",
             "description": null
@@ -143,7 +138,6 @@
             "serial_number": "SN-5",
             "purchase_date": "2024-05-23",
             "purchase_cost": "800000.00",
-            "warranty_expiry_date": "2025-05-23",
             "condition": "good",
             "status": "available",
             "description": null
@@ -160,7 +154,6 @@
             "serial_number": "SN-6",
             "purchase_date": "2024-11-13",
             "purchase_cost": "2000000.00",
-            "warranty_expiry_date": "2025-11-13",
             "condition": "good",
             "status": "assigned",
             "description": null
@@ -177,7 +170,6 @@
             "serial_number": "SN-7",
             "purchase_date": "2025-10-14",
             "purchase_cost": "4800000.00",
-            "warranty_expiry_date": "2026-11-14",
             "condition": "good",
             "status": "available",
             "description": null
@@ -194,7 +186,6 @@
             "serial_number": "SN-8",
             "purchase_date": "2024-05-23",
             "purchase_cost": "2300000.00",
-            "warranty_expiry_date": "2025-05-23",
             "condition": "good",
             "status": "available",
             "description": null
@@ -211,7 +202,6 @@
             "serial_number": "SN-9",
             "purchase_date": "2022-11-17",
             "purchase_cost": "1300000.00",
-            "warranty_expiry_date": "2023-11-17",
             "condition": "fair",
             "status": "available",
             "description": null
@@ -228,7 +218,6 @@
             "serial_number": "SN-10",
             "purchase_date": "2019-11-22",
             "purchase_cost": "300000.00",
-            "warranty_expiry_date": "2020-11-22",
             "condition": "damaged",
             "status": "available",
             "description": null
@@ -245,7 +234,6 @@
             "serial_number": "SN-11",
             "purchase_date": "2023-06-22",
             "purchase_cost": "2400000.00",
-            "warranty_expiry_date": "2024-06-22",
             "condition": "good",
             "status": "available",
             "description": null
@@ -262,7 +250,6 @@
             "serial_number": "SN-12",
             "purchase_date": "2026-02-05",
             "purchase_cost": "6300000.00",
-            "warranty_expiry_date": "2027-02-05",
             "condition": "good",
             "status": "available",
             "description": null
@@ -279,7 +266,6 @@
             "serial_number": "SN-13",
             "purchase_date": "2022-11-17",
             "purchase_cost": "2800000.00",
-            "warranty_expiry_date": "2023-11-17",
             "condition": "good",
             "status": "available",
             "description": null
@@ -296,7 +282,6 @@
             "serial_number": "SN-14",
             "purchase_date": "2023-09-20",
             "purchase_cost": "2730000.00",
-            "warranty_expiry_date": "2024-09-20",
             "condition": "good",
             "status": "available",
             "description": null
@@ -313,7 +298,6 @@
             "serial_number": "SN-15",
             "purchase_date": "2025-06-01",
             "purchase_cost": "4570000.00",
-            "warranty_expiry_date": "2026-06-01",
             "condition": "good",
             "status": "available",
             "description": null
@@ -330,7 +314,6 @@
             "serial_number": "SN-16",
             "purchase_date": "2023-03-04",
             "purchase_cost": "700000.00",
-            "warranty_expiry_date": "2024-03-04",
             "condition": "fair",
             "status": "available",
             "description": null
@@ -347,7 +330,6 @@
             "serial_number": "SN-17",
             "purchase_date": "2024-08-28",
             "purchase_cost": "3400000.00",
-            "warranty_expiry_date": "2025-08-28",
             "condition": "good",
             "status": "available",
             "description": null
@@ -364,7 +346,6 @@
             "serial_number": "SN-18",
             "purchase_date": "2026-07-17",
             "purchase_cost": "900000.00",
-            "warranty_expiry_date": "2027-07-17",
             "condition": "good",
             "status": "available",
             "description": null
@@ -381,7 +362,6 @@
             "serial_number": "SN-19",
             "purchase_date": "2023-11-17",
             "purchase_cost": "2000000.00",
-            "warranty_expiry_date": "2024-11-17",
             "condition": "good",
             "status": "available",
             "description": null
@@ -398,7 +378,6 @@
             "serial_number": "SN-20",
             "purchase_date": "2023-05-20",
             "purchase_cost": "600000.00",
-            "warranty_expiry_date": "2024-05-20",
             "condition": "good",
             "status": "available",
             "description": null
@@ -415,7 +394,6 @@
             "serial_number": "SN-21",
             "purchase_date": "2022-06-23",
             "purchase_cost": "2500000.00",
-            "warranty_expiry_date": "2023-06-23",
             "condition": "good",
             "status": "available",
             "description": null
@@ -432,7 +410,6 @@
             "serial_number": "SN-22",
             "purchase_date": "2022-05-15",
             "purchase_cost": "1000000.00",
-            "warranty_expiry_date": "2023-05-15",
             "condition": "good",
             "status": "available",
             "description": null
@@ -449,7 +426,6 @@
             "serial_number": "SN-23",
             "purchase_date": "2021-05-18",
             "purchase_cost": "2000000.00",
-            "warranty_expiry_date": "2022-05-18",
             "condition": "good",
             "status": "available",
             "description": null
@@ -466,7 +442,6 @@
             "serial_number": "SN-24",
             "purchase_date": "2022-01-06",
             "purchase_cost": "450000.00",
-            "warranty_expiry_date": "2023-01-06",
             "condition": "good",
             "status": "available",
             "description": null
@@ -483,7 +458,6 @@
             "serial_number": "SN-25",
             "purchase_date": "2023-12-10",
             "purchase_cost": "900000.00",
-            "warranty_expiry_date": "2024-12-10",
             "condition": "good",
             "status": "available",
             "description": null

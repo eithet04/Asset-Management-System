@@ -113,7 +113,6 @@ class AssetRegistrySeeder extends Seeder
                     'serial_number' => $row['serial_number'],
                     'purchase_date' => $row['purchase_date'],
                     'purchase_cost' => $row['purchase_cost'],
-                    'warranty_expiry_date' => $row['warranty_expiry_date'],
                     'condition' => $row['condition'],
                     'status' => $row['status'],
                     'description' => $row['description'],

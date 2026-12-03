@@ -110,14 +110,6 @@ class ReportsDashboardController extends Controller
         $assignedServiceableAssets = Asset::query()->where('status', 'assigned')->count();
         $utilizationRate = $serviceableAssets > 0 ? round($assignedServiceableAssets / $serviceableAssets * 100, 1) : 0.0;
 
-        $warrantyMonths = collect(range(0, 11))->map(fn (int $offset) => $today->startOfMonth()->addMonths($offset));
-        $warrantyEnd = $today->startOfMonth()->addMonths(11)->endOfMonth();
-        $warrantyMonthExpression = $this->dateBucketExpression('warranty_expiry_date', 'month');
-        $warrantyCounts = Asset::query()->whereNotNull('warranty_expiry_date')
-            ->whereBetween('warranty_expiry_date', [$today->toDateString(), $warrantyEnd->toDateString()])
-            ->selectRaw("{$warrantyMonthExpression} as report_period, COUNT(*) as total")
-            ->groupByRaw($warrantyMonthExpression)->pluck('total', 'report_period');
-        $expiredWarrantyCount = Asset::query()->whereDate('warranty_expiry_date', '<', $today->toDateString())->count();
 
         $repairedStatuses = ['completed', 'awaiting_receipt'];
         $repairFrequency = DB::table('maintenance_records')
@@ -217,11 +209,6 @@ class ReportsDashboardController extends Controller
             ],
             'endOfLifeCount' => $endOfLifeCount,
             'endOfLifeAssets' => $endOfLifeAssets,
-            'warrantyChart' => [
-                'labels' => $warrantyMonths->map(fn (CarbonImmutable $month): string => $month->format('M Y'))->values(),
-                'values' => $warrantyMonths->map(fn (CarbonImmutable $month): int => (int) ($warrantyCounts[$month->format('Y-m')] ?? 0))->values(),
-                'expired' => $expiredWarrantyCount,
-            ],
             'repairFrequencyChart' => [
                 'labels' => $repairFrequency->map(fn ($row): string => $row->asset_code.' · '.$row->name)->values(),
                 'values' => $repairFrequency->map(fn ($row): int => (int) $row->total)->values(),

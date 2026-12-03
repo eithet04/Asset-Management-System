@@ -17,8 +17,6 @@ class AssetActivity extends Model
         'asset_disposals' => AssetDisposal::class,
         'maintenance_records' => MaintenanceRecord::class,
         'asset_requests' => AssetRequest::class,
-        'asset_warranties' => AssetWarranty::class,
-        'warranty_claims' => WarrantyClaim::class,
         'assets' => Asset::class,
     ];
 
@@ -60,7 +58,7 @@ class AssetActivity extends Model
                     default => null,
                 };
                 if (! $references) {
-                    foreach (['maintenance_record_id' => 'maintenance_records', 'request_id' => 'asset_requests', 'warranty_id' => 'asset_warranties', 'claim_id' => 'warranty_claims'] as $key => $type) {
+                    foreach (['maintenance_record_id' => 'maintenance_records', 'request_id' => 'asset_requests'] as $key => $type) {
                         if (isset($details[$key])) {
                             $references = [$type, $details[$key]];
                             break;
@@ -85,7 +83,7 @@ class AssetActivity extends Model
             'asset_assignments' => $this->action_type === 'transferred' ? 'Transfer assignment' : 'Assignment',
             'asset_returns' => 'Return', 'asset_disposals' => 'Disposal',
             'maintenance_records' => 'Maintenance', 'asset_requests' => 'Asset request',
-            'asset_warranties' => 'Warranty', 'warranty_claims' => 'Warranty claim', 'assets' => 'Asset',
+            'assets' => 'Asset',
             default => 'Historical transaction',
         };
 

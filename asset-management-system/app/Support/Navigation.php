@@ -123,10 +123,7 @@ final class Navigation
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
         $managerOperations = self::group('Daily operations', 'assignments', [$assetOperations]);
-        $purchasing = self::group('Purchasing', 'purchases', [
-            self::link('Purchases', 'purchases', 'operations.purchases'),
-            self::link('Warranties', 'warranties', 'operations.warranties'),
-        ]);
+        $purchasing = self::link('Purchases', 'purchases', 'operations.purchases');
         $audit = self::group('Audit & disposal', 'verification', [
             self::link('Verification', 'verification', 'operations.verification'),
             self::link('Disposals', 'disposals', 'operations.disposals'),

@@ -128,7 +128,7 @@
                 <option value="{{ $purchase->id }}" @selected((string) $selectedPurchase === (string) $purchase->id)
                     data-name="{{ $purchase->itemLabel() }}" data-category="{{ $purchase->category_id }}" data-brand="{{ $purchase->brand }}"
                     data-model="{{ $purchase->model }}" data-date="{{ $purchase->purchaseMaster->received_at?->format('Y-m-d') }}" data-cost="{{ $purchase->purchase_cost }}"
-                    data-warranty="{{ $purchase->warranty_expiry_date?->format('Y-m-d') }}" data-supplier="{{ $purchase->purchaseMaster->supplier }}"
+                    data-supplier="{{ $purchase->purchaseMaster->supplier }}"
                     data-category-name="{{ $purchase->category?->name }}" data-reference="{{ $purchase->purchaseMaster->purchase_order_reference }}"
                     data-quantity="{{ $purchase->quantity }}" data-registered="{{ $purchase->registered_assets_count }}" data-remaining="{{ $purchase->remainingToRegister() }}">
                     {{ $purchase->itemLabel() }} · {{ $purchase->purchaseMaster->supplier }} ({{ $purchase->registered_assets_count }} of {{ $purchase->quantity }} registered)
@@ -143,7 +143,6 @@
             <div><span>Brand</span><strong data-purchase-brand></strong></div><div><span>Model</span><strong data-purchase-model></strong></div>
             <div><span>Purchase date</span><strong data-purchase-date></strong></div><div><span>Unit price</span><strong data-purchase-cost></strong></div>
             <div><span>Voucher / PO</span><strong data-purchase-reference></strong></div><div><span>Supplier</span><strong data-purchase-supplier></strong></div>
-            <div><span>Purchase warranty expiry</span><strong data-purchase-warranty></strong></div>
         </div>
         <div class="purchase-registration-counts" aria-label="Purchase registration progress">
             <span><strong data-purchased-quantity>0</strong> purchased</span>
@@ -183,7 +182,6 @@
     <div class="registration-section-title ui-field-full" data-standalone-purchase-field><strong>Purchase details</strong><span>Complete these fields for an asset registered without a purchase record.</span></div>
     <div data-standalone-purchase-field><x-form.field scope="register-asset" name="purchase_date" label="Purchase date" type="date" :max="now()->toDateString()" /></div>
     <div data-standalone-purchase-field><x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" /></div>
-    <x-form.field scope="register-asset" name="warranty_expiry_date" label="Individual asset warranty expiry" type="date" hint="Optional. This date belongs to this asset and does not change the purchase item." />
     <div class="registration-section-title ui-field-full"><strong>Condition and storage</strong><span>Set where the asset is stored and its condition at registration.</span></div>
     <div class="registration-storage-fields ui-field-full">
         <x-form.field scope="register-asset" name="location_id" label="Storage location" type="select" :options="$locationOptions" placeholder="No location" hint="Optional. Choose where this asset is stored." />
@@ -249,7 +247,7 @@
         const picker = document.querySelector('[data-purchase-picker]');
         if (!picker) return;
         const form = picker.form;
-        const purchaseFacts = { name: 'name', category: 'categoryName', brand: 'brand', model: 'model', date: 'date', cost: 'cost', reference: 'reference', supplier: 'supplier', warranty: 'warranty' };
+        const purchaseFacts = { name: 'name', category: 'categoryName', brand: 'brand', model: 'model', date: 'date', cost: 'cost', reference: 'reference', supplier: 'supplier' };
         const purchaseFields = ['name', 'category_id', 'brand_id', 'model', 'purchase_date', 'purchase_cost'];
         const quantityField = form.elements.namedItem('registration_quantity');
         const summary = form.querySelector('[data-purchase-registration-summary]');
@@ -279,7 +277,7 @@
                 Object.entries(purchaseFacts).forEach(([label, key]) => {
                     let value = option.dataset[key] || '—';
                     if (label === 'cost' && value !== '—') value = Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                    if ((label === 'date' || label === 'warranty') && value !== '—') value = new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+                    if (label === 'date' && value !== '—') value = new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
                     summary.querySelector(`[data-purchase-${label}]`).textContent = value;
                 });
                 summary.querySelector('[data-purchased-quantity]').textContent = option.dataset.quantity;
@@ -341,7 +339,6 @@
         const fill = () => {
             const option = picker.selectedOptions[0];
             if (option?.value) {
-                form.elements.namedItem('warranty_expiry_date').value = option.dataset.warranty || '';
                 quantityField.value = '1';
             }
             syncRegistrationFields();
@@ -365,7 +362,7 @@
 
 {{-- Import (admin) --}}
 @if ($role === 'admin')
-    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Import Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Warranty expiry, Condition, and Status. Brand and Model are optional. Each row needs an asset code." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
+    <x-dialog-form id="import-assets" title="Import assets from CSV" description="Import Asset, Asset code, Item, Serial number, Location, Purchase Date, Purchase Cost, Condition, and Status. Brand and Model are optional. Each row needs an asset code." :action="route('admin.assets.import')" submit="Import CSV" :files="true" size="sm">
         <x-form.field scope="import-assets" name="csv_file" label="CSV file" type="file" accept=".csv,text/csv" required />
     </x-dialog-form>
 @endif
@@ -382,7 +379,6 @@
         <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />
         <x-form.field :scope="$scope" name="purchase_date" label="Purchase date" type="date" :value="$asset->purchase_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" :value="$asset->purchase_cost" />
-        <x-form.field :scope="$scope" name="warranty_expiry_date" label="Warranty expiry" type="date" :value="$asset->warranty_expiry_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" />
         <div class="ui-field"><span class="ui-label">Current location</span><strong>{{ $asset->location?->name ?? 'No location' }}</strong><p class="ui-help">Use assignment and return to change the location.</p></div>
         <x-form.field :scope="$scope" name="description" label="Description" :wide="true" type="textarea" rows="2" :value="$asset->description" />

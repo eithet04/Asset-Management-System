@@ -13,7 +13,7 @@ use Illuminate\View\View;
 class AuditLogController extends Controller
 {
     private const ROLE_MODULES = [
-        User::ROLE_ASSET_CONTROLLER => ['assets', 'assignments', 'requests', 'maintenance', 'purchasing', 'disposals', 'warranties', 'verification', 'reports'],
+        User::ROLE_ASSET_CONTROLLER => ['assets', 'assignments', 'requests', 'maintenance', 'purchasing', 'disposals', 'verification', 'reports'],
         User::ROLE_MANAGER => ['assets', 'assignments', 'requests', 'maintenance', 'purchasing', 'reports'],
         User::ROLE_DEPARTMENT_MANAGER => ['assets', 'assignments', 'requests', 'maintenance', 'reports'],
         User::ROLE_IT_TECHNICIAN => ['assets', 'maintenance', 'verification'],

@@ -244,11 +244,6 @@
                 <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-life-cycle" aria-label="Bar chart of asset age bands based on a five-year planning life" role="img"></canvas></div>
             </article>
             <article class="analytics-chart-card">
-                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Coverage · next 12 months</span><h2>Warranty expiration timeline</h2></div><span class="analytics-period-chip">{{ number_format($warrantyChart['expired']) }} expired</span></div>
-                <p class="analytics-insight-note">Based on warranty expiry dates stored on asset records.</p>
-                <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-warranty-timeline" aria-label="Bar chart of asset warranty expirations by month over the next 12 months" role="img"></canvas></div>
-            </article>
-            <article class="analytics-chart-card">
                 <div class="analytics-section-heading"><div><span class="analytics-eyebrow">Repair frequency · last 12 months</span><h2>Most frequently repaired assets</h2></div></div>
                 <div class="analytics-chart-canvas analytics-bar-canvas"><canvas id="report-repair-frequency" aria-label="Bar chart of the ten assets with the most completed repairs in the last 12 months" role="img"></canvas></div>
             </article>
@@ -298,7 +293,6 @@
             repairCategory: {{ Illuminate\Support\Js::from($repairCategoryChart) }},
             utilization: {{ Illuminate\Support\Js::from($utilizationChart) }},
             lifeCycle: {{ Illuminate\Support\Js::from($lifeCycleChart) }},
-            warranty: {{ Illuminate\Support\Js::from($warrantyChart) }},
             repairFrequency: {{ Illuminate\Support\Js::from($repairFrequencyChart) }},
             lossDamage: {{ Illuminate\Support\Js::from($lossDamageChart) }},
         };
@@ -345,7 +339,6 @@
         showChart('report-repair-category', { type: 'bar', data: { labels: reportCharts.repairCategory.labels, datasets: [{ label: 'Repair cost', data: reportCharts.repairCategory.values, backgroundColor: '#e2a13b', borderRadius: 7, maxBarThickness: 32 }] }, options: { ...moneyChartOptions, scales: { y: moneyAxis(), x: { grid: { display: false } } } } });
         showChart('report-utilization', { type: 'doughnut', data: { labels: reportCharts.utilization.labels, datasets: [{ data: reportCharts.utilization.values, backgroundColor: ['#4f77e8', '#dfe6f2'], borderWidth: 0 }] }, options: doughnutOptions });
         showChart('report-life-cycle', { type: 'bar', data: { labels: reportCharts.lifeCycle.labels, datasets: [{ label: 'Assets', data: reportCharts.lifeCycle.values, backgroundColor: '#8a70d6', borderRadius: 7, maxBarThickness: 38 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
-        showChart('report-warranty-timeline', { type: 'bar', data: { labels: reportCharts.warranty.labels, datasets: [{ label: 'Warranty expirations', data: reportCharts.warranty.values, backgroundColor: '#3ca8bd', borderRadius: 7, maxBarThickness: 28 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
         showChart('report-repair-frequency', { type: 'bar', data: { labels: reportCharts.repairFrequency.labels, datasets: [{ label: 'Completed repairs', data: reportCharts.repairFrequency.values, backgroundColor: '#e26f83', borderRadius: 7, maxBarThickness: 24 }] }, options: { ...moneyChartOptions, indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } } } });
         showChart('report-loss-damage', { type: 'bar', data: { labels: reportCharts.lossDamage.labels, datasets: [{ label: 'Assets / findings', data: reportCharts.lossDamage.values, backgroundColor: ['#e26f83', '#f0a544'], borderRadius: 7, maxBarThickness: 42 }] }, options: { ...moneyChartOptions, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
         });

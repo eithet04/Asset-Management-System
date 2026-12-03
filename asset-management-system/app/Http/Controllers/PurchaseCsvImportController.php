@@ -49,8 +49,8 @@ class PurchaseCsvImportController extends Controller
 
         return response()->streamDownload(function () use ($category): void {
             $stream = fopen('php://output', 'wb');
-            fputcsv($stream, ['Item Name', 'Item', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Warranty Expiry', 'Description'], ',', '"', '');
-            fputcsv($stream, ['Laptop', $category, 'Dell', 'Latitude 5440', '2', '850.00', 'Example Supplier', 'PO-2026-001', now()->subMonth()->toDateString(), now()->addYear()->toDateString(), '14-inch business laptop'], ',', '"', '');
+            fputcsv($stream, ['Item Name', 'Item', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Description'], ',', '"', '');
+            fputcsv($stream, ['Laptop', $category, 'Dell', 'Latitude 5440', '2', '850.00', 'Example Supplier', 'PO-2026-001', now()->subMonth()->toDateString(), '14-inch business laptop'], ',', '"', '');
             fclose($stream);
         }, 'purchase-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
@@ -115,7 +115,7 @@ class PurchaseCsvImportController extends Controller
                     foreach ($group as $row) {
                         $master->items()->create(collect($row['data'])->only([
                             'category_id', 'item_name', 'brand', 'brand_id', 'model', 'quantity', 'purchase_cost',
-                            'warranty_expiry_date', 'description',
+                            'description',
                         ])->all());
                     }
                 });
@@ -133,7 +133,7 @@ class PurchaseCsvImportController extends Controller
                             ]);
                             $master->items()->create(collect($data)->only([
                                 'category_id', 'item_name', 'brand', 'brand_id', 'model', 'quantity', 'purchase_cost',
-                                'warranty_expiry_date', 'description',
+                                'description',
                             ])->all());
                         });
                         $imported++;
@@ -202,13 +202,13 @@ class PurchaseCsvImportController extends Controller
     private function failedCsv(array $rows): string
     {
         $stream = fopen('php://temp', 'w+b');
-        fputcsv($stream, ['Item Name', 'Item', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Warranty Expiry', 'Description', 'Import Error'], ',', '"', '');
+        fputcsv($stream, ['Item Name', 'Item', 'Brand', 'Model', 'Quantity', 'Unit Cost', 'Supplier', 'Purchase Order Reference', 'Received Date', 'Description', 'Import Error'], ',', '"', '');
         foreach ($rows as $row) {
             if ($row['errors'] === [] && ! $row['duplicate']) {
                 continue;
             }
             $values = array_map(fn (string $value): string => preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value, $row['values']);
-            $values = array_pad(array_slice($values, 0, 11), 11, '');
+            $values = array_pad(array_slice($values, 0, 10), 10, '');
             $message = $row['duplicate'] ? 'Duplicate purchase record; skipped.' : implode(' ', $row['errors']);
             fputcsv($stream, [...$values, 'CSV row '.$row['number'].': '.$message], ',', '"', '');
         }

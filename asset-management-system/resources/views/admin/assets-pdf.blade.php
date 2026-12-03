@@ -35,7 +35,7 @@
     </header>
     <table>
         <thead>
-            <tr><th>Asset</th><th>Asset code</th><th>Item</th><th>Serial number</th><th>Location</th><th>Purchase date</th><th>Purchase cost</th><th>Warranty expiry</th><th>Condition</th><th>Status</th><th>Brand</th><th>Model</th></tr>
+            <tr><th>Asset</th><th>Asset code</th><th>Item</th><th>Serial number</th><th>Location</th><th>Purchase date</th><th>Purchase cost</th><th>Condition</th><th>Status</th><th>Brand</th><th>Model</th></tr>
         </thead>
         <tbody>
             @forelse ($assets as $asset)
@@ -43,7 +43,7 @@
                     <td>{{ $asset->name }}</td><td>{{ $asset->asset_code }}</td><td>{{ $asset->category?->name ?? '—' }}</td>
                     <td>{{ $asset->serial_number ?? '—' }}</td><td>{{ $asset->location?->name ?? '—' }}</td>
                     <td>{{ $asset->purchase_date?->format('Y-m-d') ?? '—' }}</td><td>{{ $asset->purchase_cost ?? '—' }}</td>
-                    <td>{{ $asset->warranty_expiry_date?->format('Y-m-d') ?? '—' }}</td><td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td>
+                    <td>{{ \Illuminate\Support\Str::headline($asset->condition) }}</td>
                     <td>{{ \Illuminate\Support\Str::headline($asset->display_status) }}</td><td>{{ $asset->brand ?? '—' }}</td><td>{{ $asset->model ?? '—' }}</td>
                 </tr>
             @empty

@@ -92,7 +92,6 @@
                     <x-form.field scope="record-purchase" :name="'items['.$index.'][model]'" label="Model" :value="$item['model'] ?? ''" maxlength="255" data-field="model" />
                     <x-form.field scope="record-purchase" :name="'items['.$index.'][quantity]'" label="Quantity" type="number" min="1" max="1000" :value="$item['quantity'] ?? 1" required data-field="quantity" />
                     <x-form.field scope="record-purchase" :name="'items['.$index.'][purchase_cost]'" label="Unit price" type="number" min="0" max="9999999999.99" step="0.01" :value="$item['purchase_cost'] ?? ''" required data-field="purchase_cost" />
-                    <x-form.field scope="record-purchase" :name="'items['.$index.'][warranty_expiry_date]'" label="Warranty expiry" type="date" :value="$item['warranty_expiry_date'] ?? ''" data-field="warranty_expiry_date" />
                     <x-form.field scope="record-purchase" :name="'items['.$index.'][description]'" label="Description" type="textarea" rows="2" maxlength="5000" :value="$item['description'] ?? ''" data-field="description" />
                 </div>
                 <div class="purchase-line-subtotal"><span>Line subtotal</span><strong data-item-subtotal>0.00</strong></div>
@@ -113,7 +112,6 @@
             <div class="ui-field"><label class="ui-label">Model</label><input class="ui-control" data-field="model" maxlength="255"></div>
             <div class="ui-field"><label class="ui-label">Quantity <span class="ui-required">*</span></label><input class="ui-control" type="number" data-field="quantity" min="1" max="1000" value="1" required></div>
             <div class="ui-field"><label class="ui-label">Unit price <span class="ui-required">*</span></label><input class="ui-control" type="number" data-field="purchase_cost" min="0" max="9999999999.99" step="0.01" required></div>
-            <div class="ui-field"><label class="ui-label">Warranty expiry</label><input class="ui-control" type="date" data-field="warranty_expiry_date"></div>
             <div class="ui-field"><label class="ui-label">Description</label><textarea class="ui-control" data-field="description" rows="2" maxlength="5000"></textarea></div>
         </div>
         <div class="purchase-line-subtotal"><span>Line subtotal</span><strong data-item-subtotal>0.00</strong></div>
@@ -134,7 +132,6 @@
         <x-form.field :scope="$scope" name="supplier" label="Supplier" :value="$master->supplier" required maxlength="255" />
         <x-form.field :scope="$scope" name="purchase_order_reference" label="Purchase reference" :value="$master->purchase_order_reference" maxlength="255" />
         <x-form.field :scope="$scope" name="received_at" label="Purchase date" type="date" :value="$master->received_at?->format('Y-m-d')" :max="today()->toDateString()" required />
-        <x-form.field :scope="$scope" name="warranty_expiry_date" label="Warranty expiry" type="date" :value="$purchase->warranty_expiry_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="description" label="Description" type="textarea" rows="2" maxlength="5000" :value="$purchase->description" :wide="true" />
     </x-dialog-form>
 @endforeach

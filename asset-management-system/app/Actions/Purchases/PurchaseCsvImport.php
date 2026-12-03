@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class PurchaseCsvImport
 {
     private const HEADERS = [
-        'item name', 'item', 'brand', 'model', 'quantity', 'unit cost', 'supplier', 'purchase order reference', 'received date', 'warranty expiry', 'description',
+        'item name', 'item', 'brand', 'model', 'quantity', 'unit cost', 'supplier', 'purchase order reference', 'received date', 'description',
     ];
 
     /**
@@ -66,6 +66,7 @@ class PurchaseCsvImport
             } else {
                 $source = array_combine($normalizedHeaders, $stringValues);
                 $data = $this->validateRow($source, $errors, $categoryIds);
+                $stringValues = array_map(fn (string $header): string => $source[$header] ?? '', self::HEADERS);
             }
 
             $rows[] = ['number' => $rowNumber, 'values' => $stringValues, 'data' => $data, 'errors' => $errors, 'duplicate' => false];
@@ -77,7 +78,7 @@ class PurchaseCsvImport
             $fileErrors[] = 'The CSV file does not contain any purchase rows.';
         }
 
-        return ['headers' => $normalizedHeaders, 'rows' => $rows, 'fileErrors' => $fileErrors];
+        return ['headers' => self::HEADERS, 'rows' => $rows, 'fileErrors' => $fileErrors];
     }
 
     /**
@@ -208,21 +209,6 @@ class PurchaseCsvImport
             $errors[] = 'Brand must match an active brand in Brand Management.';
         }
 
-        $warrantyExpiry = null;
-        $warrantyExpiryValue = $source['warranty expiry'] ?? '';
-        if ($warrantyExpiryValue !== '') {
-            try {
-                $expiry = CarbonImmutable::createFromFormat('!Y-m-d', $warrantyExpiryValue);
-                if (! $expiry || $expiry->format('Y-m-d') !== $warrantyExpiryValue || ($date && $expiry->isBefore($date))) {
-                    $errors[] = 'Warranty Expiry must be a valid YYYY-MM-DD date on or after Received Date.';
-                } else {
-                    $warrantyExpiry = $expiry->toDateString();
-                }
-            } catch (\Throwable) {
-                $errors[] = 'Warranty Expiry must be a valid YYYY-MM-DD date on or after Received Date.';
-            }
-        }
-
         return [
             'supplier' => $supplier,
             'purchase_order_reference' => $purchaseOrderReference !== '' ? $purchaseOrderReference : null,
@@ -234,7 +220,6 @@ class PurchaseCsvImport
             'model' => ($source['model'] ?? '') !== '' ? $source['model'] : null,
             'quantity' => $quantity === false ? null : $quantity,
             'purchase_cost' => is_numeric($costText) ? number_format((float) $costText, 2, '.', '') : null,
-            'warranty_expiry_date' => $warrantyExpiry,
             'description' => $description !== '' ? $description : null,
         ];
     }

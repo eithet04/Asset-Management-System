@@ -17,7 +17,6 @@ use App\Models\AssetReturnRequest;
 use App\Models\AssetStatusHistory;
 use App\Models\AssetVerificationItem;
 use App\Models\AssetVerificationSession;
-use App\Models\AssetWarranty;
 use App\Models\Category;
 use App\Models\Brand;
 use App\Models\Department;
@@ -26,7 +25,6 @@ use App\Models\Location;
 use App\Models\MaintenanceHistory;
 use App\Models\MaintenanceRecord;
 use App\Models\User;
-use App\Models\WarrantyClaim;
 use App\Notifications\AssetOperationNotification;
 use App\Models\ConsumableTransaction;
 use App\Support\AuditLogger;
@@ -68,7 +66,6 @@ class AssetOperationsController extends Controller
             'requests' => 'Asset requests',
             'my-requests' => 'My requests',
             'purchases' => 'Purchases',
-            'warranties' => 'Warranties',
             'verification' => 'Verification',
             'disposals' => 'Disposals',
             'notifications' => 'Notifications',
@@ -252,11 +249,6 @@ class AssetOperationsController extends Controller
                 'purchaseRecords' => AssetPurchaseRecord::query()->with(['purchaseMaster.recordedBy', 'category'])->withCount('registeredAssets')
                     ->when($request->query('brand_id'), fn (Builder $query, $id) => $query->whereHas('catalogItem', fn (Builder $item) => $item->where('brand_id', $id)))
                     ->latest('id')->paginate(20),
-            ],
-            'warranties' => [
-                'assets' => Asset::query()->orderBy('asset_code')->get(),
-                'warranties' => AssetWarranty::query()->with(['asset', 'recordedBy', 'claims.createdBy'])
-                    ->latest('expires_at')->paginate(20),
             ],
             'verification' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -493,7 +485,6 @@ class AssetOperationsController extends Controller
             'unit_details.*.condition' => ['nullable', Rule::in(self::CONDITIONS)],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
-            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
             // New assets start Available; maintenance is represented by their condition. Repairs and disposal have their own steps.
             'status' => ['required', Rule::in(['available'])],
@@ -581,7 +572,6 @@ class AssetOperationsController extends Controller
                 $validated['model'] = $purchase->model;
                 $validated['purchase_date'] = $purchase->purchaseMaster->received_at?->toDateString();
                 $validated['purchase_cost'] = $purchase->purchase_cost;
-                $validated['warranty_expiry_date'] ??= $purchase->warranty_expiry_date?->toDateString();
             }
             $unitDetails = $validated['unit_details'] ?? [];
             unset($validated['registration_quantity'], $validated['registration_serial_numbers'], $validated['unit_details']);
@@ -663,7 +653,6 @@ class AssetOperationsController extends Controller
             'serial_number' => ['nullable', 'string', 'max:255', Rule::unique('assets', 'serial_number')->ignore($asset->id)],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'purchase_cost' => ['nullable', 'numeric', 'min:0'],
-            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
             'condition' => ['required', Rule::in(self::CONDITIONS)],
             'description' => ['nullable', 'string', 'max:10000'],
             'remarks' => [Rule::requiredIf($request->input('condition') !== $asset->condition), 'nullable', 'string', 'min:3', 'max:5000'],
@@ -700,9 +689,6 @@ class AssetOperationsController extends Controller
                     'purchase_date' => $purchase->purchaseMaster?->received_at?->toDateString(),
                     'purchase_cost' => $purchase->purchase_cost,
                 ];
-                if (! $asset->warranties()->exists()) {
-                    $purchaseFields['warranty_expiry_date'] = $purchase->warranty_expiry_date?->toDateString();
-                }
                 foreach ($purchaseFields as $field => $sourceValue) {
                     if (! array_key_exists($field, $validated)) {
                         continue;
@@ -712,7 +698,7 @@ class AssetOperationsController extends Controller
                     $sameValue = match ($field) {
                         'category_id', 'brand_id' => (int) ($requestedValue ?? 0) === (int) ($sourceValue ?? 0),
                         'purchase_cost' => round((float) $requestedValue, 2) === round((float) $sourceValue, 2),
-                        'purchase_date', 'warranty_expiry_date' => (string) ($requestedValue ?? '') === (string) ($sourceValue ?? ''),
+                        'purchase_date' => (string) ($requestedValue ?? '') === (string) ($sourceValue ?? ''),
                         default => (string) ($requestedValue ?? '') === (string) ($sourceValue ?? ''),
                     };
                     if (! $sameValue) {
@@ -721,13 +707,6 @@ class AssetOperationsController extends Controller
                         ]);
                     }
                 }
-            }
-            if (array_key_exists('warranty_expiry_date', $validated)
-                && $asset->warranties()->exists()
-                && (string) ($validated['warranty_expiry_date'] ?? '') !== (string) ($asset->warranty_expiry_date?->toDateString() ?? '')) {
-                throw ValidationException::withMessages([
-                    'warranty_expiry_date' => 'The active warranty records control this date. Edit the warranty transaction instead.',
-                ]);
             }
             abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()
                 && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
@@ -1253,7 +1232,6 @@ class AssetOperationsController extends Controller
                 'model' => $request->input('model'),
                 'quantity' => $request->input('quantity'),
                 'purchase_cost' => $request->input('purchase_cost'),
-                'warranty_expiry_date' => $request->input('warranty_expiry_date'),
                 'description' => $request->input('description'),
             ]]]);
         }
@@ -1270,7 +1248,6 @@ class AssetOperationsController extends Controller
             'items.*.model' => ['nullable', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
             'items.*.purchase_cost' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
-            'items.*.warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
             'items.*.description' => ['nullable', 'string', 'max:5000'],
             'invoice' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
@@ -1304,90 +1281,8 @@ class AssetOperationsController extends Controller
         return to_route('operations.purchases')->with('status', 'Purchase saved. Register asset units or receive consumable stock from each item line.');
     }
 
-    public function storeWarranty(Request $request): RedirectResponse
-    {
-        $this->authorizeMutation($request->user(), 'warranties');
-        $validated = $request->validate([
-            'asset_id' => ['required', 'exists:assets,id'],
-            'provider' => ['required', 'string', 'max:255'],
-            'starts_at' => ['required', 'date'],
-            'expires_at' => ['required', 'date', 'after_or_equal:starts_at'],
-            'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
-        ]);
 
-        DB::transaction(function () use ($validated, $request): void {
-            $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            $documentPath = $request->file('document')?->store('warranty-documents', 'local');
-            $warranty = AssetWarranty::query()->create([
-                'asset_id' => $asset->id,
-                'recorded_by_user_id' => $request->user()->id,
-                'provider' => $validated['provider'],
-                'starts_at' => $validated['starts_at'],
-                'expires_at' => $validated['expires_at'],
-                'document_path' => $documentPath,
-            ]);
-            $asset->update(['warranty_expiry_date' => $validated['expires_at']]);
-            $this->recordActivity($asset, $request, 'warranty_recorded',
-                "Warranty recorded for {$asset->asset_code}.", [
-                    'warranty_id' => $warranty->id,
-                    'provider' => $warranty->provider,
-                    'expires_at' => $warranty->expires_at->toDateString(),
-                ]);
-        });
 
-        return to_route('operations.warranties')->with('status', 'Warranty details saved.');
-    }
-
-    public function storeWarrantyClaim(Request $request, AssetWarranty $warranty): RedirectResponse
-    {
-        $this->authorizeMutation($request->user(), 'warranties');
-        $validated = $request->validate([
-            'claim_reference' => ['nullable', 'string', 'max:255'],
-            'description' => ['required', 'string', 'max:5000'],
-            'submitted_at' => ['required', 'date'],
-        ]);
-        $claim = DB::transaction(function () use ($warranty, $validated, $request): WarrantyClaim {
-            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($warranty->id);
-
-            return $warranty->claims()->create([
-                ...$validated,
-                'created_by_user_id' => $request->user()->id,
-                'status' => 'submitted',
-            ]);
-        });
-        $this->recordActivity($warranty->asset, $request, 'warranty_claim_submitted',
-            "Warranty claim #{$claim->id} submitted for {$warranty->asset->asset_code}.",
-            ['warranty_id' => $warranty->id, 'claim_id' => $claim->id]);
-        $this->notifyRoleUsers(
-            'warranty_claim',
-            'Warranty claim submitted',
-            "A warranty claim was submitted for {$warranty->asset->asset_code}.",
-            route('operations.warranties'),
-            ['claim_id' => $claim->id, 'asset_id' => $warranty->asset_id],
-            [User::ROLE_ADMIN, User::ROLE_MANAGER, User::ROLE_ASSET_CONTROLLER],
-        );
-
-        return to_route('operations.warranties')->with('status', 'Warranty claim recorded.');
-    }
-
-    public function reviewWarrantyClaim(Request $request, WarrantyClaim $claim): RedirectResponse
-    {
-        $this->authorizeMutation($request->user(), 'warranties');
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['submitted', 'in_review', 'approved', 'rejected', 'completed'])],
-            'resolution' => ['nullable', 'string', 'max:5000'],
-        ]);
-        $claim->update($validated);
-        $claim->createdBy?->notify(new AssetOperationNotification(
-            kind: 'warranty_claim',
-            title: 'Warranty claim updated',
-            message: "Your warranty claim #{$claim->id} is now {$claim->status}.",
-            url: route('operations.warranties'),
-            details: ['claim_id' => $claim->id],
-        ));
-
-        return to_route('operations.warranties')->with('status', 'Warranty claim updated.');
-    }
 
     public function storeVerification(Request $request): RedirectResponse
     {
@@ -1496,7 +1391,6 @@ class AssetOperationsController extends Controller
             'return' => 'returns',
             'transfer' => 'transfers',
             'purchase' => 'purchases',
-            'warranty' => 'warranties',
             'verification' => 'verification',
             'disposal' => 'disposals',
             default => abort(404),
@@ -1520,9 +1414,6 @@ class AssetOperationsController extends Controller
             case 'purchase':
                 $this->updatePurchaseRecord($request, $record);
                 break;
-            case 'warranty':
-                $this->updateWarrantyRecord($request, $record);
-                break;
             case 'verification':
                 $this->updateVerificationRecord($request, $record);
                 break;
@@ -1541,7 +1432,6 @@ class AssetOperationsController extends Controller
             'return' => 'returns',
             'transfer' => 'transfers',
             'purchase' => 'purchases',
-            'warranty', 'claim' => 'warranties',
             'verification' => 'verification',
             'disposal' => 'disposals',
             'maintenance' => 'maintenance',
@@ -1571,12 +1461,6 @@ class AssetOperationsController extends Controller
                 abort_if($request->user()->role?->slug === User::ROLE_FINANCE_OFFICER, 403,
                     'Purchase records are kept for financial reporting. Ask an administrator to delete one.');
                 $this->deletePurchaseRecord($record);
-                break;
-            case 'warranty':
-                $this->deleteWarrantyRecord($record);
-                break;
-            case 'claim':
-                $this->deleteWarrantyClaimRecord((int) $record);
                 break;
             case 'verification':
                 $this->deleteVerificationRecord($record);
@@ -1827,7 +1711,6 @@ class AssetOperationsController extends Controller
             'model' => ['nullable', 'string', 'max:255'],
             'quantity' => ['required', 'integer', 'min:'.max(1, $allocated), 'max:1000'],
             'purchase_cost' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
-            'warranty_expiry_date' => ['nullable', 'date', 'after_or_equal:received_at'],
             'description' => ['nullable', 'string', 'max:5000'],
         ], [
             'quantity.min' => "{$allocated} units from this purchase are already registered or received, so the quantity cannot be lower.",
@@ -1847,10 +1730,9 @@ class AssetOperationsController extends Controller
             }
         }
         if ($registeredAssets->isNotEmpty()) {
-            foreach (['category_id', 'brand_id', 'inventory_type', 'item_name', 'brand', 'model', 'purchase_cost', 'warranty_expiry_date'] as $field) {
+            foreach (['category_id', 'brand_id', 'inventory_type', 'item_name', 'brand', 'model', 'purchase_cost'] as $field) {
                 if (! array_key_exists($field, $validated)) continue;
                 $original = $purchase->{$field};
-                if ($field === 'warranty_expiry_date') $original = $original?->toDateString();
                 $same = match ($field) {
                     'category_id', 'brand_id' => (int) ($validated[$field] ?? 0) === (int) ($original ?? 0),
                     'purchase_cost' => round((float) ($validated[$field] ?? 0), 2) === round((float) ($original ?? 0), 2),
@@ -1858,7 +1740,7 @@ class AssetOperationsController extends Controller
                 };
                 if (! $same) {
                     throw ValidationException::withMessages([
-                        $field => 'This purchase item has registered assets. Its item, model, brand, cost, and warranty details must be retained.',
+                        $field => 'This purchase item has registered assets. Its item, model, brand, and cost details must be retained.',
                     ]);
                 }
             }
@@ -1881,32 +1763,6 @@ class AssetOperationsController extends Controller
         $purchase->purchaseMaster->update(collect($validated)->only(['supplier', 'purchase_order_reference', 'received_at'])->all());
     }
 
-    private function updateWarrantyRecord(Request $request, int $record): void
-    {
-        $validated = $request->validate([
-            'provider' => ['required', 'string', 'max:255'],
-            'starts_at' => ['required', 'date'],
-            'expires_at' => ['required', 'date', 'after_or_equal:starts_at'],
-        ]);
-        DB::transaction(function () use ($record, $validated): void {
-            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($record);
-            if ($warranty->claims()->exists()) {
-                foreach (['provider', 'starts_at', 'expires_at'] as $field) {
-                    $original = $warranty->{$field};
-                    if ($original instanceof Carbon) $original = $original->toDateString();
-                    if ((string) ($validated[$field] ?? '') !== (string) ($original ?? '')) {
-                        throw ValidationException::withMessages([
-                            $field => 'This warranty has linked claim history. Keep its provider and coverage dates unchanged to preserve that reference.',
-                        ]);
-                    }
-                }
-            }
-            $warranty->update([...$validated, 'reminder_days_sent' => null]);
-            $asset = Asset::query()->lockForUpdate()->findOrFail($warranty->asset_id);
-            $latestExpiry = AssetWarranty::query()->where('asset_id', $warranty->asset_id)->max('expires_at');
-            $asset->update(['warranty_expiry_date' => $latestExpiry]);
-        });
-    }
 
     private function updateVerificationRecord(Request $request, int $record): void
     {
@@ -2088,28 +1944,7 @@ class AssetOperationsController extends Controller
         });
     }
 
-    private function deleteWarrantyRecord(int $record): void
-    {
-        DB::transaction(function () use ($record): void {
-            $warranty = AssetWarranty::query()->lockForUpdate()->findOrFail($record);
-            abort_if($warranty->claims()->exists(), 422, 'Delete the associated warranty claims before deleting this warranty.');
-            $asset = Asset::query()->lockForUpdate()->findOrFail($warranty->asset_id);
-            $warranty->delete();
-            $asset->update([
-                'warranty_expiry_date' => AssetWarranty::query()->where('asset_id', $asset->id)->max('expires_at'),
-            ]);
-        });
-    }
 
-    private function deleteWarrantyClaimRecord(int $record): void
-    {
-        $warrantyId = WarrantyClaim::query()->whereKey($record)->value('asset_warranty_id');
-        abort_unless($warrantyId, 404);
-        DB::transaction(function () use ($record, $warrantyId): void {
-            AssetWarranty::query()->lockForUpdate()->findOrFail($warrantyId);
-            WarrantyClaim::query()->lockForUpdate()->findOrFail($record)->delete();
-        });
-    }
 
     private function deleteVerificationRecord(int $record): void
     {
@@ -2255,7 +2090,6 @@ class AssetOperationsController extends Controller
         }
         $path = match ($type) {
             'invoice' => PurchaseMaster::query()->findOrFail($id)->invoice_path,
-            'warranty' => AssetWarranty::query()->findOrFail($id)->document_path,
             'maintenance' => $this->maintenanceAttachmentPath($request, $id),
             'return-request' => $this->returnRequestPhotoPath($request, $id),
             default => abort(404),

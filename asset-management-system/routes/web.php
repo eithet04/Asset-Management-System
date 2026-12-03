@@ -240,7 +240,7 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         Route::get("/{$section}", [AssetOperationsController::class, 'openOperationsTab'])
             ->defaults('section', $section)->name($section);
     }
-    foreach (['assignments', 'status', 'history', 'reports', 'purchases', 'warranties', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
+    foreach (['assignments', 'status', 'history', 'reports', 'purchases', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);
     }
@@ -268,18 +268,15 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     Route::put('/requests/{assetRequest}', [AssetOperationsController::class, 'reviewRequest'])->name('requests.review');
     Route::post('/requests/{assetRequest}/fulfill', [AssetOperationsController::class, 'fulfillRequest'])->name('requests.fulfill');
     Route::post('/purchases', [AssetOperationsController::class, 'storePurchase'])->name('purchases.store');
-    Route::post('/warranties', [AssetOperationsController::class, 'storeWarranty'])->name('warranties.store');
-    Route::post('/warranties/{warranty}/claims', [AssetOperationsController::class, 'storeWarrantyClaim'])->name('warranties.claims.store');
-    Route::put('/warranty-claims/{claim}', [AssetOperationsController::class, 'reviewWarrantyClaim'])->name('warranties.claims.update');
     Route::post('/verification', [AssetOperationsController::class, 'storeVerification'])->name('verification.store');
     Route::post('/disposals', [AssetOperationsController::class, 'storeDisposal'])->name('disposals.store');
     Route::post('/notifications/{notification}/read', [AssetOperationsController::class, 'markNotificationRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [AssetOperationsController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
     Route::put('/records/{type}/{record}', [AssetOperationsController::class, 'updateRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'verification', 'disposal'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'verification', 'disposal'])
         ->whereNumber('record')->name('records.update');
     Route::delete('/records/{type}/{record}', [AssetOperationsController::class, 'destroyRecord'])
-        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'warranty', 'claim', 'verification', 'disposal', 'maintenance', 'notification'])
+        ->whereIn('type', ['assignment', 'return', 'transfer', 'purchase', 'verification', 'disposal', 'maintenance', 'notification'])
         ->where('record', '[A-Za-z0-9-]+')->name('records.destroy');
     Route::post('/maintenance', [ManagementController::class, 'storeMaintenance'])->name('maintenance.store');
     Route::put('/maintenance/{maintenanceRecord}', [ManagementController::class, 'updateMaintenance'])->name('maintenance.update');
@@ -299,4 +296,4 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
     ->name('operations.maintenance.show');
 Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer,employee'])
     ->get('/operations/attachments/{type}/{id}', [AssetOperationsController::class, 'downloadAttachment'])
-    ->whereIn('type', ['invoice', 'warranty', 'maintenance', 'return-request'])->name('operations.attachments.download');
+    ->whereIn('type', ['invoice', 'maintenance', 'return-request'])->name('operations.attachments.download');

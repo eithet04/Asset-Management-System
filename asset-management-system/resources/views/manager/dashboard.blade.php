@@ -16,7 +16,6 @@
 
         <section class="ui-stat-grid" aria-label="Waiting for you">
             <x-stat-card label="Pending requests (read-only)" :value="$pendingRequestCount" icon="requests" tone="warning" hint="Admin or Asset Controller review" :href="route('operations.requests')" />
-            <x-stat-card label="Warranties expiring" :value="$expiringWarrantyCount" icon="warranties" tone="neutral" hint="In the next 30 days" :href="route('operations.warranties')" />
         </section>
 
         <div class="ui-split">

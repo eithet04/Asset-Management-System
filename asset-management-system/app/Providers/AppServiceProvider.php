@@ -11,7 +11,6 @@ use App\Models\AssetReturn;
 use App\Models\AssetReturnRequest;
 use App\Models\AssetVerificationItem;
 use App\Models\AssetVerificationSession;
-use App\Models\AssetWarranty;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Department;
@@ -22,7 +21,6 @@ use App\Models\MaintenanceRecord;
 use App\Models\PurchaseMaster;
 use App\Models\Role;
 use App\Models\User;
-use App\Models\WarrantyClaim;
 use App\Observers\AuditLogObserver;
 use App\Support\AuditLogger;
 use Illuminate\Auth\Events\Failed;
@@ -53,9 +51,9 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             Asset::class, AssetAssignment::class, AssetDisposal::class, AssetPurchaseRecord::class, AssetRequest::class,
             AssetReturn::class, AssetReturnRequest::class, AssetVerificationItem::class,
-            AssetVerificationSession::class, AssetWarranty::class, PurchaseMaster::class, Category::class, CompanySetting::class,
+            AssetVerificationSession::class, PurchaseMaster::class, Category::class, CompanySetting::class,
             Department::class, Employee::class, Location::class, MaintenanceHistory::class, MaintenanceRecord::class,
-            Role::class, User::class, WarrantyClaim::class,
+            Role::class, User::class,
         ] as $model) {
             $model::observe(AuditLogObserver::class);
         }

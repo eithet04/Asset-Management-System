@@ -23,7 +23,6 @@ class RegisterAsset
      *     model?: string|null,
      *     purchase_date?: string|null,
      *     purchase_cost?: string|int|float|null,
-     *     warranty_expiry_date?: string|null,
      *     condition: string,
      *     status: string
      * } $attributes
