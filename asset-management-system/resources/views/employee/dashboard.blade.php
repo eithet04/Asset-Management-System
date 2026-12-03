@@ -85,7 +85,7 @@
                 <tbody>
                     @forelse ($transferHistory as $transfer)
                         <tr>
-                            <td>{{ $transfer->asset?->asset_code }} ? {{ $transfer->asset?->name }}</td>
+                            <td>{{ $transfer->asset?->asset_code }} - {{ $transfer->asset?->name }}</td>
                             <td>{{ $transfer->previousAssignment?->employee ? trim($transfer->previousAssignment->employee->first_name.' '.$transfer->previousAssignment->employee->last_name) : ($transfer->previousAssignment?->location?->name ?? 'Unassigned') }}</td>
                             <td>{{ $transfer->employee ? trim($transfer->employee->first_name.' '.$transfer->employee->last_name) : $transfer->location?->name }}</td>
                             <td>{{ $transfer->assigned_at?->format('M j, Y H:i') }}<span class="ui-cell-sub">{{ $transfer->assignedBy?->name }}</span></td>
@@ -119,7 +119,7 @@
 
     <x-dialog-form id="employee-transfer" title="Transfer an asset" description="Transfer one of your assigned assets to another employee or a location. The transfer takes effect immediately." :action="route('employee.transfers.store')" submit="Transfer asset">
         <x-form.field scope="employee-transfer" name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select your asset"
-            :options="$assignedAssets->filter(fn ($asset) => $asset->assignments->first() && $asset->maintenanceRecords->isEmpty() && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && $asset->status !== 'disposed')->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' ? '.$asset->name])->all()" />
+            :options="$assignedAssets->filter(fn ($asset) => $asset->assignments->first() && $asset->maintenanceRecords->isEmpty() && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && $asset->status !== 'disposed')->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" />
         <x-form.field scope="employee-transfer" name="to_employee_id" label="New employee" type="select" placeholder="Transfer to a location (no employee)"
             :options="$transferEmployees->mapWithKeys(fn ($employee) => [$employee->id => trim($employee->first_name.' '.$employee->last_name)])->all()" />
         <x-form.field scope="employee-transfer" name="to_location_id" label="New location" type="select" placeholder="Select only for a location transfer" :options="$transferLocations->pluck('name', 'id')->all()" />
@@ -144,7 +144,7 @@
 
     <x-dialog-form id="employee-return" title="Return an asset" description="Record the return now. It will appear in Admin and Asset Controller return history." :action="route('employee.returns.store')" submit="Return asset">
         <x-form.field name="assignment_id" label="Assigned asset" type="select" required :wide="true" placeholder="Select an assigned asset" scope="employee-return"
-            :options="$returnableAssets->mapWithKeys(fn ($asset) => [$asset->assignments->first()->id => $asset->asset_code.' ? '.$asset->name])->all()" />
+            :options="$returnableAssets->mapWithKeys(fn ($asset) => [$asset->assignments->first()->id => $asset->asset_code.' - '.$asset->name])->all()" />
         <x-form.field name="return_location_id" label="Return location" type="select" required :wide="true" placeholder="Select location" scope="employee-return" :options="$transferLocations->pluck('name', 'id')->all()" />
         <x-form.field name="returned_condition" label="Condition on return" type="select" required scope="employee-return" :options="['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged']" />
         <x-form.field name="returned_at" label="Returned at" type="datetime-local" required scope="employee-return" :value="now()->format('Y-m-d\TH:i')" />

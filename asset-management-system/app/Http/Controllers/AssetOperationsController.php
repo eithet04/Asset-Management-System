@@ -833,7 +833,9 @@ class AssetOperationsController extends Controller
         $this->authorizeMutation($request->user(), 'assignments');
         $request->merge(['assignment_type' => strtolower((string) $request->input('assignment_type', 'employee'))]);
         $validated = $request->validate([
-            'asset_id' => ['required', 'exists:assets,id'],
+            'asset_id' => ['required_without:asset_ids', 'prohibits:asset_ids', 'exists:assets,id'],
+            'asset_ids' => ['required_without:asset_id', 'array', 'min:1', 'max:100'],
+            'asset_ids.*' => ['required', 'integer', 'distinct', 'exists:assets,id'],
             'assignment_type' => ['required', Rule::in(['employee', 'location'])],
             'employee_id' => ['required_if:assignment_type,employee', 'prohibited_unless:assignment_type,employee', 'nullable', Rule::exists('employees', 'id')->where('employment_status', 'active')],
             'location_id' => ['required_if:assignment_type,location', 'prohibited_unless:assignment_type,location', 'nullable', Rule::exists('locations', 'id')->where('is_active', true)],
@@ -841,60 +843,68 @@ class AssetOperationsController extends Controller
             'remarks' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        DB::transaction(function () use ($validated, $request): void {
-            $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
+        $assetIds = $validated['asset_ids'] ?? [$validated['asset_id']];
+        DB::transaction(function () use ($validated, $assetIds, $request): void {
             $employee = ($validated['assignment_type'] === 'employee')
                 ? Employee::query()->with('user')->lockForUpdate()->findOrFail($validated['employee_id']) : null;
             $location = $validated['assignment_type'] === 'location'
                 ? Location::query()->lockForUpdate()->findOrFail($validated['location_id']) : null;
             if ($this->isDepartmentManager($request->user())) {
                 abort_unless(($employee?->department_id ?? $location?->department_id) === $this->departmentId($request->user()), 403);
-                abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
             }
             abort_if($employee && ($employee->employment_status !== 'active' || ($employee->user && ! $employee->user->is_active)), 422,
                 'Only active employees can receive assets.');
-            abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
-                'Only available assets can be assigned.');
-            abort_if(AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
-                'This asset already has an open assignment record.');
-
             abort_if($location && ! $location->is_active, 422, 'Only active locations can receive assets.');
-            abort_unless($asset->canReceiveAssignment(), 422, 'Only Good or Fair assets without an active maintenance request can be assigned.');
-            $oldStatus = $asset->status;
-            $assignment = AssetAssignment::query()->create([
-                ...$validated,
-                'employee_id' => $employee?->id,
-                'location_id' => $location?->id,
-                'assigned_by_user_id' => $request->user()->id,
-            ]);
-            $asset->update([
-                'status' => 'assigned',
-                'current_employee_id' => $employee?->id,
-                'location_id' => $location?->id,
-                'updated_by' => $request->user()->id,
-            ]);
-            $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $validated['remarks'] ?? null);
-            $target = $employee ? trim("{$employee->first_name} {$employee->last_name}") : $location->name;
-            $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to {$target}.", [
-                'assignment_id' => $assignment->id,
-                'previous_condition' => $asset->condition,
-                'condition' => $asset->condition,
-                'assignment_type' => $validated['assignment_type'],
-                'employee_id' => $employee?->id,
-                'location_id' => $location?->id,
-                'previous_status' => $oldStatus,
-                'status' => $asset->status,
-            ], $assignment->assigned_at);
-            $employee?->user?->notify(new AssetOperationNotification(
-                kind: 'asset_assignment',
-                title: 'Asset assigned to you',
-                message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
-                url: route('employee.dashboard'),
-                details: ['asset_id' => $asset->id],
-            ));
+            foreach ($assetIds as $assetId) {
+                $asset = Asset::query()->lockForUpdate()->findOrFail($assetId);
+                if ($this->isDepartmentManager($request->user())) {
+                    abort_unless($this->departmentCanUseAsset($request->user(), $asset), 403);
+                }
+                abort_unless($asset->status === 'available' && $asset->current_employee_id === null, 422,
+                    'Only available assets can be assigned.');
+                abort_if(AssetAssignment::query()->where('asset_id', $asset->id)->whereNull('closed_at')->exists(), 422,
+                    'This asset already has an open assignment record.');
+
+                abort_unless($asset->canReceiveAssignment(), 422, 'Only Good or Fair assets without an active maintenance request can be assigned.');
+                $oldStatus = $asset->status;
+                $assignment = AssetAssignment::query()->create([
+                    'asset_id' => $asset->id,
+                    'assignment_type' => $validated['assignment_type'],
+                    'assigned_at' => $validated['assigned_at'],
+                    'remarks' => $validated['remarks'] ?? null,
+                    'employee_id' => $employee?->id,
+                    'location_id' => $location?->id,
+                    'assigned_by_user_id' => $request->user()->id,
+                ]);
+                $asset->update([
+                    'status' => 'assigned',
+                    'current_employee_id' => $employee?->id,
+                    'location_id' => $location?->id,
+                    'updated_by' => $request->user()->id,
+                ]);
+                $this->recordStatusChange($asset, $request, $oldStatus, 'assigned', $asset->condition, $asset->condition, $validated['remarks'] ?? null);
+                $target = $employee ? trim("{$employee->first_name} {$employee->last_name}") : $location->name;
+                $this->recordActivity($asset, $request, 'assigned', "Assigned {$asset->asset_code} to {$target}.", [
+                    'assignment_id' => $assignment->id,
+                    'previous_condition' => $asset->condition,
+                    'condition' => $asset->condition,
+                    'assignment_type' => $validated['assignment_type'],
+                    'employee_id' => $employee?->id,
+                    'location_id' => $location?->id,
+                    'previous_status' => $oldStatus,
+                    'status' => $asset->status,
+                ], $assignment->assigned_at);
+                $employee?->user?->notify(new AssetOperationNotification(
+                    kind: 'asset_assignment',
+                    title: 'Asset assigned to you',
+                    message: "{$asset->asset_code} — {$asset->name} has been assigned to you.",
+                    url: route('employee.dashboard'),
+                    details: ['asset_id' => $asset->id],
+                ));
+            }
         });
 
-        return $this->redirectAfter($request, 'operations.assignments', 'Asset assigned successfully.');
+        return $this->redirectAfter($request, 'operations.assignments', count($assetIds) === 1 ? 'Asset assigned successfully.' : count($assetIds).' assets assigned successfully.');
     }
 
     public function storeReturn(Request $request, AssetAssignment $assignment): RedirectResponse

@@ -49,12 +49,12 @@
             @forelse ($assignments as $assignment)
                 <tr>
                     <td><x-asset-cell :asset="$assignment->asset" /></td>
-                    <td><span class="ui-cell-main">{{ $assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->source_action === 'TRANSFER' ? 'Transfer assignment' : 'Initial assignment' }} ? {{ ucfirst($assignment->assignment_type ?? 'employee') }}</span></td>
+                    <td><span class="ui-cell-main">{{ $assignment->assignment_type === 'location' ? $assignment->location?->name : $formatName($assignment->employee) }}</span><span class="ui-cell-sub">{{ $assignment->source_action === 'TRANSFER' ? 'Transfer assignment' : 'Initial assignment' }} - {{ ucfirst($assignment->assignment_type ?? 'employee') }}</span></td>
                     <td><span class="ui-cell-main">{{ $assignment->assigned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">by {{ $assignment->assignedBy?->name ?? '—' }}</span></td>
                     <td>
                         @if ($next = $assignment->nextAssignments->first())
                             <x-badge tone="info">Transferred out</x-badge>
-                            <span class="ui-cell-sub">To {{ $next->employee ? $formatName($next->employee) : $next->location?->name }} ? {{ $assignment->closed_at?->format('M j, Y H:i') }}</span>
+                            <span class="ui-cell-sub">To {{ $next->employee ? $formatName($next->employee) : $next->location?->name }} - {{ $assignment->closed_at?->format('M j, Y H:i') }}</span>
                         @elseif ($assignment->closed_at)
                             <x-badge tone="neutral">{{ $assignment->assetReturn ? 'Returned' : 'Closed' }}</x-badge>
                             <span class="ui-cell-sub">{{ $assignment->closed_at->format('M j, Y H:i') }}</span>
@@ -93,9 +93,30 @@
     @include('operations.sections.requests')
 @endif
 
-<x-dialog-form id="assign-asset" title="Assign an available asset" description="Only unassigned assets in Good or Fair condition can be assigned." :action="route('operations.assignments.store')" submit="Assign asset">
-    <x-form.field scope="assign-asset" name="asset_id" label="Asset" type="select" data-searchable :wide="true" required
-        :options="$availableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' — '.$asset->name])->all()" placeholder="Select an available asset" />
+<x-dialog-form id="assign-asset" title="Assign available assets" description="Select one or more unassigned assets in Good or Fair condition." :action="route('operations.assignments.store')" submit="Assign assets" size="lg">
+    <fieldset class="ui-field ui-field-full">
+        <legend class="ui-label">Assets <span class="ui-required" aria-hidden="true">*</span></legend>
+        <input class="ui-control" type="search" data-asset-search aria-label="Search available assets" placeholder="Search by asset code or name" autocomplete="off" style="margin-bottom: .5rem;">
+        <div class="ui-control" style="max-height: 7rem; overflow-y: auto; height: auto;" role="group" aria-label="Available assets">
+            @forelse ($availableAssets as $asset)
+                <label data-asset-option style="display: block; padding: .35rem 0; cursor: pointer;">
+                    <input type="checkbox" name="asset_ids[]" value="{{ $asset->id }}" @checked(old('_dialog') === 'assign-asset' && in_array($asset->id, old('asset_ids', [])))>
+                    {{ $asset->asset_code }} - {{ $asset->name }}
+                </label>
+            @empty
+                <span class="ui-muted">No assets are available for assignment.</span>
+            @endforelse
+            <span class="ui-muted" data-asset-no-results hidden>No matching assets found.</span>
+        </div>
+        <p class="ui-hint" data-asset-selected-count aria-live="polite"></p>
+        <div data-asset-selected-list hidden style="max-height: 7rem; overflow-y: auto;">
+            <strong class="ui-label">Selected assets</strong>
+            <ul style="margin: .25rem 0 0; padding-left: 1.25rem;"></ul>
+        </div>
+        @if (old('_dialog') === 'assign-asset' && $errors->has('asset_ids'))
+            <p class="ui-error">{{ $errors->first('asset_ids') }}</p>
+        @endif
+    </fieldset>
     <x-form.field scope="assign-asset" name="assignment_type" label="Assign to" type="select" :options="['employee' => 'Employee', 'location' => 'Location']" required :wide="true" />
     <div class="ui-field-full" data-assignment-target="employee">
         <div class="ui-form-grid">
