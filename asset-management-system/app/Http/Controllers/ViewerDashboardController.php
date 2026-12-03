@@ -53,7 +53,7 @@ class ViewerDashboardController extends Controller
                 $search = mb_strtolower($search);
                 $query->where(function (Builder $matches) use ($search): void {
                     $matches->whereRaw('LOWER(asset_code) LIKE ?', ["%{$search}%"])
-                        ->orWhereRaw('LOWER(name) LIKE ?', ["%{$search}%"]);
+                        ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"]));
                 });
             })
             ->when($filters['category'] ?? null, fn (Builder $query, int $category) => $query->where('category_id', $category))

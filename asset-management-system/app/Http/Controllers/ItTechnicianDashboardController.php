@@ -256,7 +256,7 @@ class ItTechnicianDashboardController extends Controller
                 $term = mb_strtolower($search);
                 $query->where(function (Builder $matches) use ($term): void {
                     $matches->whereRaw('LOWER(asset_code) LIKE ?', ["%{$term}%"])
-                        ->orWhereRaw('LOWER(name) LIKE ?', ["%{$term}%"])
+                        ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"]))
                         ->orWhereRaw('LOWER(serial_number) LIKE ?', ["%{$term}%"]);
                 });
             })
@@ -326,7 +326,7 @@ class ItTechnicianDashboardController extends Controller
             return $this->inspectionQuery()
                 ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->whereHas('asset', fn (Builder $asset) => $asset
                     ->whereRaw('LOWER(asset_code) LIKE ?', ['%'.mb_strtolower($search).'%'])
-                    ->orWhereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($search).'%'])
+                    ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($search).'%']))
                     ->orWhereRaw('LOWER(serial_number) LIKE ?', ['%'.mb_strtolower($search).'%'])))
                 ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '>=', $date))
                 ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '<=', $date))
@@ -336,7 +336,7 @@ class ItTechnicianDashboardController extends Controller
         return $this->maintenanceQuery($user)
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->whereHas('asset', fn (Builder $asset) => $asset
                 ->whereRaw('LOWER(asset_code) LIKE ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($search).'%'])
+                ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($search).'%']))
                 ->orWhereRaw('LOWER(serial_number) LIKE ?', ['%'.mb_strtolower($search).'%'])))
             ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('reported_at', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('reported_at', '<=', $date))
@@ -346,13 +346,14 @@ class ItTechnicianDashboardController extends Controller
     private function groupedAssetQuery(array $filters): QueryBuilder
     {
         $query = DB::table('assets')->join('items', 'items.id', '=', 'assets.category_id')
+            ->join('catalog_items', 'catalog_items.id', '=', 'assets.catalog_item_id')
             ->whereIn('items.code', Asset::IT_CATEGORY_CODES);
 
         if ($filters['search'] ?? null) {
             $term = '%'.mb_strtolower($filters['search']).'%';
             $query->where(function ($matches) use ($term): void {
                 $matches->whereRaw('LOWER(assets.asset_code) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(assets.name) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(catalog_items.name) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(assets.serial_number) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(items.name) LIKE ?', [$term]);
             });

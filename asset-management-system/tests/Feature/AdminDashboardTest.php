@@ -174,9 +174,9 @@ class AdminDashboardTest extends TestCase
             ->assertSessionHas('asset_form_success', 'Asset added to the registry.');
         $this->assertDatabaseHas('assets', [
             'asset_code' => 'AST-TEST-1',
-            'name' => 'Test laptop',
             'created_by' => $admin->id,
         ]);
+        $this->assertSame('Test laptop', Asset::query()->where('asset_code', 'AST-TEST-1')->firstOrFail()->name);
         $this->assertDatabaseMissing('asset_activities', [
             'action_type' => 'registered',
             'user_id' => $admin->id,
@@ -251,11 +251,11 @@ class AdminDashboardTest extends TestCase
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
-            'name' => 'Updated laptop name',
             'condition' => 'fair',
             'description' => 'Legacy description',
             'updated_by' => $admin->id,
         ]);
+        $this->assertSame('Updated laptop name', $asset->fresh()->name);
         $this->assertDatabaseHas('asset_activities', [
             'asset_id' => $asset->id,
             'user_id' => $admin->id,
@@ -321,7 +321,6 @@ class AdminDashboardTest extends TestCase
             ->assertSessionHas('status', 'Imported 2 assets from CSV.');
         $this->assertDatabaseHas('assets', [
             'asset_code' => 'AST-1001',
-            'name' => 'Lenovo IDEAPAD Slim 1',
             'category_id' => $category->id,
             'location_id' => $location->id,
             'serial_number' => 'SN-111111',
@@ -329,6 +328,7 @@ class AdminDashboardTest extends TestCase
             'status' => 'available',
             'created_by' => $admin->id,
         ]);
+        $this->assertSame('Lenovo IDEAPAD Slim 1', Asset::query()->where('asset_code', 'AST-1001')->firstOrFail()->name);
         $this->assertDatabaseHas('assets', [
             'asset_code' => 'AST-1002',
             'category_id' => $category->id,

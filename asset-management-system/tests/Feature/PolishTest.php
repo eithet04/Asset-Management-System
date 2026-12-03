@@ -108,8 +108,8 @@ class PolishTest extends TestCase
         $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file])
             ->assertSessionHas('status', 'Imported 2 assets from CSV.');
 
-        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-BM-1', 'brand' => 'Lenovo', 'model' => 'ThinkPad E14']);
-        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-BM-2', 'brand' => null, 'model' => null]);
+        $this->assertSame(['brand' => 'Lenovo', 'model' => 'ThinkPad E14'], Asset::query()->where('asset_code', 'AST-BM-1')->firstOrFail()->only('brand', 'model'));
+        $this->assertSame(['brand' => null, 'model' => null], Asset::query()->where('asset_code', 'AST-BM-2')->firstOrFail()->only('brand', 'model'));
     }
 
     public function test_csv_import_rejects_unknown_columns(): void

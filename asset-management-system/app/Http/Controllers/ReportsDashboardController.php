@@ -58,8 +58,11 @@ class ReportsDashboardController extends Controller
         $assetsByStatus = Asset::displayStatusCounts();
         $assetsByCondition = Asset::query()->select('condition', DB::raw('COUNT(*) as total'))->groupBy('condition')->pluck('total', 'condition');
         $assetsByCategory = Category::query()->withCount('assets')->orderByDesc('assets_count')->get();
-        $purchaseValueByBrand = DB::table('asset_purchase_records')->whereNotNull('brand_id')
-            ->selectRaw('brand_id, SUM(quantity * purchase_cost) as total')->groupBy('brand_id')->pluck('total', 'brand_id');
+        $purchaseValueByBrand = DB::table('asset_purchase_records')
+            ->join('catalog_items', 'catalog_items.id', '=', 'asset_purchase_records.catalog_item_id')
+            ->whereNotNull('catalog_items.brand_id')
+            ->selectRaw('catalog_items.brand_id, SUM(asset_purchase_records.quantity * asset_purchase_records.purchase_cost) as total')
+            ->groupBy('catalog_items.brand_id')->pluck('total', 'catalog_items.brand_id');
         $assetsByBrand = Brand::query()->withCount('assets')->get()
             ->sortByDesc(fn (Brand $brand) => (float) ($purchaseValueByBrand[$brand->id] ?? 0))
             ->take(10)->values();
@@ -119,12 +122,13 @@ class ReportsDashboardController extends Controller
         $repairedStatuses = ['completed', 'awaiting_receipt'];
         $repairFrequency = DB::table('maintenance_records')
             ->join('assets', 'assets.id', '=', 'maintenance_records.asset_id')
+            ->join('catalog_items', 'catalog_items.id', '=', 'assets.catalog_item_id')
             ->whereNull('maintenance_records.deleted_at')
             ->whereIn('maintenance_records.status', $repairedStatuses)
             ->whereNotNull('maintenance_records.completed_at')
             ->whereBetween('maintenance_records.completed_at', [$monthStart, $monthEnd])
-            ->selectRaw('assets.asset_code, assets.name, COUNT(maintenance_records.id) as total')
-            ->groupBy('assets.id', 'assets.asset_code', 'assets.name')->orderByDesc('total')->limit(10)->get();
+            ->selectRaw('assets.asset_code, catalog_items.name, COUNT(maintenance_records.id) as total')
+            ->groupBy('assets.id', 'assets.asset_code', 'catalog_items.name')->orderByDesc('total')->limit(10)->get();
 
         $lostAssets = AssetVerificationItem::query()->where('finding', 'missing')->whereNotNull('asset_id')
             ->whereHas('session', fn (Builder $query) => $query->whereBetween('verified_at', [$monthStart, $monthEnd]))

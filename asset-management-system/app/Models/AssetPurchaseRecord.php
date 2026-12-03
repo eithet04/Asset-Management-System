@@ -2,21 +2,31 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCatalogDescription;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * One independently identified line item within a purchase master.
  */
 #[Fillable([
-    'inventory_type', 'purchase_master_id', 'category_id', 'brand_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost', 'warranty_expiry_date', 'description',
+    'inventory_type', 'purchase_master_id', 'category_id', 'catalog_item_id', 'brand_id', 'item_name', 'brand', 'model', 'quantity', 'purchase_cost', 'warranty_expiry_date', 'description',
 ])]
 class AssetPurchaseRecord extends Model
 {
+    use HasCatalogDescription;
     use SoftDeletes;
+
+    protected $with = ['catalogItem.brand'];
+
+    protected static function booted(): void
+    {
+        static::saving(fn (self $purchase) => $purchase->resolveCatalogDescription());
+    }
 
     protected function casts(): array
     {
@@ -37,9 +47,14 @@ class AssetPurchaseRecord extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function brandMaster(): BelongsTo
+    public function catalogItem(): BelongsTo
     {
-        return $this->belongsTo(Brand::class, 'brand_id');
+        return $this->belongsTo(CatalogItem::class);
+    }
+
+    public function brandMaster(): HasOneThrough
+    {
+        return $this->hasOneThrough(Brand::class, CatalogItem::class, 'id', 'id', 'catalog_item_id', 'brand_id');
     }
 
     public function consumableReceipts(): HasMany

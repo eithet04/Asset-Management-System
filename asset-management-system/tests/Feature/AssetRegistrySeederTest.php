@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Asset;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -29,10 +30,10 @@ class AssetRegistrySeederTest extends TestCase
         $this->assertDatabaseCount('locations', count($snapshot['locations']));
         $this->assertDatabaseHas('assets', [
             'asset_code' => $firstAsset['asset_code'],
-            'name' => $firstAsset['name'],
             'serial_number' => $firstAsset['serial_number'],
             'status' => $firstAsset['status'],
         ]);
+        $this->assertSame($firstAsset['name'], Asset::query()->where('asset_code', $firstAsset['asset_code'])->firstOrFail()->name);
 
         $admin = User::factory()->create([
             'role_id' => Role::query()->where('slug', User::ROLE_ADMIN)->firstOrFail()->id,

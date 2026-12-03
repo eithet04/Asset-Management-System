@@ -91,8 +91,7 @@ class SpecAlignmentTest extends TestCase
         $this->assertSame('VOUCHER-MULTI-1', $master->purchase_order_reference);
         $this->assertCount(2, $master->items);
         $this->assertEquals(351.65, $master->total());
-        $this->assertDatabaseHas('asset_purchase_records', ['purchase_master_id' => $master->id, 'item_name' => 'Laptop X']);
-        $this->assertDatabaseHas('asset_purchase_records', ['purchase_master_id' => $master->id, 'item_name' => 'Monitor Y']);
+        $this->assertEqualsCanonicalizing(['Laptop X', 'Monitor Y'], $master->items->map->item_name->all());
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('asset_purchase_records', 'asset_id'));
         $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('351.65');
 
@@ -151,7 +150,7 @@ class SpecAlignmentTest extends TestCase
         $this->actingAs($admin)->post(route('admin.assets.store'), $this->assetForm($category))
             ->assertRedirect(route('admin.dashboard'));
 
-        $this->assertDatabaseHas('assets', ['asset_code' => 'AST-1001', 'name' => 'Spec laptop']);
+        $this->assertSame('Spec laptop', Asset::query()->where('asset_code', 'AST-1001')->firstOrFail()->name);
     }
 
     public function test_brand_and_model_can_be_registered_edited_and_seen_in_the_list(): void

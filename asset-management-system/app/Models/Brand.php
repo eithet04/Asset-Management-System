@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['name', 'normalized_name', 'description', 'is_active'])]
 class Brand extends Model
@@ -14,14 +15,14 @@ class Brand extends Model
         return ['is_active' => 'boolean'];
     }
 
-    public function assets(): HasMany
+    public function assets(): HasManyThrough
     {
-        return $this->hasMany(Asset::class);
+        return $this->hasManyThrough(Asset::class, CatalogItem::class, 'brand_id', 'catalog_item_id');
     }
 
-    public function purchaseItems(): HasMany
+    public function purchaseItems(): HasManyThrough
     {
-        return $this->hasMany(AssetPurchaseRecord::class);
+        return $this->hasManyThrough(AssetPurchaseRecord::class, CatalogItem::class, 'brand_id', 'catalog_item_id');
     }
 
     public function consumableItems(): HasMany

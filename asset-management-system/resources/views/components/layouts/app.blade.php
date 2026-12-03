@@ -77,7 +77,6 @@
                     <form class="app-search" method="GET" action="{{ $searchUrl }}" role="search">
                         <x-icon name="search" />
                         <input type="search" name="q" value="{{ request('q') }}" placeholder="Search assets by code, name or serial" aria-label="Search assets" data-global-search>
-                        <kbd>Ctrl K</kbd>
                     </form>
                 @endif
 

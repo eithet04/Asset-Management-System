@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\Asset;
+use App\Models\Brand;
+use App\Models\CatalogItem;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Employee;
@@ -91,18 +93,23 @@ class AssetRegistrySeeder extends Seeder
             $locationKey = $row['location_code']
                 ? 'code:'.$row['location_code']
                 : ($row['location_name'] ? 'name:'.$row['location_name'] : null);
+            $brandId = filled($row['brand'])
+                ? Brand::query()->firstOrCreate(
+                    ['normalized_name' => Brand::normalize($row['brand'])],
+                    ['name' => trim($row['brand']), 'is_active' => true],
+                )->id
+                : null;
+            $catalogItem = CatalogItem::resolve($categoryIds[$row['category_code']], $row['name'], $brandId, $row['model']);
 
             $asset = Asset::query()->updateOrCreate(
                 ['asset_code' => $row['asset_code']],
                 [
                     'category_id' => $categoryIds[$row['category_code']],
+                    'catalog_item_id' => $catalogItem->id,
                     'location_id' => ! $row['current_employee_code'] && $locationKey ? ($locationIds[$locationKey] ?? null) : null,
                     'current_employee_id' => $row['current_employee_code']
                         ? ($employeeIds[$row['current_employee_code']] ?? null)
                         : null,
-                    'name' => $row['name'],
-                    'brand' => $row['brand'],
-                    'model' => $row['model'],
                     'serial_number' => $row['serial_number'],
                     'purchase_date' => $row['purchase_date'],
                     'purchase_cost' => $row['purchase_cost'],

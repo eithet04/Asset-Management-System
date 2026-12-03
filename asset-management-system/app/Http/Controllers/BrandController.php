@@ -31,8 +31,11 @@ class BrandController extends Controller
                 ->when($status !== 'all', fn ($q) => $q->where('is_active', $status === 'active'))
                 ->orderBy('name')->paginate(20)->withQueryString(),
             'search' => $search, 'status' => $status,
-            'purchaseValues' => DB::table('asset_purchase_records')->whereNotNull('brand_id')
-                ->selectRaw('brand_id, SUM(quantity * purchase_cost) as total')->groupBy('brand_id')->pluck('total', 'brand_id'),
+            'purchaseValues' => DB::table('asset_purchase_records')
+                ->join('catalog_items', 'catalog_items.id', '=', 'asset_purchase_records.catalog_item_id')
+                ->whereNotNull('catalog_items.brand_id')
+                ->selectRaw('catalog_items.brand_id, SUM(asset_purchase_records.quantity * asset_purchase_records.purchase_cost) as total')
+                ->groupBy('catalog_items.brand_id')->pluck('total', 'catalog_items.brand_id'),
         ]);
     }
 
@@ -48,11 +51,7 @@ class BrandController extends Controller
     {
         abort_unless($request->user()->role?->slug === User::ROLE_ADMIN, 403);
         $data = $this->validated($request, $brand);
-        DB::transaction(function () use ($brand, $data): void {
-            $brand->update($data);
-            $brand->assets()->update(['brand' => $brand->name]);
-            $brand->purchaseItems()->update(['brand' => $brand->name]);
-        });
+        $brand->update($data);
         return to_route('operations.brands')->with('status', 'Brand updated.');
     }
 

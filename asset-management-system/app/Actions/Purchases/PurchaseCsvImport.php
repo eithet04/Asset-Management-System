@@ -113,12 +113,12 @@ class PurchaseCsvImport
         $itemNames = array_values(array_unique(array_map($this->fold(...), array_column(array_column($validRows, 'data'), 'item_name'))));
         $existingKeys = [];
 
-        AssetPurchaseRecord::query()->with('purchaseMaster')
+        AssetPurchaseRecord::query()->with(['purchaseMaster', 'catalogItem'])
             ->whereHas('purchaseMaster', fn ($query) => $query
                 ->whereBetween('received_at', [min($dates), max($dates)])
                 ->whereIn(DB::raw('LOWER(supplier)'), $suppliers))
-            ->whereIn(DB::raw('LOWER(item_name)'), $itemNames)
-            ->select(['id', 'purchase_master_id', 'item_name', 'quantity', 'purchase_cost'])
+            ->whereHas('catalogItem', fn ($query) => $query->whereIn(DB::raw('LOWER(name)'), $itemNames))
+            ->select(['id', 'purchase_master_id', 'catalog_item_id', 'quantity', 'purchase_cost'])
             ->chunk(500, function ($records) use (&$existingKeys): void {
                 foreach ($records as $record) {
                     $master = $record->purchaseMaster;

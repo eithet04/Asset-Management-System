@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCatalogDescription;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +25,7 @@ use Illuminate\Validation\ValidationException;
     'brand',
     'brand_id',
     'model',
+    'catalog_item_id',
     'serial_number',
     'purchase_date',
     'purchase_cost',
@@ -33,6 +36,10 @@ use Illuminate\Validation\ValidationException;
 ])]
 class Asset extends Model
 {
+    use HasCatalogDescription;
+
+    protected $with = ['catalogItem.brand'];
+
     public const STATUSES = ['available', 'assigned', 'disposed'];
 
     public const CONDITIONS = ['good', 'fair', 'damaged', 'under_maintenance'];
@@ -42,6 +49,7 @@ class Asset extends Model
     protected static function booted(): void
     {
         static::saving(function (self $asset): void {
+            $asset->resolveCatalogDescription();
             $status = $asset->status ?? 'available';
             $condition = $asset->condition ?? 'good';
             $errors = [];
@@ -124,9 +132,14 @@ class Asset extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function brandMaster(): BelongsTo
+    public function catalogItem(): BelongsTo
     {
-        return $this->belongsTo(Brand::class, 'brand_id');
+        return $this->belongsTo(CatalogItem::class);
+    }
+
+    public function brandMaster(): HasOneThrough
+    {
+        return $this->hasOneThrough(Brand::class, CatalogItem::class, 'id', 'id', 'catalog_item_id', 'brand_id');
     }
 
     public function scopeForDepartment(Builder $query, int $departmentId): Builder

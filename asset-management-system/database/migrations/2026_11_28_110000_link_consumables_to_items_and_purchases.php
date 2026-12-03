@@ -37,12 +37,14 @@ return new class extends Migration
                     // Reuse an existing voucher only when the item, brand, price, reference and supplier match.
                     $matches = collect();
                     if ($receipt->reference && $receipt->unit_cost !== null) {
+                        $catalogExists = Schema::hasTable('catalog_items');
                         $matches = DB::table('asset_purchase_records as lines')
                             ->join('purchase_masters as vouchers', 'vouchers.id', '=', 'lines.purchase_master_id')
+                            ->when($catalogExists, fn ($query) => $query->join('catalog_items as catalog', 'catalog.id', '=', 'lines.catalog_item_id'))
                             ->where('vouchers.purchase_order_reference', $receipt->reference)->where('vouchers.supplier', $receipt->supplier)
-                            ->whereRaw('LOWER(lines.item_name) = ?', [mb_strtolower($inventory->name)])
+                            ->whereRaw('LOWER('.($catalogExists ? 'catalog.name' : 'lines.item_name').') = ?', [mb_strtolower($inventory->name)])
                             ->whereIn('lines.category_id', [$itemId, $inventory->category_id])
-                            ->where('lines.brand_id', $inventory->brand_id)->where('lines.purchase_cost', $receipt->unit_cost)
+                            ->where($catalogExists ? 'catalog.brand_id' : 'lines.brand_id', $inventory->brand_id)->where('lines.purchase_cost', $receipt->unit_cost)
                             ->select('lines.*')->get()->filter(function ($line) use ($receipt): bool {
                                 $assets = DB::table('assets')->where('purchase_record_id', $line->id)->count();
                                 $received = DB::table('consumable_transactions')->where('purchase_record_id', $line->id)->where('type', 'in')->sum('quantity_change');
@@ -52,7 +54,11 @@ return new class extends Migration
                     }
                     if ($matches->count() === 1) {
                         $purchaseId = $matches->first()->id;
-                        DB::table('asset_purchase_records')->where('id', $purchaseId)->update(['inventory_type' => 'consumable', 'category_id' => $itemId]);
+                        $changes = ['inventory_type' => 'consumable', 'category_id' => $itemId];
+                        if (Schema::hasTable('catalog_items')) {
+                            $changes['catalog_item_id'] = \App\Models\CatalogItem::resolve($itemId, $inventory->name, $inventory->brand_id, null)->id;
+                        }
+                        DB::table('asset_purchase_records')->where('id', $purchaseId)->update($changes);
                         DB::table('consumable_transactions')->where('id', $receipt->id)->update(['purchase_record_id' => $purchaseId]);
 
                         continue;
@@ -62,9 +68,13 @@ return new class extends Migration
                         'received_at' => substr($receipt->occurred_at, 0, 10), 'recorded_by_user_id' => $receipt->recorded_by_user_id,
                         'created_at' => $receipt->created_at, 'updated_at' => $receipt->updated_at,
                     ]);
+                    $catalogExists = Schema::hasTable('catalog_items');
                     $purchaseId = DB::table('asset_purchase_records')->insertGetId([
-                        'purchase_master_id' => $masterId, 'category_id' => $itemId, 'item_name' => $inventory->name,
-                        'inventory_type' => 'consumable', 'brand_id' => $inventory->brand_id,
+                        'purchase_master_id' => $masterId, 'category_id' => $itemId,
+                        ...($catalogExists
+                            ? ['catalog_item_id' => \App\Models\CatalogItem::resolve($itemId, $inventory->name, $inventory->brand_id, null)->id]
+                            : ['item_name' => $inventory->name, 'brand_id' => $inventory->brand_id]),
+                        'inventory_type' => 'consumable',
                         'quantity' => $receipt->quantity_change, 'purchase_cost' => $receipt->unit_cost ?? 0,
                         'description' => 'Reconciled from existing consumable receipt #'.$receipt->id.'.'.($receipt->unit_cost === null ? ' Original unit cost unknown.' : ''),
                         'created_at' => $receipt->created_at, 'updated_at' => $receipt->updated_at,

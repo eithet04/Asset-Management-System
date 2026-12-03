@@ -149,7 +149,7 @@ class AssetOperationsController extends Controller
 
         $data = match ($section) {
             'assignments' => [
-                'assignmentAssets' => $this->departmentAssetQuery($request->user())->orderBy('asset_code')->get(['id', 'asset_code', 'name']),
+                'assignmentAssets' => $this->departmentAssetQuery($request->user())->orderBy('asset_code')->get(['id', 'asset_code', 'catalog_item_id']),
                 'assignmentDepartments' => Department::query()->where('is_active', true)
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
                     ->orderBy('name')->get(),
@@ -203,7 +203,7 @@ class AssetOperationsController extends Controller
                         $search = '%'.mb_strtolower($search).'%';
                         $query->where(fn (Builder $matches) => $matches
                             ->whereRaw('LOWER(asset_code) LIKE ?', [$search])
-                            ->orWhereRaw('LOWER(name) LIKE ?', [$search])
+                            ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', [$search]))
                             ->orWhereRaw('LOWER(COALESCE(serial_number, \'\')) LIKE ?', [$search]));
                     })
                     ->when($statusFilters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status))
@@ -227,7 +227,7 @@ class AssetOperationsController extends Controller
                     ->latest('assigned_at')->latest('id')->paginate(20, ['*'], 'assignment_history_page')->withQueryString(),
                 'assets' => $this->departmentAssetQuery($request->user())
                     ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->itAssets())
-                    ->orderBy('asset_code')->get(['id', 'asset_code', 'name']),
+                    ->orderBy('asset_code')->get(['id', 'asset_code', 'catalog_item_id']),
                 'activities' => AssetActivity::query()->with(['asset', 'user'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
                     ->when($request->user()->role?->slug === User::ROLE_IT_TECHNICIAN, fn (Builder $query) => $query->whereHas('asset', fn (Builder $asset) => $asset->itAssets()))
@@ -250,7 +250,7 @@ class AssetOperationsController extends Controller
                 'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
                 'brands' => Brand::query()->orderBy('name')->get(),
                 'purchaseRecords' => AssetPurchaseRecord::query()->with(['purchaseMaster.recordedBy', 'category'])->withCount('registeredAssets')
-                    ->when($request->query('brand_id'), fn (Builder $query, $id) => $query->where('brand_id', $id))
+                    ->when($request->query('brand_id'), fn (Builder $query, $id) => $query->whereHas('catalogItem', fn (Builder $item) => $item->where('brand_id', $id)))
                     ->latest('id')->paginate(20),
             ],
             'warranties' => [
@@ -333,7 +333,7 @@ class AssetOperationsController extends Controller
             ->whereHas('asset')
             ->when($filters['q'] ?? null, fn (Builder $query, string $term) => $query->whereHas('asset', fn (Builder $asset) => $asset
                 ->whereRaw('LOWER(asset_code) LIKE ?', ['%'.mb_strtolower($term).'%'])
-                ->orWhereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])))
+                ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%']))))
             ->when($filters['type'] ?? null, fn (Builder $query, string $type) => $query->where('action_type', $type))
             ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('occurred_at', '<=', $date))
@@ -369,13 +369,13 @@ class AssetOperationsController extends Controller
                 $query->where(function (Builder $search) use ($term): void {
                     $like = '%'.mb_strtolower($term).'%';
                     $search->whereRaw('LOWER(asset_code) LIKE ?', [$like])
-                        ->orWhereRaw('LOWER(name) LIKE ?', [$like])
+                        ->orWhereHas('catalogItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', [$like]))
                         ->orWhereRaw('LOWER(serial_number) LIKE ?', [$like])
                         ->orWhereHas('category', fn (Builder $category) => $category->whereRaw('LOWER(name) LIKE ?', [$like]));
                 });
             })
             ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query->where('category_id', $id))
-            ->when($filters['brand_id'] ?? null, fn (Builder $query, int $id) => $query->where('brand_id', $id))
+            ->when($filters['brand_id'] ?? null, fn (Builder $query, int $id) => $query->whereHas('catalogItem', fn (Builder $item) => $item->where('brand_id', $id)))
             ->when($filters['location_id'] ?? null, fn (Builder $query, int $id) => $query->where('location_id', $id))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status))
@@ -413,30 +413,32 @@ class AssetOperationsController extends Controller
         // Grouped by category + model name. The name is brand + model without repeating the brand
         // ("Dell" + "Dell Inspiron 15" = "Dell Inspiron 15"); assets with neither use their own name.
         $modelLabel = function (Asset $row): string {
-            $brand = trim((string) $row->brand);
-            $model = trim((string) $row->model);
+            $brand = trim((string) $row->catalog_brand);
+            $model = trim((string) $row->catalog_model);
 
             return match (true) {
-                $brand === '' && $model === '' => trim((string) $row->plain_name),
+                $brand === '' && $model === '' => trim((string) $row->catalog_name),
                 $brand !== '' && str_starts_with(mb_strtolower($model), mb_strtolower($brand)) => $model,
                 default => trim($brand.' '.$model),
             };
         };
         $stockSummary = Asset::query()->with('category')
-            ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query->where('category_id', $id))
+            ->join('catalog_items as catalog', 'catalog.id', '=', 'assets.catalog_item_id')
+            ->leftJoin('brands as catalog_brand', 'catalog_brand.id', '=', 'catalog.brand_id')
+            ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query->where('assets.category_id', $id))
             ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
                 $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('LOWER(name) LIKE ?', [$like])
-                    ->orWhereRaw("LOWER(COALESCE(brand, '')) LIKE ?", [$like])
-                    ->orWhereRaw("LOWER(COALESCE(model, '')) LIKE ?", [$like])
+                $query->where(fn (Builder $match) => $match->whereRaw('LOWER(catalog.name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(catalog_brand.name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(catalog.model) LIKE ?', [$like])
                     ->orWhereHas('category', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', [$like])));
             })
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $status === 'under_maintenance'
                 ? $query->where('condition', 'under_maintenance') : $query->filterStatus($status))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
-            ->select(['category_id', 'brand', 'model', 'status', 'condition'])
-            ->selectRaw("CASE WHEN COALESCE(brand, '') = '' AND COALESCE(model, '') = '' THEN name ELSE '' END as plain_name, count(*) as total")
-            ->groupBy('category_id', 'brand', 'model', 'plain_name', 'status', 'condition')->get()
+            ->select(['assets.category_id', 'catalog.name as catalog_name', 'catalog_brand.name as catalog_brand', 'catalog.model as catalog_model', 'assets.status', 'assets.condition'])
+            ->selectRaw('count(*) as total')
+            ->groupBy('assets.category_id', 'catalog.name', 'catalog_brand.name', 'catalog.model', 'assets.status', 'assets.condition')->get()
             ->groupBy(fn (Asset $row) => $row->category_id.'|'.preg_replace('/\s+/', ' ', mb_strtolower($modelLabel($row))))
             ->map(function ($rows) use ($modelLabel) {
                 $first = $rows->first();
@@ -445,8 +447,8 @@ class AssetOperationsController extends Controller
                 return [
                     'category' => $first->category?->name ?? '—',
                     'label' => $modelLabel($first),
-                    'brand' => $first->brand,
-                    'model' => $first->model,
+                    'brand' => $first->catalog_brand,
+                    'model' => $first->catalog_model,
                     'available' => (int) $rows->where('status', 'available')->where('condition', '!=', 'under_maintenance')->sum('total'),
                     'assigned' => $count('assigned'),
                     'damaged' => (int) $rows->where('condition', 'damaged')->sum('total'),
@@ -729,8 +731,13 @@ class AssetOperationsController extends Controller
             }
             abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()
                 && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
+            $descriptionChanges = array_keys(array_filter([
+                'name' => (string) ($validated['name'] ?? '') !== (string) $asset->name,
+                'brand_id' => (int) ($validated['brand_id'] ?? 0) !== (int) ($asset->brand_id ?? 0),
+                'model' => (string) ($validated['model'] ?? '') !== (string) ($asset->model ?? ''),
+            ]));
             $asset->fill([...$validated, 'updated_by' => $request->user()->id]);
-            $changed = array_values(array_diff(array_keys($asset->getDirty()), ['updated_by']));
+            $changed = array_values(array_unique([...array_diff(array_keys($asset->getDirty()), ['updated_by']), ...$descriptionChanges]));
             if ($changed === []) {
                 return;
             }

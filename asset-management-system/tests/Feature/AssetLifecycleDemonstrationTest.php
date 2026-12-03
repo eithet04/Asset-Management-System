@@ -12,6 +12,7 @@ use App\Models\Location;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class AssetLifecycleDemonstrationTest extends TestCase
@@ -52,6 +53,14 @@ class AssetLifecycleDemonstrationTest extends TestCase
         $assets = Asset::query()->where('purchase_record_id', $purchase->id)->orderBy('id')->get();
         $this->assertCount(3, $assets);
         $this->assertSame(2, $purchase->remainingToRegister());
+        foreach (['name', 'brand', 'brand_id', 'model'] as $column) {
+            $this->assertFalse(Schema::hasColumn('assets', $column));
+        }
+        foreach (['item_name', 'brand', 'brand_id', 'model'] as $column) {
+            $this->assertFalse(Schema::hasColumn('asset_purchase_records', $column));
+        }
+        $this->assertSame(1, $assets->pluck('catalog_item_id')->unique()->count());
+        $this->assertSame($purchase->catalog_item_id, $assets->first()->catalog_item_id);
         $this->get(route('operations.assignments'))->assertOk()
             ->assertSee('name="asset_ids[]"', false)
             ->assertSee('data-asset-search', false);

@@ -222,9 +222,11 @@ class AssetController extends Controller
             $oldCondition = $asset->condition;
             abort_if(\App\Models\MaintenanceRecord::query()->where('asset_id', $asset->id)->whereIn('status', \App\Models\MaintenanceRecord::AT_IT)->exists()
                 && $validated['condition'] !== 'under_maintenance', 422, 'Record the final condition through maintenance receipt confirmation.');
+            $nameChanged = array_key_exists('name', $validated) && $validated['name'] !== $asset->name;
             $asset->fill([...$validated, 'updated_by' => $request->user()->id]);
             $changes = $asset->getDirty();
             $changedFields = array_values(array_diff(array_keys($changes), ['updated_by']));
+            if ($nameChanged) $changedFields[] = 'name';
 
             if ($changedFields === []) {
                 return;
@@ -265,7 +267,7 @@ class AssetController extends Controller
             ->when($filters['q'] ?? null, function (Builder $query, string $search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query->where('asset_code', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%")
+                        ->orWhereHas('catalogItem', fn (Builder $item) => $item->where('name', 'like', "%{$search}%"))
                         ->orWhere('serial_number', 'like', "%{$search}%")
                         ->orWhereHas('category', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"));
                 });
