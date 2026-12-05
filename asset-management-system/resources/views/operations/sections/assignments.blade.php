@@ -37,8 +37,8 @@
         <x-slot:toolbar>
             <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#assignment-history">
                 <x-form.field name="asset_id" label="Asset" type="select" :options="$assignmentAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" placeholder="All assets" :value="$assignmentFilters['asset_id'] ?? ''" />
-                <x-form.field name="department_id" label="Department" type="select" :options="$assignmentDepartments->mapWithKeys(fn ($department) => [$department->id => $department->name])->all()" placeholder="All departments" :value="$assignmentFilters['department_id'] ?? ''" />
-                <x-form.field name="category_id" label="Asset category" type="select" :options="$assignmentCategories->mapWithKeys(fn ($category) => [$category->id => $category->name])->all()" placeholder="All categories" :value="$assignmentFilters['category_id'] ?? ''" />
+                <x-form.field name="location_id" label="Location" type="select" :options="$assignmentLocations->mapWithKeys(fn ($location) => [$location->id => $location->name])->all()" placeholder="All locations" :value="$assignmentFilters['location_id'] ?? ''" />
+                <x-form.field name="category_id" label="Item" type="select" :options="$assignmentCategories->mapWithKeys(fn ($category) => [$category->id => $category->name])->all()" placeholder="All items" :value="$assignmentFilters['category_id'] ?? ''" />
                 <x-form.field name="status" label="Status" type="select" :options="['active' => 'Active', 'returned' => 'Returned', 'transferred' => 'Transferred out', 'closed' => 'Closed']" placeholder="All statuses" :value="$assignmentFilters['status'] ?? ''" />
                 <button class="ui-btn ui-btn-primary" type="submit">Filter history</button>
                 <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#assignment-history">Clear</a>

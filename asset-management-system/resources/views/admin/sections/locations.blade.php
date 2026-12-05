@@ -28,7 +28,6 @@
 </x-table>
 
 <x-dialog-form id="add-location" title="Add location" :action="route('admin.locations.store')" submit="Add location">
-    <x-form.field scope="add-location" name="department_id" label="Department (optional)" type="select" :options="$departments->pluck('name', 'id')->all()" placeholder="No department" />
     <x-form.field scope="add-location" name="name" label="Name" required maxlength="255" placeholder="e.g. Insein Godown or Meeting Room 1" :wide="true" />
 </x-dialog-form>
 
@@ -36,7 +35,6 @@
     @php($scope = 'edit-location-'.$location->id)
     <x-dialog-form :id="$scope" title="Edit location" :description="$location->name" :action="route('admin.locations.update', $location)" method="PUT">
         <x-form.field :scope="$scope" name="name" label="Name" :value="$location->name" required maxlength="255" :wide="true" />
-        <x-form.field :scope="$scope" name="department_id" label="Department (optional)" type="select" :options="$departments->pluck('name', 'id')->all()" :value="$location->department_id" placeholder="No department" />
         <x-form.field :scope="$scope" name="is_active" label="Status" type="select" :options="['1' => 'Active', '0' => 'Archived']" :value="$location->is_active ? '1' : '0'" required />
     </x-dialog-form>
 @endforeach

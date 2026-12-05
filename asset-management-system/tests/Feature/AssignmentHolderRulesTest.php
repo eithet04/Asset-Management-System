@@ -65,6 +65,37 @@ class AssignmentHolderRulesTest extends TestCase
         $this->get(route('admin.departments'))->assertOk();
     }
 
+    public function test_assignment_history_filters_by_location_for_location_and_employee_holders(): void
+    {
+        [$employee, $location] = $this->setupHolders();
+        $employee->update(['location_id' => $location->id]);
+        $otherLocation = Location::query()->create(['name' => 'Other godown']);
+
+        foreach ([
+            ['employee', 'employee_id', $employee->id],
+            ['location', 'location_id', $location->id],
+            ['location', 'location_id', $otherLocation->id],
+        ] as [$type, $field, $holderId]) {
+            $asset = $this->asset();
+            $this->post(route('operations.assignments.store'), [
+                'asset_id' => $asset->id,
+                'assignment_type' => $type,
+                $field => $holderId,
+                'assigned_at' => now()->toDateTimeString(),
+            ])->assertSessionHasNoErrors();
+        }
+
+        $this->get(route('operations.assignments', ['location_id' => $location->id]))
+            ->assertOk()
+            ->assertSee('name="location_id"', false)
+            ->assertSeeText('All items')
+            ->assertSeeText('Holder godown')
+            ->assertSeeText('Holder Employee')
+            ->assertViewHas('assignments', fn ($assignments) => $assignments->total() === 2
+                && $assignments->getCollection()->contains('assignment_type', 'employee')
+                && $assignments->getCollection()->contains('assignment_type', 'location'));
+    }
+
     public function test_inactive_or_missing_master_records_and_unavailable_assets_are_rejected(): void
     {
         [$employee, $location] = $this->setupHolders();

@@ -1,39 +1,35 @@
-{{--
-    "My profile" card: name, email, phone, plus a change-password form.
-    Used by roles that can edit their own profile (IT Technician, Viewer, Asset Controller).
---}}
+{{-- Contact and password forms for roles allowed to update their own account. --}}
 @props([
     'user',
     'profileAction',
     'passwordAction',
-    'title' => 'My profile',
 ])
 
-<x-card :title="$title" description="Update your own contact details. Your role and permissions are managed by an administrator." id="my-profile">
-    <form method="POST" action="{{ $profileAction }}">
-        @csrf
-        @method('PUT')
-        <div class="ui-profile">
-            <span class="ui-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-            <div><span class="ui-cell-main">{{ $user->name }}</span><span class="ui-cell-sub">{{ $user->role?->name }} · role set by an administrator</span></div>
-        </div>
-        <div class="ui-form-grid">
-            <x-form.field name="name" label="Full name" :value="$user->name" autocomplete="name" required maxlength="255" />
-            <x-form.field name="email" label="Email address" type="email" :value="$user->email" autocomplete="email" required maxlength="255" />
-            <x-form.field name="phone" label="Phone number" type="tel" :value="$user->phone" autocomplete="tel" placeholder="+959..." hint="Use a Myanmar mobile number." />
-        </div>
-        <div class="ui-form-actions"><button class="ui-btn ui-btn-primary" type="submit">Save profile</button></div>
-    </form>
-
-    <h3 class="ui-section-title">Change password</h3>
-    <form method="POST" action="{{ $passwordAction }}">
-        @csrf
-        @method('PUT')
-        <div class="ui-form-grid">
-            <x-form.field name="current_password" label="Current password" type="password" autocomplete="current-password" required />
-            <x-form.field name="password" label="New password" type="password" autocomplete="new-password" required />
-            <x-form.field name="password_confirmation" label="Confirm new password" type="password" autocomplete="new-password" required />
-        </div>
-        <div class="ui-form-actions"><button class="ui-btn ui-btn-secondary" type="submit">Update password</button></div>
-    </form>
-</x-card>
+<div class="account-layout account-layout-edit">
+    <section class="ui-card account-panel" aria-labelledby="account-contact-title">
+        <header class="account-panel-head"><span class="account-panel-icon"><x-icon name="edit" /></span><div><h3 id="account-contact-title">Contact details</h3><p>Keep your name and contact information up to date.</p></div></header>
+        <form class="account-form-body" method="POST" action="{{ $profileAction }}">
+            @csrf
+            @method('PUT')
+            <div class="ui-form-grid">
+                <x-form.field name="name" label="Full name" :value="$user->name" autocomplete="name" required maxlength="255" />
+                <x-form.field name="email" label="Email address" type="email" :value="$user->email" autocomplete="email" required maxlength="255" />
+                <x-form.field name="phone" label="Phone number" type="tel" :value="$user->phone" autocomplete="tel" placeholder="+959..." hint="Use a Myanmar mobile number." />
+            </div>
+            <div class="ui-form-actions"><button class="ui-btn ui-btn-primary" type="submit">Save profile</button></div>
+        </form>
+    </section>
+    <section class="ui-card account-panel account-security" aria-labelledby="account-security-title">
+        <header class="account-panel-head"><span class="account-panel-icon"><x-icon name="warranties" /></span><div><h3 id="account-security-title">Password & security</h3><p>Choose a new password for your account.</p></div></header>
+        <form class="account-form-body" method="POST" action="{{ $passwordAction }}">
+            @csrf
+            @method('PUT')
+            <div class="ui-form-grid">
+                <x-form.field name="current_password" label="Current password" type="password" autocomplete="current-password" required />
+                <x-form.field name="password" label="New password" type="password" autocomplete="new-password" required />
+                <x-form.field name="password_confirmation" label="Confirm new password" type="password" autocomplete="new-password" required />
+            </div>
+            <div class="ui-form-actions"><button class="ui-btn ui-btn-secondary" type="submit">Update password</button></div>
+        </form>
+    </section>
+</div>

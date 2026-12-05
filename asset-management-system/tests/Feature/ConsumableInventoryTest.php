@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\ConsumableItem;
+use App\Models\ConsumableTransaction;
 use App\Models\Employee;
 use App\Models\Location;
 use App\Models\Role;
@@ -76,8 +77,9 @@ class ConsumableInventoryTest extends TestCase
         $this->actingAs($this->user(User::ROLE_FINANCE_OFFICER));
         $this->get(route('operations.consumables.index'))->assertOk()->assertSeeText('HDMI cable');
         $this->get(route('operations.consumables.reports', ['report' => 'low']))->assertOk()->assertSeeText('HDMI cable');
-        $this->get(route('operations.consumables.reports', ['report' => 'stock', 'export' => 'csv']))
-            ->assertOk()->assertHeader('content-type', 'text/csv; charset=utf-8');
+        $this->get(route('operations.consumables.reports', ['report' => 'stock', 'export' => 'pdf']))
+            ->assertOk()->assertViewIs('operations.consumables.reports-pdf')
+            ->assertSeeText('HDMI cable')->assertSeeText('Print / Save as PDF');
         $this->post(route('operations.consumables.transact', $item), [
             'type' => 'in', 'quantity' => 1, 'unit_cost' => 3, 'supplier' => 'Vendor',
             'occurred_at' => now()->format('Y-m-d\TH:i'),
@@ -125,7 +127,7 @@ class ConsumableInventoryTest extends TestCase
         $this->assertSame(3, $item->transactions()->count());
     }
 
-    public function test_stock_report_renders_readable_balances_without_changing_csv_values(): void
+    public function test_stock_report_renders_readable_balances_in_page_and_pdf_view(): void
     {
         $category = Category::query()->create(['code' => 'SUPPLIES', 'name' => 'Supplies']);
         ConsumableItem::query()->create([
@@ -135,9 +137,37 @@ class ConsumableInventoryTest extends TestCase
         $this->actingAs($this->user(User::ROLE_FINANCE_OFFICER))
             ->get(route('operations.consumables.reports', ['report' => 'stock']))
             ->assertOk()->assertSeeText('USB mouse')->assertSeeText('In stock')
-            ->assertSeeText('450,000.00')->assertSee('consumable-report-table');
-        $this->get(route('operations.consumables.reports', ['report' => 'stock', 'export' => 'csv']))
-            ->assertOk()->assertHeader('content-type', 'text/csv; charset=utf-8');
+            ->assertSeeText('450,000.00')->assertSee('consumable-report-table')
+            ->assertSeeText('Export PDF')->assertDontSeeText('Export CSV');
+        $this->get(route('operations.consumables.reports', ['report' => 'stock', 'export' => 'pdf']))
+            ->assertOk()->assertViewIs('operations.consumables.reports-pdf')
+            ->assertSeeText('USB mouse')->assertSeeText('450,000.00');
+    }
+
+    public function test_pdf_transaction_report_respects_selected_dates(): void
+    {
+        $item = ConsumableItem::query()->create([
+            'name' => 'Paper reams', 'unit_of_measure' => 'ream', 'minimum_stock' => 1,
+        ]);
+        foreach ([['2026-11-20 09:00:00', 'Old delivery'], ['2026-12-05 09:00:00', 'Current delivery']] as [$date, $reference]) {
+            ConsumableTransaction::query()->create([
+                'consumable_item_id' => $item->id,
+                'type' => 'in',
+                'quantity_change' => 2,
+                'previous_stock' => 0,
+                'new_stock' => 2,
+                'reference' => $reference,
+                'occurred_at' => $date,
+            ]);
+        }
+
+        $this->actingAs($this->user(User::ROLE_FINANCE_OFFICER))
+            ->get(route('operations.consumables.reports', [
+                'report' => 'in', 'from' => '2026-12-01', 'to' => '2026-12-31', 'export' => 'pdf',
+            ]))
+            ->assertOk()->assertViewIs('operations.consumables.reports-pdf')
+            ->assertSeeText('Current delivery')->assertDontSeeText('Old delivery')
+            ->assertSeeText('2026-12-01 to 2026-12-31');
     }
 
     private function user(string $slug): User

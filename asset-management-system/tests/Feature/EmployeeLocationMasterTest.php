@@ -69,7 +69,8 @@ class EmployeeLocationMasterTest extends TestCase
             $this->put(route('admin.locations.update', $location), ['name' => 'Updated '.$name, 'is_active' => true])->assertSessionHasNoErrors();
             $this->assertSame('Updated '.$name, $location->fresh()->name);
             $this->get(route('admin.locations'))->assertOk()->assertSeeText('Updated '.$name)
-                ->assertDontSee('<th>Type</th>', false)->assertDontSee('name="location_type"', false);
+                ->assertDontSee('<th>Type</th>', false)->assertDontSee('name="location_type"', false)
+                ->assertDontSee('name="department_id"', false);
             $this->delete(route('admin.locations.destroy', $location))->assertSessionHasNoErrors();
             $this->assertFalse($location->fresh()->is_active);
         }
@@ -102,7 +103,13 @@ class EmployeeLocationMasterTest extends TestCase
         ]);
 
         $this->actingAs($admin)->put(route('admin.locations.update', $location), [
-            'name' => $location->name,
+            'name' => 'Renamed asset storage',
+            'is_active' => true,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($department->id, $location->fresh()->department_id);
+
+        $this->actingAs($admin)->put(route('admin.locations.update', $location), [
+            'name' => $location->fresh()->name,
             'department_id' => $otherDepartment->id,
             'is_active' => true,
         ])->assertSessionHasErrors('department_id');

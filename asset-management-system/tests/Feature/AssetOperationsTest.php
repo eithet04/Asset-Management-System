@@ -592,7 +592,7 @@ class AssetOperationsTest extends TestCase
     public function test_asset_can_be_assigned_to_a_location_and_cannot_receive_a_second_active_assignment(): void
     {
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
-        $category = Category::query()->create(['code' => 'LOC-ASSET', 'name' => 'Location asset']);
+        $category = Category::query()->create(['code' => 'PRINTER', 'name' => 'Location asset']);
         $location = Location::query()->create(['code' => 'LOC-ASSIGN', 'name' => 'Records room']);
         $asset = Asset::query()->create([
             'category_id' => $category->id,
@@ -620,6 +620,13 @@ class AssetOperationsTest extends TestCase
 
         $this->actingAs($controller)->get(route('operations.assignments'))
             ->assertOk()->assertSeeText('Records room')->assertSeeText('Location assignment');
+        $this->get(route('operations.assets', ['status' => 'assigned']))
+            ->assertOk()->assertSeeText('LOC-ASSET-001')->assertSeeText('Records room');
+        $this->get(route('operations.status', ['status' => 'assigned']))
+            ->assertOk()->assertSeeText('LOC-ASSET-001')->assertSeeText('Records room');
+        $this->actingAs($this->userWithRole(User::ROLE_IT_TECHNICIAN))
+            ->get(route('it.assets', ['status' => 'assigned']))
+            ->assertOk()->assertSeeText('LOC-ASSET-001')->assertSeeText('Records room');
         $employeeUser = $this->userWithRole(User::ROLE_EMPLOYEE);
         $employee = Employee::query()->create([
             'user_id' => $employeeUser->id,
@@ -628,7 +635,7 @@ class AssetOperationsTest extends TestCase
             'last_name' => 'Employee',
             'email' => $employeeUser->email,
         ]);
-        $this->actingAs($controller)->post(route('operations.assignments.store'), [
+        $this->actingAs($controller)->from(route('operations.assignments'))->post(route('operations.assignments.store'), [
             ...$payload,
             'assignment_type' => 'employee',
             'employee_id' => $employee->id,

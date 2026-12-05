@@ -4,12 +4,13 @@ namespace App\Actions\Assets;
 
 use App\Models\Asset;
 use App\Models\AssetStatusHistory;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RegisterAsset
 {
-    public function __construct(private GenerateAssetCode $generateAssetCode) {}
+    public function __construct(private GenerateAssetCode $generateAssetCode, private GenerateSerialNumber $generateSerialNumber) {}
 
     /**
      * @param array{
@@ -29,13 +30,28 @@ class RegisterAsset
      */
     public function handle(array $attributes, int $userId): Asset
     {
-        return DB::transaction(fn () => $this->register($attributes, $userId));
+        try {
+            return DB::transaction(fn () => $this->register($attributes, $userId));
+        } catch (UniqueConstraintViolationException $exception) {
+            throw ValidationException::withMessages([
+                'serial_number' => 'An asset code or serial number was already used. Please submit again to generate fresh numbers, or enter a unique value.',
+            ]);
+        }
     }
 
     private function register(array $attributes, int $userId): Asset
     {
         if (blank($attributes['asset_code'] ?? null)) {
             $attributes['asset_code'] = $this->generateAssetCode->next();
+        }
+
+        if (blank($attributes['serial_number'] ?? null)) {
+            $attributes['serial_number'] = $this->generateSerialNumber->next();
+        } else {
+            $attributes['serial_number'] = trim($attributes['serial_number']);
+            if (Asset::query()->whereRaw('LOWER(serial_number) = ?', [mb_strtolower($attributes['serial_number'])])->exists()) {
+                throw ValidationException::withMessages(['serial_number' => 'This serial number is already used by another asset.']);
+            }
         }
 
         if (($attributes['status'] ?? 'available') === 'assigned') {

@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConsumableInventoryController extends Controller
 {
@@ -230,13 +229,13 @@ class ConsumableInventoryController extends Controller
         return back()->with('status', $data['type'] === 'out' ? 'Items given out and the recipient notified.' : 'Stock transaction recorded.');
     }
 
-    public function reports(Request $request): View|StreamedResponse
+    public function reports(Request $request): View
     {
         $this->viewAllowed($request);
         $filters = $request->validate([
             'report' => ['nullable', Rule::in(['stock', 'in', 'out', 'low', 'adjustment', 'usage', 'value'])],
             'from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from'],
-            'export' => ['nullable', Rule::in(['csv'])],
+            'export' => ['nullable', Rule::in(['pdf'])],
         ]);
         $report = $filters['report'] ?? 'stock';
         if (in_array($report, ['stock', 'low', 'value'], true)) {
@@ -263,18 +262,10 @@ class ConsumableInventoryController extends Controller
             ]);
             $headers = ['Date', 'Item', 'Type', 'Change', 'Previous', 'New', 'Unit cost', 'Supplier', 'Reference', 'Recipient', 'Purpose', 'Reason', 'Recorded by', 'Notified manager'];
         }
-        if (($filters['export'] ?? null) === 'csv') {
-            return response()->streamDownload(function () use ($headers, $rows): void {
-                $stream = fopen('php://output', 'w');
-                fputcsv($stream, $headers);
-                foreach ($rows as $row) {
-                    fputcsv($stream, array_map(static fn ($value) => is_string($value) && preg_match('/^[=+@\-\t\r]/u', $value)
-                        ? "'".$value : $value, $row));
-                }
-                fclose($stream);
-            }, 'consumables-'.$report.'-'.today()->format('Ymd').'.csv', ['Content-Type' => 'text/csv']);
-        }
         $currency = CompanySetting::query()->value('currency') ?: 'USD';
+        if (($filters['export'] ?? null) === 'pdf') {
+            return view('operations.consumables.reports-pdf', compact('headers', 'rows', 'filters', 'report', 'currency'));
+        }
         return view('operations.consumables.reports', compact('headers', 'rows', 'filters', 'report', 'currency'));
     }
 

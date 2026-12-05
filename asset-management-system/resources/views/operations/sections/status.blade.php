@@ -21,10 +21,15 @@
     <thead><tr><th>Asset</th><th>Item</th><th>Holder</th><th>Status</th><th>Condition</th>@if ($hasActions)<th class="ui-col-actions"><span class="sr-only">Actions</span></th>@endif</tr></thead>
     <tbody>
         @forelse ($assets as $asset)
+            @php
+                $holderName = $asset->currentAssignment?->assignment_type === 'location'
+                    ? $asset->currentAssignment->location?->name
+                    : $formatName($asset->currentEmployee);
+            @endphp
             <tr>
                 <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
                 <td><span class="ui-cell-main">{{ $asset->category?->name }}</span><span class="ui-cell-sub">{{ $asset->location?->name ?? 'No location' }}</span></td>
-                <td>{{ $formatName($asset->currentEmployee) ?? '—' }}</td>
+                <td>{{ $holderName ?? '—' }}</td>
                 <td><x-badge :status="$asset->display_status" /></td>
                 <td><x-badge :status="$asset->condition" /></td>
                 @if ($hasActions)
@@ -33,7 +38,7 @@
                             @if ($canAssignHere && $asset->status === 'available' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true))
                                 <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-assign" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $asset->asset_code.' · '.$asset->name }}">Assign</button>
                             @elseif ($canRecordReturns && $canAssignHere && $asset->status === 'assigned')
-                                <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $asset->asset_code.' · '.$asset->name.' from '.($formatName($asset->currentEmployee) ?? '—') }}" data-fill-hide-reason="1">Return</button>
+                                <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $asset->asset_code.' · '.$asset->name.' from '.($holderName ?? '—') }}" data-fill-hide-reason="1">Return</button>
                             @endif
                             @if ($canEditStatus && $asset->status !== 'disposed')
                                 <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="status-{{ $asset->id }}">Edit condition</button>

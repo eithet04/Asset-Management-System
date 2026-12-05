@@ -1,61 +1,46 @@
 <x-layouts.app title="Consumable inventory">
     <div class="ui-page consumables-page">
-        <x-page-header title="Consumable inventory" description="Track quantity-based supplies when you receive, give out, or count them." />
+        <x-page-header title="Consumable inventory" description="Receive purchased supplies, track stock, and record what is given out.">
+            <x-slot:actions>
+                <a class="ui-btn ui-btn-secondary" href="{{ route('operations.consumables.reports') }}">Inventory reports</a>
+                @if($canManage)
+                    <a class="ui-btn ui-btn-secondary" href="{{ route('operations.consumables.import.index') }}">Import CSV</a>
+                    <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="consumable-create"><x-icon name="plus" /> Add item</button>
+                @endif
+            </x-slot:actions>
+        </x-page-header>
         <x-flash-messages />
-        <div class="consumables-toolbar">
-            <p>Keep supplies in one shared stock count. Every delivery, handout, and correction stays in the history.</p>
-            <div><a class="ui-btn ui-btn-secondary" href="{{ route('operations.consumables.reports') }}">Inventory reports</a>
-                @if($canManage)<a class="ui-btn ui-btn-secondary" href="{{ route('operations.consumables.import.index') }}">Import CSV</a><button class="ui-btn ui-btn-primary" type="button" data-dialog-open="consumable-create">Add item</button>@endif</div>
-        </div>
-        <section class="ui-card consumables-intro" aria-labelledby="consumables-intro-title">
-            <div class="consumables-intro-copy">
-                <span class="consumables-eyebrow">How this works</span>
-                <h2 id="consumables-intro-title">One item, one stock count</h2>
-                <p>A consumable is something you manage by quantity, such as mice, cables, ink, batteries, or stationery. You do not register each unit as a separate asset.</p>
-            </div>
-            <ol class="consumables-steps">
-                <li><b>1</b><span><strong>Add the item</strong><small>Name it, choose its type, and set a minimum stock level.</small></span></li>
-                <li><b>2</b><span><strong>Stock in</strong><small>Record a delivery. The available quantity increases.</small></span></li>
-                <li><b>3</b><span><strong>Give out or adjust</strong><small>Give supplies to a person or location. Correct counts with a reason.</small></span></li>
-            </ol>
-        </section>
-        <div class="ui-stat-grid">
-            <x-stat-card label="Consumable items" :value="number_format($totalItems)" />
-            <x-stat-card label="Units in stock" :value="number_format($totalStock)" tone="info" />
-            <x-stat-card label="Low stock" :value="number_format($lowStock)" tone="warning" />
-            <x-stat-card label="Out of stock" :value="number_format($outOfStock)" tone="danger" />
-        </div>
-        <div class="consumables-shortcuts"><span>Find supplies that need attention:</span><a href="{{ route('operations.consumables.index', ['stock_status' => 'low']) }}">Low stock</a><a href="{{ route('operations.consumables.index', ['stock_status' => 'out']) }}">Out of stock</a><a href="{{ route('operations.consumables.reports', ['report' => 'low']) }}">Reorder list</a></div>
-        <div class="consumables-overview">
-            <section class="ui-card consumables-value"><span class="ui-hint">Known stock value</span><strong>{{ $currency }} {{ number_format($knownValue, 2) }}</strong><small>{{ $unknownValueCount ? $unknownValueCount.' stocked items have no recorded unit cost and are excluded.' : 'Based on recorded unit costs.' }}</small></section>
-            <section class="ui-card consumables-graph"><h2>Stock by item type</h2>@forelse($byCategory as $name => $quantity)<div class="consumables-bar"><span>{{ $name }}</span><div><i style="width: {{ $totalStock ? round($quantity / $totalStock * 100) : 0 }}%"></i></div><b>{{ number_format($quantity) }}</b></div>@empty<p>No stock recorded yet.</p>@endforelse</section>
-            <section class="ui-card consumables-graph"><h2>Stock status distribution</h2>@foreach(['healthy' => ['In stock', $totalItems - $lowStock], 'low' => ['Low stock', $lowStock - $outOfStock], 'out' => ['Out of stock', $outOfStock]] as $status => $group)<div class="consumables-bar"><span>{{ $group[0] }}</span><div><i class="consumables-bar-{{ $status }}" style="width: {{ $totalItems ? round($group[1] / $totalItems * 100) : 0 }}%"></i></div><b>{{ $group[1] }}</b></div>@endforeach</section>
-            <section class="ui-card consumables-graph consumables-movement"><h2>Monthly stock movement</h2>@php($maxMovement = max(1, $monthly->max(fn($month) => max($month['in'], $month['out']))))@foreach($monthly as $month)<div class="consumables-month"><span>{{ $month['label'] }}</span><div class="consumables-month-bars"><i style="width: {{ round($month['in'] / $maxMovement * 100) }}%"></i><i style="width: {{ round($month['out'] / $maxMovement * 100) }}%"></i></div><b>+{{ number_format($month['in']) }} / −{{ number_format($month['out']) }}</b></div>@endforeach<small>Green: received · Orange: given out · Recent deliveries: {{ $recentIn }} · Recent handouts: {{ $recentOut }}</small></section>
-        </div>
-        <form method="GET" action="{{ route('operations.consumables.index') }}" class="ui-card consumables-filters">
-            <label class="ui-field"><span class="ui-label">Search items</span><input class="ui-control" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Name or brand"></label>
+        <form method="GET" action="{{ route('operations.consumables.index') }}" class="ui-card consumables-filters" aria-label="Filter consumable items">
+            <label class="ui-field"><span class="ui-label">Search items</span><input class="ui-control" type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Item or brand"></label>
             <label class="ui-field"><span class="ui-label">Item type</span><select class="ui-control" name="category_id"><option value="">All item types</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(($filters['category_id'] ?? '') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
             <label class="ui-field"><span class="ui-label">Stock status</span><select class="ui-control" name="stock_status"><option value="">All stock</option><option value="healthy" @selected(($filters['stock_status'] ?? '') === 'healthy')>In stock</option><option value="low" @selected(($filters['stock_status'] ?? '') === 'low')>Low stock</option><option value="out" @selected(($filters['stock_status'] ?? '') === 'out')>Out of stock</option></select></label>
             <label class="ui-field"><span class="ui-label">Item status</span><select class="ui-control" name="active"><option value="">All</option><option value="1" @selected(($filters['active'] ?? '') === '1')>Active</option><option value="0" @selected(($filters['active'] ?? '') === '0')>Inactive</option></select></label>
             <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
             @if(count(array_filter($filters)))<a class="ui-btn ui-btn-secondary" href="{{ route('operations.consumables.index') }}">Clear filters</a>@endif
         </form>
-        <x-table caption="Consumable items">
-            <thead><tr><th>Item</th><th>Item type / brand</th><th>Storage</th><th class="ui-col-num">Stock</th><th>Stock status</th><th class="ui-col-num">Unit cost</th><th>Item status</th><th class="ui-col-actions">Actions</th></tr></thead>
-            <tbody>@forelse($items as $item)<tr>
-                <td><a class="ui-cell-main ui-link" href="{{ route('operations.consumables.show', $item) }}">{{ $item->name }}</a><span class="ui-cell-sub">#{{ $item->id }} · {{ $item->unit_of_measure }}</span></td>
-                <td>{{ $item->category?->name ?? '—' }}<span class="ui-cell-sub">{{ $item->brand?->name ?? 'No brand' }}</span></td>
-                <td>{{ $item->storageLocation?->name ?? '—' }}</td><td class="ui-col-num"><strong>{{ number_format($item->current_stock) }}</strong><span class="ui-cell-sub">Minimum {{ number_format($item->minimum_stock) }}</span></td>
-                <td><span class="consumables-status consumables-status-{{ $item->stockStatus() }}">{{ ['healthy' => 'In stock', 'low' => 'Low stock', 'out' => 'Out of stock'][$item->stockStatus()] }}</span>@if($item->stockStatus() !== 'healthy')<span class="ui-cell-sub">Reorder {{ number_format(max(1, $item->minimum_stock - $item->current_stock + 1)) }} to exceed minimum</span>@endif</td>
+        <div class="purchase-intro consumables-guide" role="note">
+            <div class="purchase-intro-icon"><x-icon name="assets" /></div>
+            <div><strong>One item, one stock count</strong><p>Record a purchase, then use Stock in to receive it. Give out issues supplies; More lets you adjust a count or see its history.</p></div>
+        </div>
+        <div class="consumables-list-heading">
+            <div><span class="consumables-eyebrow">Inventory</span><h2>Consumable items</h2><p>{{ number_format($items->total()) }} {{ \Illuminate\Support\Str::plural('item', $items->total()) }} match your filters</p></div>
+            <div class="consumables-list-links"><a href="{{ route('operations.consumables.index', ['stock_status' => 'low']) }}" @class(['is-active' => ($filters['stock_status'] ?? '') === 'low'])>Low stock</a><a href="{{ route('operations.consumables.index', ['stock_status' => 'out']) }}" @class(['is-active' => ($filters['stock_status'] ?? '') === 'out'])>Out of stock</a></div>
+        </div>
+        <x-table caption="Consumable items" class="consumables-table">
+            <thead><tr><th>Item</th><th>Storage</th><th>Stock</th><th class="ui-col-num">Unit cost</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>@forelse($items as $item)<tr class="consumables-row-{{ $item->stockStatus() }}">
+                <td><a class="ui-cell-main ui-link" href="{{ route('operations.consumables.show', $item) }}">{{ $item->name }}</a><span class="ui-cell-sub">{{ collect([$item->category?->name, $item->brand?->name])->filter()->implode(' · ') ?: 'No item type or brand' }}</span><span class="ui-cell-sub">#{{ $item->id }} · {{ $item->unit_of_measure }}</span></td>
+                <td>@if($item->storageLocation)<span class="consumables-storage">{{ $item->storageLocation->name }}</span>@else<span class="ui-muted">No storage location</span>@endif</td>
+                <td><span class="consumables-stock-count">{{ number_format($item->current_stock) }} <small>{{ $item->unit_of_measure }}</small></span><span class="ui-cell-sub">Minimum {{ number_format($item->minimum_stock) }}</span><span class="consumables-status consumables-status-{{ $item->stockStatus() }}">{{ ['healthy' => 'In stock', 'low' => 'Low stock', 'out' => 'Out of stock'][$item->stockStatus()] }}</span>@if($item->stockStatus() !== 'healthy')<span class="ui-cell-sub">Need {{ number_format(max(1, $item->minimum_stock - $item->current_stock + 1)) }} more to exceed minimum</span>@endif</td>
                 <td class="ui-col-num">{{ $item->unit_cost === null ? '—' : $currency.' '.number_format((float)$item->unit_cost, 2) }}</td>
-                <td>{{ $item->is_active ? 'Active' : 'Inactive' }}</td>
+                <td><x-badge :status="$item->is_active ? 'active' : 'inactive'" /></td>
                 <td class="ui-col-actions"><div class="consumables-actions">
                     @if($canManage)
                         @if($item->is_active)
-                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="consumable-in-{{ $item->id }}">+ Stock in</button>
+                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="consumable-in-{{ $item->id }}">Stock in</button>
                             <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="consumable-out-{{ $item->id }}" @disabled($item->current_stock === 0) title="{{ $item->current_stock === 0 ? 'Record stock in before giving out items' : 'Give items to an employee or location' }}">Give out</button>
                         @endif
-                        <details class="consumables-more"><summary>More</summary><div>
+                        <details class="consumables-more"><summary class="ui-btn ui-btn-secondary ui-btn-sm" aria-label="More actions for {{ $item->name }}">More</summary><div>
                             <a href="{{ route('operations.consumables.show', $item) }}">View details & history</a>
                             <button type="button" data-dialog-open="consumable-edit-{{ $item->id }}">Edit item</button>
                             @if($item->is_active)<button type="button" data-dialog-open="consumable-adjustment-{{ $item->id }}">Adjust stock</button>@endif
@@ -64,9 +49,25 @@
                         <a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('operations.consumables.show', $item) }}">View details</a>
                     @endif
                 </div></td>
-            </tr>@empty<tr><td colspan="8" class="consumables-empty"><strong>No consumable items found</strong><span>{{ count(array_filter($filters)) ? 'Try clearing the filters to see all items.' : 'Start by adding an item, then record its first delivery with Stock in.' }}</span>@if($canManage && !count(array_filter($filters)))<button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="consumable-create">Add your first item</button>@endif</td></tr>@endforelse</tbody>
+            </tr>@empty<tr><td colspan="6" class="consumables-empty"><strong>No consumable items found</strong><span>{{ count(array_filter($filters)) ? 'Try clearing the filters to see all items.' : 'Start by adding an item, then record its first delivery with Stock in.' }}</span>@if($canManage && !count(array_filter($filters)))<button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="consumable-create">Add your first item</button>@endif</td></tr>@endforelse</tbody>
             <x-slot:footer>{{ $items->links() }}</x-slot:footer>
         </x-table>
+        <section class="consumables-summary" aria-label="Inventory overview">
+            <h2>Inventory overview</h2>
+            <div class="ui-stat-grid">
+                <x-stat-card label="Consumable items" :value="number_format($totalItems)" />
+                <x-stat-card label="Units in stock" :value="number_format($totalStock)" tone="info" />
+                <x-stat-card label="Low stock" :value="number_format($lowStock)" tone="warning" />
+                <x-stat-card label="Out of stock" :value="number_format($outOfStock)" tone="danger" />
+            </div>
+            <div class="consumables-shortcuts"><span>Need to restock?</span><a href="{{ route('operations.consumables.reports', ['report' => 'low']) }}">Open reorder list</a></div>
+            <div class="consumables-overview">
+                <section class="ui-card consumables-value"><span class="ui-hint">Known stock value</span><strong>{{ $currency }} {{ number_format($knownValue, 2) }}</strong><small>{{ $unknownValueCount ? $unknownValueCount.' stocked items have no recorded unit cost and are excluded.' : 'Based on recorded unit costs.' }}</small></section>
+                <section class="ui-card consumables-graph"><h3>Stock by item type</h3>@forelse($byCategory as $name => $quantity)<div class="consumables-bar"><span>{{ $name }}</span><div><i style="width: {{ $totalStock ? round($quantity / $totalStock * 100) : 0 }}%"></i></div><b>{{ number_format($quantity) }}</b></div>@empty<p>No stock recorded yet.</p>@endforelse</section>
+                <section class="ui-card consumables-graph"><h3>Stock status distribution</h3>@foreach(['healthy' => ['In stock', $totalItems - $lowStock], 'low' => ['Low stock', $lowStock - $outOfStock], 'out' => ['Out of stock', $outOfStock]] as $status => $group)<div class="consumables-bar"><span>{{ $group[0] }}</span><div><i class="consumables-bar-{{ $status }}" style="width: {{ $totalItems ? round($group[1] / $totalItems * 100) : 0 }}%"></i></div><b>{{ $group[1] }}</b></div>@endforeach</section>
+                <section class="ui-card consumables-graph consumables-movement"><h3>Monthly stock movement</h3>@php($maxMovement = max(1, $monthly->max(fn($month) => max($month['in'], $month['out']))))@foreach($monthly as $month)<div class="consumables-month"><span>{{ $month['label'] }}</span><div class="consumables-month-bars"><i style="width: {{ round($month['in'] / $maxMovement * 100) }}%"></i><i style="width: {{ round($month['out'] / $maxMovement * 100) }}%"></i></div><b>+{{ number_format($month['in']) }} / −{{ number_format($month['out']) }}</b></div>@endforeach<small>Green: received · Orange: given out · Recent deliveries: {{ $recentIn }} · Recent handouts: {{ $recentOut }}</small></section>
+            </div>
+        </section>
         <section class="ui-card consumables-recent" aria-labelledby="recent-stock-title">
             <header class="consumables-recent-head">
                 <div><span class="consumables-eyebrow">Stock activity</span><h2 id="recent-stock-title">Recent transactions</h2><p>Latest deliveries, handouts, and adjustments across your inventory.</p></div>
@@ -204,6 +205,14 @@
             selector.addEventListener('change', update);
             update();
         });
+        document.addEventListener('click', (event) => {
+            document.querySelectorAll('.consumables-more[open]').forEach((menu) => {
+                if (!menu.contains(event.target) || event.target.closest('[data-dialog-open]')) menu.open = false;
+            });
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') document.querySelectorAll('.consumables-more[open]').forEach((menu) => { menu.open = false; });
+        });
     </script>
     <style>
         .consumables-intro{display:grid;grid-template-columns:minmax(230px,.85fr) 1.5fr;gap:22px;padding:22px;margin:0 0 20px;background:linear-gradient(120deg,#f8faff,#fff)}.consumables-eyebrow{color:#3f61c9;text-transform:uppercase;letter-spacing:.1em;font-size:.7rem;font-weight:800}.consumables-intro h2{margin:6px 0 8px;font-size:1.18rem}.consumables-intro p{max-width:440px;margin:0;color:var(--color-muted);line-height:1.5}.consumables-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}.consumables-steps li{display:flex;align-items:flex-start;gap:10px;padding:13px;border:1px solid var(--color-border);border-radius:12px;background:#fff}.consumables-steps b{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:8px;background:#e9eeff;color:#3457c7}.consumables-steps span{display:grid;gap:4px}.consumables-steps strong{font-size:.84rem}.consumables-steps small{color:var(--color-muted);line-height:1.4}.consumables-shortcuts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 18px;font-size:.82rem;color:var(--color-muted)}.consumables-shortcuts a{padding:5px 10px;border:1px solid var(--color-border);border-radius:99px;text-decoration:none;color:inherit;background:#fff}.consumables-shortcuts a:hover{border-color:#6680db;color:#3655b8}
@@ -214,5 +223,52 @@
         .consumables-recent{padding:0;overflow:hidden}.consumables-recent-head{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:21px 24px;border-bottom:1px solid var(--color-border);background:linear-gradient(110deg,#fff,#f8faff)}.consumables-recent h2{margin:4px 0 5px;font-size:1.08rem;letter-spacing:-.01em}.consumables-recent-head p{margin:0;padding:0;border:0;color:var(--color-muted);font-size:.83rem}.consumables-recent-head .ui-btn{flex:none}.consumables-activity-list{margin:0!important}.consumables-activity-row{display:grid;grid-template-columns:40px minmax(170px,1fr) minmax(145px,auto) minmax(112px,auto);align-items:center;gap:15px;padding:15px 24px;border-bottom:1px solid var(--color-border)}.consumables-activity-row:last-child{border-bottom:0}.consumables-activity-row:hover{background:#fafbfe}.consumables-activity-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-size:1.25rem;font-weight:700}.consumables-activity-icon-in{color:#16805a;background:#e4f5ed}.consumables-activity-icon-out{color:#c56c22;background:#fff0df}.consumables-activity-icon-adjustment{color:#4266cb;background:#eaf0ff}.consumables-activity-main,.consumables-activity-date,.consumables-activity-amount{display:grid;gap:4px;min-width:0}.consumables-activity-main a,.consumables-activity-main strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-text);font-size:.9rem;font-weight:700;text-decoration:none}.consumables-activity-main a:hover{color:#3158cd;text-decoration:underline}.consumables-activity-main span,.consumables-activity-date span,.consumables-activity-amount span{color:var(--color-muted);font-size:.78rem}.consumables-activity-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.consumables-activity-date time{font-size:.82rem;font-weight:600;white-space:nowrap}.consumables-activity-amount{text-align:right;justify-items:end}.consumables-activity-change{padding:4px 10px;border-radius:99px;font-size:.85rem;font-weight:800}.consumables-activity-change-in{color:#137047;background:#e4f5ed}.consumables-activity-change-out{color:#a75314;background:#fff0df}.consumables-activity-change-adjustment{color:#365cba;background:#eaf0ff}.consumables-activity-empty{display:grid;justify-items:center;gap:6px;padding:35px 20px;text-align:center}.consumables-activity-empty>span{font-size:1.5rem;color:#5d78c7}.consumables-activity-empty p{margin:0;padding:0;border:0;color:var(--color-muted)}
         @media(max-width:760px){.consumables-recent-head{align-items:flex-start;flex-direction:column;padding:18px}.consumables-activity-row{grid-template-columns:38px minmax(0,1fr) auto;gap:10px;padding:13px 18px}.consumables-activity-date{grid-column:2;grid-row:2}.consumables-activity-amount{grid-column:3;grid-row:1 / span 2}.consumables-activity-amount span{max-width:96px;line-height:1.3}.consumables-activity-main span{white-space:normal}}
         .consumables-activity-main a,.consumables-activity-main strong{color:var(--color-ink)}
+        .consumables-filters{grid-template-columns:minmax(180px,1.3fr) repeat(3,minmax(140px,1fr)) auto;margin:0 0 16px}
+        .consumables-filters>.ui-btn{white-space:nowrap}
+        .consumables-guide{margin-bottom:16px}
+        .consumables-table .ui-table{min-width:880px}
+        .consumables-table .ui-table th,.consumables-table .ui-table td{padding:11px 10px}
+        .consumables-table td:first-child{min-width:175px}
+        .consumables-table td:nth-child(2){min-width:105px}
+        .consumables-table td:nth-child(3){min-width:150px}
+        .consumables-table td.ui-col-actions{min-width:235px}
+        .consumables-stock-count{display:block;font-size:1rem;font-weight:750;white-space:nowrap}
+        .consumables-stock-count small{color:var(--color-muted);font-size:.76rem;font-weight:500}
+        .consumables-table .consumables-status{margin-top:6px}
+        .consumables-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
+        .consumables-actions>.ui-btn,.consumables-more>summary{white-space:nowrap}
+        .consumables-summary{margin-top:28px}
+        .consumables-summary>h2{margin:0 0 14px;font-size:1.08rem}
+        .consumables-overview h3{margin:0 0 14px;font-size:1rem}
+        @media(max-width:1100px){.consumables-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.consumables-filters>.ui-btn{justify-self:start}}
+        @media(max-width:600px){.consumables-filters{grid-template-columns:1fr}.consumables-table .ui-table{min-width:850px}}
+        .consumables-page .ui-page-header{margin-bottom:20px}
+        .consumables-filters{border-color:var(--color-border-strong);border-radius:16px;background:linear-gradient(135deg,var(--color-surface),var(--color-surface-muted));box-shadow:var(--shadow-sm)}
+        .consumables-filters .ui-control{background:var(--color-surface)}
+        .consumables-guide{align-items:center;border-color:color-mix(in srgb,var(--color-primary) 22%,var(--color-border));background:var(--color-primary-soft)}
+        .consumables-guide .purchase-intro-icon{width:38px;height:38px;color:var(--color-primary);background:var(--color-surface)}
+        .consumables-guide strong{font-size:.91rem}
+        .consumables-guide p{line-height:1.45}
+        .consumables-list-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:20px 0 12px}
+        .consumables-list-heading h2{margin:4px 0 2px;color:var(--color-ink);font-size:1.2rem;letter-spacing:-.02em}
+        .consumables-list-heading p{margin:0;color:var(--color-muted);font-size:.81rem}
+        .consumables-list-links{display:flex;gap:7px;flex-wrap:wrap}
+        .consumables-list-links a{padding:7px 11px;border:1px solid var(--color-border);border-radius:999px;color:var(--color-muted);background:var(--color-surface);font-size:.78rem;font-weight:650;text-decoration:none}
+        .consumables-list-links a:hover,.consumables-list-links a.is-active{border-color:var(--color-primary);color:var(--color-primary-ink);background:var(--color-primary-soft)}
+        .consumables-list-links a:focus-visible,.consumables-more summary:focus-visible,.consumables-more a:focus-visible,.consumables-more button:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+        .consumables-table{border-radius:16px}
+        .consumables-table .ui-table th{background:var(--color-surface-muted);font-size:.7rem;letter-spacing:.055em}
+        .consumables-table .ui-table tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--color-surface-muted) 55%,var(--color-surface))}
+        .consumables-table .ui-table tbody tr:hover td{background:var(--color-primary-soft)}
+        .consumables-table .consumables-row-low td:first-child{box-shadow:inset 3px 0 var(--color-warning)}
+        .consumables-table .consumables-row-out td:first-child{box-shadow:inset 3px 0 var(--color-danger)}
+        .consumables-table .ui-cell-main{font-weight:700}
+        .consumables-storage{font-weight:600}
+        .consumables-actions .ui-btn{font-weight:650}
+        .consumables-more[open]>div{box-shadow:var(--shadow-sm)}
+        .consumables-summary>h2{font-size:1.18rem;letter-spacing:-.02em}
+        .consumables-summary .ui-stat-grid{margin-bottom:14px}
+        .consumables-overview .ui-card{border-radius:14px}
+        @media(max-width:650px){.consumables-list-heading{align-items:flex-start}.consumables-guide{align-items:flex-start}}
     </style>
 </x-layouts.app>

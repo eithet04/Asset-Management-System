@@ -53,7 +53,7 @@ class ManagementController extends Controller
         $userFilters = $section === 'users' ? $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
             'role_id' => ['nullable', 'integer', 'exists:roles,id'],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'access' => ['nullable', Rule::in(['active', 'inactive'])],
         ]) : [];
 
@@ -62,14 +62,13 @@ class ManagementController extends Controller
                 'categories' => Category::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'locations' => [
-                'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
                 'locations' => Location::query()->withCount('assets')->orderBy('name')->get(),
             ],
             'departments' => [
                 'departments' => Department::query()->withCount('employees')->withAssignmentCount()->orderBy('name')->get(),
             ],
             'users' => [
-                'users' => User::query()->with(['role', 'employee.department'])
+                'users' => User::query()->with(['role', 'employee.location'])
                     ->when($userFilters['q'] ?? null, function ($query, string $term): void {
                         $like = '%'.mb_strtolower($term).'%';
                         $query->where(fn ($matches) => $matches
@@ -78,12 +77,12 @@ class ManagementController extends Controller
                             ->orWhereHas('employee', fn ($employee) => $employee->whereRaw('LOWER(employee_code) LIKE ?', [$like])));
                     })
                     ->when($userFilters['role_id'] ?? null, fn ($query, int $id) => $query->where('role_id', $id))
-                    ->when($userFilters['department_id'] ?? null, fn ($query, int $id) => $query->whereHas('employee', fn ($employee) => $employee->where('department_id', $id)))
+                    ->when($userFilters['location_id'] ?? null, fn ($query, int $id) => $query->whereHas('employee', fn ($employee) => $employee->where('location_id', $id)))
                     ->when($userFilters['access'] ?? null, fn ($query, string $access) => $query->where('is_active', $access === 'active'))
                     ->orderBy('name')->get(),
                 'userFilters' => $userFilters,
                 'roles' => Role::query()->orderBy('name')->get(),
-                'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
+                'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             ],
             'maintenance' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -177,7 +176,8 @@ class ManagementController extends Controller
         ]);
         DB::transaction(function () use ($location, $validated): void {
             $location = Location::query()->lockForUpdate()->findOrFail($location->id);
-            $departmentChanged = (int) ($validated['department_id'] ?? 0) !== (int) $location->department_id;
+            $departmentChanged = array_key_exists('department_id', $validated)
+                && (int) ($validated['department_id'] ?? 0) !== (int) $location->department_id;
             $deactivating = $location->is_active && ! (bool) $validated['is_active'];
             if (($departmentChanged || $deactivating) && $this->locationHasCurrentReferences($location)) {
                 $field = $deactivating ? 'is_active' : 'department_id';
@@ -312,6 +312,12 @@ class ManagementController extends Controller
                     ->where('is_active', true)
                     ->orWhere('id', $user->employee?->department_id ?? 0)),
             ],
+            'location_id' => [
+                'nullable',
+                Rule::exists('locations', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orWhere('id', $user->employee?->location_id ?? 0)),
+            ],
             'phone' => [
                 'nullable',
                 'regex:/^\+959[2-9]\d{6,8}$/',
@@ -390,6 +396,9 @@ class ManagementController extends Controller
                 if (array_key_exists('department_id', $validated)) {
                     $profileFields['department_id'] = $validated['department_id'];
                 }
+                if (array_key_exists('location_id', $validated)) {
+                    $profileFields['location_id'] = $validated['location_id'];
+                }
                 if ($phoneProvided) {
                     $profileFields['phone'] = $validated['phone'] ?? null;
                 }
@@ -441,6 +450,7 @@ class ManagementController extends Controller
             'phone' => ['nullable', 'regex:/^\\+959[2-9]\\d{6,8}$/', 'unique:users,phone'],
             'role_id' => ['required', 'exists:roles,id'],
             'department_id' => ['nullable', Rule::exists('departments', 'id')->where('is_active', true)],
+            'location_id' => ['nullable', Rule::exists('locations', 'id')->where('is_active', true)],
             'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
         ]);
 
@@ -458,6 +468,7 @@ class ManagementController extends Controller
                 $profile = Employee::createForUser($user);
                 $profile->update([
                     'department_id' => $validated['department_id'] ?? null,
+                    'location_id' => $validated['location_id'] ?? null,
                     'phone' => $validated['phone'] ?? null,
                 ]);
             }

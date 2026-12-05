@@ -148,7 +148,6 @@ final class Navigation
                 $adminReports,
                 self::group('Administration', 'settings', [
                     self::link('Locations', 'locations', 'admin.locations'),
-                    self::link('Departments', 'departments', 'admin.departments'),
                     self::link('Users', 'users', 'admin.users'),
                     self::link('Audit Logs', 'history', 'audit-logs'),
                     self::link('Settings', 'settings', 'admin.settings'),

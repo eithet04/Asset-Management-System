@@ -74,7 +74,7 @@
                     : ($formatName($asset->currentEmployee) ?? '—');
             @endphp
             <tr>
-                <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->serial_number ? ' · SN '.$asset->serial_number : '')" /></td>
+                <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->serial_number ? ' · '.$asset->serial_number : '')" /></td>
                 <td><span class="ui-cell-main">{{ $asset->category?->name ?? '—' }}</span>@if ($asset->brand || $asset->model)<span class="ui-cell-sub">{{ collect([$asset->brand, $asset->model])->filter()->implode(' ') }}</span>@endif</td>
                 <td><span class="ui-cell-main">{{ $holderName }}</span>@if ($activeAssignment)<span class="ui-cell-sub">{{ ucfirst($activeAssignment->assignment_type ?? 'employee') }}</span>@elseif ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
                 <td>{{ $asset->location?->name ?? '—' }}</td>
@@ -117,7 +117,7 @@
 </x-table>
 
 {{-- Register --}}
-<x-dialog-form id="register-asset" title="Register assets" description="Create one asset record per unit. Required fields are marked in the form." :action="route('operations.assets.store')" submit="Register selected quantity" size="lg" data-next-asset-code="{{ $nextAssetCode }}" data-confirm="Register the selected quantity of assets? Each item will be created as its own asset record.">
+<x-dialog-form id="register-asset" title="Register assets" description="Create one asset record per unit. Required fields are marked in the form." :action="route('operations.assets.store')" submit="Register selected quantity" size="lg" data-next-asset-code="{{ $nextAssetCode }}" data-next-serial-number="{{ $nextSerialNumber }}" data-confirm="Register the selected quantity of assets? Each item will be created as its own asset record.">
     <div class="registration-section-title ui-field-full"><strong>Source</strong><span>Link a purchase item when this asset came from purchasing.</span></div>
     @php($selectedPurchase = old('_dialog') === 'register-asset' ? old('purchase_record_id') : $prefillPurchaseId)
     <x-form.field scope="register-asset" name="purchase_record_id" label="From a purchase (optional)" :wide="true" id="register-purchase"
@@ -158,7 +158,7 @@
     <div data-purchase-quantity-field hidden>
         <x-form.field scope="register-asset" name="registration_quantity" label="Quantity to register" type="number" min="1" max="1" value="1" required data-registration-quantity disabled hint="Select the number of purchased items to register now." />
     </div>
-    <div class="registration-section-title ui-field-full"><strong>Asset details</strong><span>Enter the asset identifier, item and serial number. Purchased details are filled from the selected purchase.</span></div>
+    <div class="registration-section-title ui-field-full"><strong>Asset details</strong><span>Asset codes and serial numbers can be generated automatically. Purchased details are filled from the selected purchase.</span></div>
     <div data-asset-code-field>
         <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" :placeholder="'Auto: '.$nextAssetCode" :hint="'Leave blank to use '.$nextAssetCode.', or type your own code.'" />
     </div>
@@ -167,14 +167,14 @@
     <div data-standalone-purchase-field><x-form.brand-picker name="brand_id" :value="old('brand_id')" :brands="$brands" /></div>
     <div data-standalone-purchase-field><x-form.field scope="register-asset" name="model" label="Model" maxlength="255" placeholder="e.g. Latitude 5440" /></div>
     <div data-single-serial-field>
-        <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
+        <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" :placeholder="'Auto: '.$nextSerialNumber" hint="Leave blank to generate a unique serial number, or enter a manufacturer serial number. Preview may change before saving." />
     </div>
-    <div @class(['ui-field', 'ui-field-full', 'has-error' => old('_dialog') === 'register-asset' && $errors->has('registration_serial_numbers')]) data-batch-serial-field hidden>
+    <div @class(['ui-field', 'ui-field-full', 'has-error' => old('_dialog') === 'register-asset' && $errors->hasAny(['registration_serial_numbers', 'serial_number'])]) data-batch-serial-field hidden>
         <label class="ui-label" for="register-serial-numbers">Serial numbers</label>
         <textarea class="ui-control" id="register-serial-numbers" name="registration_serial_numbers" rows="4" maxlength="256000" disabled aria-describedby="register-serial-numbers-hint">{{ old('_dialog') === 'register-asset' ? old('registration_serial_numbers') : '' }}</textarea>
-        <p class="ui-hint" id="register-serial-numbers-hint">Enter one serial number per line, in the same order as the items. Leave empty if serial numbers do not apply.</p>
-        @if (old('_dialog') === 'register-asset' && $errors->has('registration_serial_numbers'))
-            <p class="ui-error">{{ $errors->first('registration_serial_numbers') }}</p>
+        <p class="ui-hint" id="register-serial-numbers-hint">Enter one serial number per line, in the same order as the items. Leave empty to generate a unique serial number for every item. Preview numbers may change before saving.</p>
+        @if (old('_dialog') === 'register-asset' && $errors->hasAny(['registration_serial_numbers', 'serial_number']))
+            <p class="ui-error">{{ $errors->first('registration_serial_numbers') ?: $errors->first('serial_number') }}</p>
         @endif
     </div>
     <div class="ui-field ui-field-full" data-batch-unit-details hidden><label class="ui-label">Individual unit details</label><p class="ui-hint">Set a location and condition for each registered unit. Serial numbers follow the same order.</p><div class="registration-unit-list" data-unit-list></div></div>
@@ -315,6 +315,13 @@
             singleSerialField.disabled = !single;
             batchSerialWrapper.hidden = !batch;
             batchSerialField.disabled = !batch;
+            const serialMatch = (form.dataset.nextSerialNumber || '').match(/^(.*?)(\d+)$/);
+            if (serialMatch) {
+                const count = Math.min(Number(quantityField.value || 1), 5);
+                batchSerialField.placeholder = Array.from({ length: count }, (_, index) =>
+                    `Auto: ${serialMatch[1]}${String(Number(serialMatch[2]) + index).padStart(serialMatch[2].length, '0')}`
+                ).join('\n') + (Number(quantityField.value) > 5 ? '\nand more' : '');
+            }
             unitWrapper.hidden = !batch;
             if (batch) {
                 const count = Math.min(Number(quantityField.value || 1), remaining);

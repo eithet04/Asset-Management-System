@@ -37,9 +37,9 @@
                 @forelse ($assets as $asset)
                     @php($department = $asset->currentEmployee?->department?->name ?? $asset->currentAssignment?->department?->name)
                     <tr>
-                        <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->can_view_sensitive_details && $asset->serial_number ? ' · SN '.$asset->serial_number : '')" /></td>
+                        <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->can_view_sensitive_details && $asset->serial_number ? ' · '.$asset->serial_number : '')" /></td>
                         <td>{{ $asset->category?->name ?? '—' }}</td>
-                        <td><span class="ui-cell-main">{{ $asset->can_view_current_holder && $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : '—' }}</span>@if ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
+                        <td><span class="ui-cell-main">{{ $asset->currentAssignment?->assignment_type === 'location' ? ($asset->currentAssignment->location?->name ?? '—') : ($asset->can_view_current_holder && $asset->currentEmployee ? trim($asset->currentEmployee->first_name.' '.$asset->currentEmployee->last_name) : '—') }}</span>@if ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
                         <td>{{ $asset->location?->name ?? '—' }}</td>
                         <td><x-badge :status="$asset->display_status" /><span class="ui-cell-sub">Condition: {{ ucfirst(str_replace('_', ' ', $asset->condition)) }}</span></td>
                         <td class="ui-col-actions"><a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('it.assets.show', $asset) }}">Inspect</a></td>

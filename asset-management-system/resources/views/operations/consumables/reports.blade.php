@@ -16,7 +16,7 @@
                 <label class="ui-field"><span class="ui-label">From date</span><input class="ui-control" type="date" name="from" value="{{ $filters['from'] ?? '' }}" data-consumable-report-date></label>
                 <label class="ui-field"><span class="ui-label">To date</span><input class="ui-control" type="date" name="to" value="{{ $filters['to'] ?? '' }}" data-consumable-report-date></label>
                 <button class="ui-btn ui-btn-primary" type="submit">View report</button>
-                <button class="ui-btn ui-btn-secondary" type="submit" name="export" value="csv">Export CSV</button>
+                <button class="ui-btn ui-btn-secondary" type="submit" name="export" value="pdf">Export PDF</button>
             </div>
             <p class="consumable-report-filter-hint" data-consumable-report-hint>{{ $stockReport ? 'Stock and value reports show the current balance. Date filters apply to transaction reports.' : 'Showing recorded transactions within the selected dates.' }}</p>
         </form>

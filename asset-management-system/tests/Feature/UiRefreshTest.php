@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Asset;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Employee;
+use App\Models\Location;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\ActivityText;
@@ -147,6 +149,20 @@ class UiRefreshTest extends TestCase
                 ? $page->assertSee('Save profile')
                 : $page->assertDontSee('Save profile')->assertSee('An administrator manages your account.');
         }
+    }
+
+    public function test_read_only_profile_shows_the_users_assigned_location(): void
+    {
+        $user = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $location = Location::query()->create(['name' => 'Main office']);
+        Employee::createForUser($user)->update(['location_id' => $location->id]);
+
+        $this->actingAs($user)->get(route('account'))
+            ->assertOk()
+            ->assertSeeText('Personal information')
+            ->assertSeeText('Location')
+            ->assertSeeText('Main office')
+            ->assertDontSee('<dt>Department</dt>', false);
     }
 
     public function test_the_bell_shows_unread_notifications(): void

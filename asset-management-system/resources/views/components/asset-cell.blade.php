@@ -3,7 +3,7 @@
     The icon comes from the category (App\Support\AssetIcon), so load `category` with the asset.
 
     <x-asset-cell :asset="$asset" />
-    <x-asset-cell :asset="$asset" :sub="$asset->asset_code.' · SN '.$asset->serial_number" />
+    <x-asset-cell :asset="$asset" :sub="$asset->asset_code.' · '.$asset->serial_number" />
 --}}
 @props([
     'asset',

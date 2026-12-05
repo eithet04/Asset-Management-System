@@ -46,12 +46,22 @@ class AssetLifecycleDemonstrationTest extends TestCase
 
         $this->post(route('operations.assets.store'), [
             'purchase_record_id' => $purchase->id,
+            'registration_quantity' => 2,
+            'registration_serial_numbers' => "DUPLICATE\nduplicate",
+            'condition' => 'good',
+            'status' => 'available',
+        ])->assertSessionHasErrors('registration_serial_numbers');
+        $this->assertSame(0, Asset::query()->count());
+
+        $this->post(route('operations.assets.store'), [
+            'purchase_record_id' => $purchase->id,
             'registration_quantity' => 3,
             'condition' => 'good',
             'status' => 'available',
         ])->assertSessionHasNoErrors();
         $assets = Asset::query()->where('purchase_record_id', $purchase->id)->orderBy('id')->get();
         $this->assertCount(3, $assets);
+        $this->assertSame(['SN-1', 'SN-2', 'SN-3'], $assets->pluck('serial_number')->all());
         $this->assertSame(2, $purchase->remainingToRegister());
         foreach (['name', 'brand', 'brand_id', 'model'] as $column) {
             $this->assertFalse(Schema::hasColumn('assets', $column));

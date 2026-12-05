@@ -18,22 +18,65 @@ class AdminManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_can_filter_users_by_search_role_department_and_access(): void
+    public function test_admin_can_filter_users_by_search_role_location_and_access(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $role = Role::query()->firstOrCreate(['slug' => User::ROLE_EMPLOYEE], ['name' => 'Employee']);
-        $department = Department::query()->create(['code' => 'FILTER-USERS', 'name' => 'Filter users']);
+        $location = Location::query()->create(['name' => 'Filter users location']);
         $target = User::factory()->create(['role_id' => $role->id, 'name' => 'Nora Filter', 'email' => 'nora.filter@gmail.com', 'is_active' => false]);
-        Employee::createForUser($target)->update(['employee_code' => 'FILTER-001', 'department_id' => $department->id]);
+        Employee::createForUser($target)->update(['employee_code' => 'FILTER-001', 'location_id' => $location->id]);
         $other = User::factory()->create(['role_id' => $role->id, 'name' => 'Other Person', 'is_active' => true]);
+        $otherLocation = Location::query()->create(['name' => 'Other location']);
+        $sameSearch = User::factory()->create(['role_id' => $role->id, 'name' => 'Nora Elsewhere', 'is_active' => false]);
+        Employee::createForUser($sameSearch)->update(['employee_code' => 'FILTER-002', 'location_id' => $otherLocation->id]);
         $this->actingAs($admin)->get(route('admin.users', [
             'q' => 'filter-001', 'role_id' => $role->id,
-            'department_id' => $department->id, 'access' => 'inactive',
-        ]))->assertOk()->assertSeeText('Nora Filter')->assertDontSeeText('Other Person')
+            'location_id' => $location->id, 'access' => 'inactive',
+        ]))->assertOk()->assertSeeText('Nora Filter')->assertDontSeeText('Nora Elsewhere')->assertDontSeeText('Other Person')
+            ->assertSeeText('Filter users location')
+            ->assertSee('<th>Location</th>', false)
+            ->assertDontSee('<th>Department</th>', false)
+            ->assertSee('name="location_id"', false)
             ->assertSee('name="access"', false)
             ->assertViewHas('users', fn ($users) => $users->count() === 1 && $users->first()->is($target));
         $this->get(route('admin.users', ['access' => 'active']))->assertOk()
             ->assertViewHas('users', fn ($users) => $users->contains('id', $admin->id) && $users->contains('id', $other->id) && ! $users->contains('id', $target->id));
+    }
+
+    public function test_user_forms_assign_and_update_location(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $role = Role::query()->firstOrCreate(['slug' => User::ROLE_EMPLOYEE], ['name' => 'Employee']);
+        $first = Location::query()->create(['name' => 'First office']);
+        $second = Location::query()->create(['name' => 'Second office']);
+
+        $this->actingAs($admin)->get(route('admin.users'))
+            ->assertOk()
+            ->assertSee('id="field-add-user-location-id"', false)
+            ->assertDontSee('id="field-add-user-department-id"', false);
+
+        $this->post(route('admin.users.store'), [
+            'name' => 'Location User',
+            'email' => 'location.user@gmail.com',
+            'role_id' => $role->id,
+            'location_id' => $first->id,
+            'password' => 'Secure-password1!',
+            'password_confirmation' => 'Secure-password1!',
+        ])->assertRedirect(route('admin.users'))->assertSessionHasNoErrors();
+
+        $user = User::query()->where('email', 'location.user@gmail.com')->firstOrFail();
+        $this->assertSame($first->id, $user->employee?->location_id);
+        $this->get(route('admin.users'))
+            ->assertSee('id="field-edit-user-'.$user->id.'-location-id"', false)
+            ->assertDontSee('id="field-edit-user-'.$user->id.'-department-id"', false);
+
+        $this->put(route('admin.users.update', $user), [
+            'role_id' => $role->id,
+            'is_active' => '1',
+            'location_id' => $second->id,
+        ])->assertRedirect(route('admin.users'))->assertSessionHasNoErrors();
+
+        $this->assertSame($second->id, $user->employee->fresh()->location_id);
     }
 
     public function test_each_management_link_opens_a_page_with_only_its_section(): void
@@ -54,6 +97,9 @@ class AdminManagementTest extends TestCase
                 ->assertSee('data-nav-group="administration"', false)
                 ->assertDontSeeText($absentContent);
         }
+
+        $this->actingAs($admin)->get(route('admin.users'))
+            ->assertDontSee('href="'.route('admin.departments').'"', false);
 
         // Phase 3: Categories and Maintenance were merged into the operations pages.
         $this->actingAs($admin)->get(route('admin.categories'))->assertRedirect(route('operations.categories'));

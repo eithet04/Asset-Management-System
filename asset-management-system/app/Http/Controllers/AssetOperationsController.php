@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Assets\GenerateAssetCode;
+use App\Actions\Assets\GenerateSerialNumber;
 use App\Actions\Assets\RegisterAsset;
 use App\Models\Asset;
 use App\Models\AssetActivity;
@@ -137,7 +138,7 @@ class AssetOperationsController extends Controller
         $assignmentFilters = $section === 'assignments'
             ? $request->validate([
                 'asset_id' => ['nullable', 'integer', 'exists:assets,id'],
-                'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+                'location_id' => ['nullable', 'integer', 'exists:locations,id'],
                 'category_id' => ['nullable', 'integer', 'exists:items,id'],
                 'status' => ['nullable', Rule::in(['active', 'returned', 'transferred', 'closed'])],
             ]) : [];
@@ -147,8 +148,10 @@ class AssetOperationsController extends Controller
         $data = match ($section) {
             'assignments' => [
                 'assignmentAssets' => $this->departmentAssetQuery($request->user())->orderBy('asset_code')->get(['id', 'asset_code', 'catalog_item_id']),
-                'assignmentDepartments' => Department::query()->where('is_active', true)
-                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereKey($this->departmentId($request->user())))
+                'assignmentLocations' => Location::query()
+                    ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where(fn (Builder $locations) => $locations
+                        ->where('department_id', $this->departmentId($request->user()))
+                        ->orWhereHas('employees', fn (Builder $employees) => $employees->where('department_id', $this->departmentId($request->user())))))
                     ->orderBy('name')->get(),
                 'assignmentCategories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
                 'assignmentFilters' => $assignmentFilters,
@@ -165,7 +168,9 @@ class AssetOperationsController extends Controller
                 'assignments' => AssetAssignment::query()->with(['asset.category', 'employee', 'location.department', 'employee.department', 'assignedBy', 'assetReturn', 'previousAssignment.employee', 'previousAssignment.location', 'nextAssignments.employee', 'nextAssignments.location'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
                     ->when($assignmentFilters['asset_id'] ?? null, fn (Builder $query, int $assetId) => $query->where('asset_id', $assetId))
-                    ->when($assignmentFilters['department_id'] ?? null, fn (Builder $query, int $departmentId) => $query->forDepartment($departmentId))
+                    ->when($assignmentFilters['location_id'] ?? null, fn (Builder $query, int $locationId) => $query->where(fn (Builder $matches) => $matches
+                        ->where('location_id', $locationId)
+                        ->orWhereHas('employee', fn (Builder $employee) => $employee->where('location_id', $locationId))))
                     ->when($assignmentFilters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->whereHas('asset', fn (Builder $asset) => $asset->where('category_id', $categoryId)))
                     ->when($assignmentFilters['status'] ?? null, function (Builder $query, string $status): void {
                         match ($status) {
@@ -194,7 +199,7 @@ class AssetOperationsController extends Controller
             'transfers' => ['employees' => $this->activeEmployees($request->user())->get(), ...$transfersData()],
             'status' => [
                 'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
-                'assets' => Asset::query()->with(['category', 'location', 'currentEmployee.user'])
+                'assets' => Asset::query()->with(['category', 'location', 'currentEmployee.user', 'currentAssignment.location'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('id', $this->departmentAssetIds($request->user())))
                     ->when($statusFilters['q'] ?? null, function (Builder $query, string $search): void {
                         $search = '%'.mb_strtolower($search).'%';
@@ -391,6 +396,7 @@ class AssetOperationsController extends Controller
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(),
             'filters' => $filters,
             'nextAssetCode' => $generateAssetCode->next(),
+            'nextSerialNumber' => app(GenerateSerialNumber::class)->next(),
         ]);
     }
 
@@ -521,10 +527,10 @@ class AssetOperationsController extends Controller
                 : array_map('trim', preg_split('/\R/', $serialText) ?: []);
             if (count($serialNumbers) !== $registrationQuantity || in_array('', $serialNumbers, true)) {
                 throw ValidationException::withMessages([
-                    'registration_serial_numbers' => "Enter exactly {$registrationQuantity} non-empty serial numbers, one per line, or leave the field empty if serial numbers do not apply.",
+                    'registration_serial_numbers' => "Enter exactly {$registrationQuantity} non-empty serial numbers, one per line, or leave the field empty to generate unique serial numbers automatically.",
                 ]);
             }
-            $providedSerials = array_values(array_filter($serialNumbers));
+            $providedSerials = array_values(array_filter($serialNumbers, fn ($serial) => $serial !== null && $serial !== ''));
             if (count(array_unique(array_map('mb_strtolower', $providedSerials))) !== count($providedSerials)) {
                 throw ValidationException::withMessages([
                     'registration_serial_numbers' => 'Each serial number must be unique.',
