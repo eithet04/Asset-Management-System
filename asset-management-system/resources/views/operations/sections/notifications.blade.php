@@ -16,6 +16,31 @@
 
 <x-flash-messages />
 
+@if ($role === 'admin')
+    <details class="support-inbox-toggle">
+        <summary class="ui-btn ui-btn-secondary"><x-icon name="inbox" /> Support inbox <span class="ui-count">{{ $openSupportCount }}</span></summary>
+        <x-card title="Support inbox" :description="$openSupportCount.' open conversations'">
+            <x-slot:actions><a class="ui-link" href="{{ route('support.index') }}">View all messages</a></x-slot:actions>
+            <ul class="ui-feed">
+                @forelse ($supportConversations as $conversation)
+                    <li class="support-message-row"><a class="support-message-link" href="{{ route('support.show', $conversation) }}"><span>
+                        <strong>{{ $conversation->subject }}</strong>
+                        <span class="ui-cell-sub">{{ $conversation->name }} · {{ $conversation->email }}</span>
+                        <span class="ui-cell-sub">{{ \Illuminate\Support\Str::limit($conversation->messages->last()?->body, 160) }}</span>
+                    </span>
+                            <x-badge :status="$conversation->status" style="width: fit-content; flex: none" />
+                        </a>
+                    </li>
+                @empty
+                    <li>No support messages yet.</li>
+                @endforelse
+            </ul>
+        </x-card>
+    </details>
+@endif
+
+
+
 <x-table caption="Notifications">
     <thead><tr><th>Notification</th><th>Date</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>

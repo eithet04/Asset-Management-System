@@ -269,6 +269,12 @@ class AssetOperationsController extends Controller
                     ->latest()->paginate(20),
             ],
             'notifications' => [
+                'supportConversations' => $request->user()->role?->slug === User::ROLE_ADMIN
+                    ? \App\Models\SupportConversation::query()->with('messages')->latest('updated_at')->limit(5)->get()
+                    : collect(),
+                'openSupportCount' => $request->user()->role?->slug === User::ROLE_ADMIN
+                    ? \App\Models\SupportConversation::query()->where('status', 'open')->count()
+                    : 0,
                 'notifications' => $request->user()->notifications()->latest()->paginate(30),
                 'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
             ],

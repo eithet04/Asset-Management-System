@@ -125,7 +125,7 @@ class BusinessRuleFeedbackTest extends TestCase
             ->assertDontSeeText('Privacy Policy')
             ->assertDontSeeText('Terms of Service');
 
-        $this->get(route('about'))->assertOk()->assertSeeText('About Axora')->assertDontSeeText('Contact support');
+        $this->get(route('about'))->assertOk()->assertSeeText('A clearer view of your company assets.')->assertSeeText('Contact support');
 
         CompanySetting::query()->create(['id' => 1, 'contact_email' => 'support@gmail.com']);
 
@@ -133,7 +133,7 @@ class BusinessRuleFeedbackTest extends TestCase
 
         $this->get(route('about'))
             ->assertOk()
-            ->assertSee('href="mailto:support@gmail.com"', false);
+            ->assertSee('href="'.route('support.index').'"', false);
     }
 
     private function createUserWithRole(string $slug): User

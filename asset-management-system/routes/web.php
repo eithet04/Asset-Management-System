@@ -27,6 +27,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
 Route::get('/about', [AuthenticationController::class, 'about'])->name('about');
+Route::get('/support', [\App\Http\Controllers\SupportController::class, 'index'])->name('support.index');
+Route::post('/support', [\App\Http\Controllers\SupportController::class, 'store'])->middleware('throttle:5,1')->name('support.store');
+Route::get('/support/{conversation}', [\App\Http\Controllers\SupportController::class, 'show'])->name('support.show');
+Route::post('/support/{conversation}/reply', [\App\Http\Controllers\SupportController::class, 'reply'])->middleware('throttle:15,1')->name('support.reply');
+Route::patch('/support/{conversation}/status', [\App\Http\Controllers\SupportController::class, 'status'])->middleware(['auth', 'role:admin'])->name('support.status');
 
 Route::middleware('auth')->get('/operations/my-consumables', MyConsumablesController::class)->name('operations.my-consumables');
 

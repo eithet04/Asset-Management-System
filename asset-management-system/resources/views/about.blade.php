@@ -60,8 +60,6 @@
             <h2 id="support-title">Need a hand?</h2>
             <p>Contact your administrator for account access or help with asset records.</p>
         </div>
-        @if ($supportEmail)
-            <a class="ui-btn ui-btn-secondary" href="mailto:{{ $supportEmail }}">Contact support</a>
-        @endif
+        <a class="ui-btn ui-btn-secondary" href="{{ route('support.index') }}">Contact support</a>
     </section>
 </x-layouts.auth>

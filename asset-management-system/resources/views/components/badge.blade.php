@@ -10,7 +10,7 @@
 
 @php
     $statusTones = [
-        'available' => 'success', 'active' => 'success', 'completed' => 'success', 'good' => 'success',
+        'available' => 'success', 'active' => 'success', 'completed' => 'success', 'good' => 'success', 'open' => 'success',
         'fulfilled' => 'success', 'verified' => 'success', 'found' => 'success',
         'assigned' => 'primary', 'in_use' => 'primary',
         'pending' => 'warning', 'requested' => 'warning', 'reported' => 'warning', 'approved' => 'info', 'awaiting_receipt' => 'warning', 'under_maintenance' => 'warning', 'fair' => 'warning', 'expiring' => 'warning',
@@ -22,4 +22,4 @@
     $resolvedTone = $tone ?? ($key !== null ? ($statusTones[$key] ?? 'neutral') : 'neutral');
 @endphp
 
-<span {{ $attributes->merge(['class' => 'ui-badge ui-tone-'.$resolvedTone]) }}>{{ $slot->isEmpty() && $key !== null ? ucfirst(str_replace('_', ' ', $key)) : $slot }}</span>
+<span {{ $attributes->merge(['class' => 'ui-badge ui-tone-'.$resolvedTone, 'data-status' => $key]) }}>{{ $slot->isEmpty() && $key !== null ? ucfirst(str_replace('_', ' ', $key)) : $slot }}</span>
