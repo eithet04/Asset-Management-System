@@ -51,14 +51,15 @@
 
 <x-card title="Return history" description="Every recorded return, newest first." id="return-history" data-tab-panel role="tabpanel" aria-labelledby="tab-return-history">
     <x-table caption="Return history">
-        <thead><tr><th>Asset</th><th>Previous holder</th><th>Returned</th><th>Return location</th><th>Condition</th><th>Next status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Asset</th><th>Previous holder</th><th>Return destination</th><th>Recorded by</th><th>Returned</th><th>Condition</th><th>Next status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
             @forelse ($returns as $return)
                 <tr>
                     <td><span class="ui-cell-main">{{ $return->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $return->asset?->asset_code }}</span></td>
-                    <td>{{ $formatName($return->assetAssignment?->employee) ?? '—' }}</td>
-                    <td><span class="ui-cell-main">{{ $return->returned_at?->format('M j, Y') }}</span><span class="ui-cell-sub">received by {{ $return->receivedBy?->name ?? '—' }}</span></td>
-                    <td>{{ $return->returnLocation?->name ?? '?' }}</td>
+                    <td>{{ $return->assetAssignment?->location?->name ?? $formatName($return->assetAssignment?->employee) ?? '—' }}</td>
+                    <td>{{ $return->returnLocation?->name ?? '—' }}</td>
+                    <td>{{ $return->receivedBy?->name ?? '—' }}</td>
+                    <td>{{ $return->returned_at?->format('M j, Y') }}</td>
                     <td><x-badge :status="$return->returned_condition" /></td>
                     <td><x-badge :status="$return->next_status" /></td>
                     <td class="ui-col-actions">
@@ -71,7 +72,7 @@
                     </td>
                 </tr>
             @empty
-                <x-table.empty colspan="7" title="No asset returns have been recorded." />
+                <x-table.empty colspan="8" title="No asset returns have been recorded." />
             @endforelse
         </tbody>
         <x-slot:footer>{{ $returns->links() }}</x-slot:footer>

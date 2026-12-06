@@ -43,7 +43,7 @@
     </x-alert>
 @endif
 
-<x-table caption="Assets">
+<x-table caption="Assets" :id="session('edited_asset_id') && ! $assets->contains('id', session('edited_asset_id')) ? 'asset-row-'.session('edited_asset_id') : null">
     <x-slot:toolbar>
         @php
             $moreActive = collect(['department_id', 'location_id', 'condition'])->filter(fn ($key) => filled($filters[$key] ?? null))->count();
@@ -73,7 +73,7 @@
                     ? $activeAssignment->location?->name
                     : ($formatName($asset->currentEmployee) ?? '—');
             @endphp
-            <tr>
+            <tr id="asset-row-{{ $asset->id }}">
                 <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->serial_number ? ' · '.$asset->serial_number : '')" /></td>
                 <td><span class="ui-cell-main">{{ $asset->category?->name ?? '—' }}</span>@if ($asset->brand || $asset->model)<span class="ui-cell-sub">{{ collect([$asset->brand, $asset->model])->filter()->implode(' ') }}</span>@endif</td>
                 <td><span class="ui-cell-main">{{ $holderName }}</span>@if ($activeAssignment)<span class="ui-cell-sub">{{ ucfirst($activeAssignment->assignment_type ?? 'employee') }}</span>@elseif ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
@@ -377,7 +377,7 @@
 {{-- Edit, one dialog per row --}}
 @foreach ($assets as $asset)
     @php($scope = 'edit-asset-'.$asset->id)
-    <x-dialog-form :id="$scope" title="Edit asset" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.assets.update', $asset)" method="PUT" size="lg">
+    <x-dialog-form :id="$scope" title="Edit asset" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.assets.update', ['asset' => $asset, 'list' => [...$filters, 'page' => $assets->currentPage()]])" method="PUT" size="lg">
         <x-form.field :scope="$scope" name="asset_code" label="Asset code" :value="$asset->asset_code" required maxlength="255" />
         <x-form.field :scope="$scope" name="name" label="Asset name" :value="$asset->name" required maxlength="255" />
         <x-form.field :scope="$scope" name="category_id" label="Item" type="select" :options="$categoryOptions" :value="$asset->category_id" required />

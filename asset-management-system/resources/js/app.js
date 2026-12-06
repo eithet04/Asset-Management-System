@@ -1,5 +1,70 @@
 import './shell';
 
+const headlineSpotlight = document.querySelector('[data-headline-spotlight]');
+headlineSpotlight?.addEventListener('pointermove', (event) => {
+    const bounds = headlineSpotlight.getBoundingClientRect();
+    headlineSpotlight.style.setProperty('--headline-x', `${event.clientX - bounds.left}px`);
+    headlineSpotlight.style.setProperty('--headline-y', `${event.clientY - bounds.top}px`);
+    headlineSpotlight.setAttribute('data-spotlight-active', '');
+});
+headlineSpotlight?.addEventListener('pointerleave', () => {
+    headlineSpotlight.removeAttribute('data-spotlight-active');
+    headlineSpotlight.style.removeProperty('--headline-x');
+    headlineSpotlight.style.removeProperty('--headline-y');
+});
+
+const authIconLights = document.querySelector('[data-auth-icon-lights]');
+const authEffectPreview = document.querySelector('[data-auth-effect-preview]');
+
+if (authIconLights && authEffectPreview) {
+    const choices = authEffectPreview.querySelectorAll('[data-effect-choice]');
+    choices.forEach((choice) => {
+        choice.addEventListener('click', () => {
+            authIconLights.dataset.effect = choice.dataset.effectChoice;
+            choices.forEach((option) => option.setAttribute('aria-pressed', String(option === choice)));
+        });
+    });
+}
+
+authIconLights?.querySelectorAll('button').forEach((button) => {
+    const resetPress = () => button.classList.remove('is-pressing');
+
+    function setEffectPosition(event) {
+        const bounds = button.getBoundingClientRect();
+        const x = event.clientX - bounds.left;
+        const y = event.clientY - bounds.top;
+        button.style.setProperty('--effect-x', `${x}px`);
+        button.style.setProperty('--effect-y', `${y}px`);
+        if (authIconLights.dataset.effect === 'magnet') {
+            button.style.setProperty('--magnet-x', `${(x - bounds.width / 2) * 0.22}px`);
+            button.style.setProperty('--magnet-y', `${(y - bounds.height / 2) * 0.22}px`);
+        }
+    }
+
+    button.addEventListener('pointermove', (event) => {
+        if (['spotlight', 'magnet'].includes(authIconLights.dataset.effect)) setEffectPosition(event);
+    });
+    button.addEventListener('click', (event) => {
+        if (authIconLights.dataset.effect === 'ripple' && event.detail > 0) setEffectPosition(event);
+        resetPress();
+        void button.offsetWidth;
+        button.classList.add('is-pressing');
+    });
+    function resetEffect() {
+        resetPress();
+        button.style.removeProperty('--effect-x');
+        button.style.removeProperty('--effect-y');
+        button.style.removeProperty('--magnet-x');
+        button.style.removeProperty('--magnet-y');
+    }
+
+    button.addEventListener('pointerleave', resetEffect);
+    button.addEventListener('blur', resetEffect);
+    button.addEventListener('animationend', (event) => {
+        if (event.animationName !== 'auth-icon-draw') resetPress();
+    });
+});
+
 document.addEventListener('focusin', async (event) => {
     if (!event.target.matches('[data-brand-search]')) return;
     const picker = event.target.closest('[data-brand-picker]');

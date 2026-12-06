@@ -311,16 +311,18 @@ class AssetStateRulesTest extends TestCase
         $this->post(route('operations.returns.store', $assignment), $payload)->assertSessionHas('error');
         $this->assertSame(1, $asset->returns()->count());
         $this->assertFalse(Asset::query()->assignable()->whereKey($asset->id)->exists());
+        $this->get(route('operations.assignments'))->assertOk()
+            ->assertSeeInOrder(['Previous holder', 'Return destination', 'Recorded by', $from->name, $storage->name, $controller->name]);
     }
 
     public function test_csv_import_accepts_available_damaged_and_maintenance_conditions(): void
     {
         $admin = $this->actor();
         $category = Category::query()->create(['code' => 'CSV-STATE', 'name' => 'Import item']);
-        $headers = ['Asset', 'Asset code', 'Item', 'Serial number', 'Location', 'Purchase Date', 'Purchase Cost', 'Warranty expiry', 'Condition', 'Status'];
+        $headers = ['Asset', 'Asset code', 'Item', 'Serial number', 'Location', 'Purchase Date', 'Purchase Cost', 'Condition', 'Status'];
         $rows = [
-            ['CSV damaged', 'CSV-DAMAGE', $category->name, '', '', '', '100', '', 'Damaged', 'Available'],
-            ['CSV repair', 'CSV-MAINT', $category->name, '', '', '', '100', '', 'Under maintenance', 'Available'],
+            ['CSV damaged', 'CSV-DAMAGE', $category->name, '', '', '', '100', 'Damaged', 'Available'],
+            ['CSV repair', 'CSV-MAINT', $category->name, '', '', '', '100', 'Under maintenance', 'Available'],
         ];
         $content = implode(',', $headers)."\n".implode(',', $rows[0])."\n".implode(',', $rows[1])."\n";
         $file = UploadedFile::fake()->createWithContent('asset-state.csv', $content);

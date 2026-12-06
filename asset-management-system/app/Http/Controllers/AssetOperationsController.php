@@ -110,8 +110,8 @@ class AssetOperationsController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'requester_role' => ['nullable', Rule::in([User::ROLE_EMPLOYEE, User::ROLE_DEPARTMENT_MANAGER])],
-            'category_id' => ['nullable', 'integer', 'exists:items,id'],
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'fulfilled', 'cancelled'])],
+            'request_category_id' => ['nullable', 'integer', 'exists:items,id'],
+            'request_status' => ['nullable', Rule::in(['pending', 'approved', 'fulfilled', 'cancelled'])],
         ]) : [];
 
         $transfersData = fn (): array => [
@@ -184,7 +184,7 @@ class AssetOperationsController extends Controller
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'location.department', 'employee.department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
-                'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'returnLocation', 'receivedBy'])
+                'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'assetAssignment.location', 'returnLocation', 'receivedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->forDepartment($this->departmentId($request->user()))))
                     ->latest('returned_at')->paginate(15, ['*'], 'returns_page')->withQueryString()->fragment('return-history'),
             ],
@@ -192,7 +192,7 @@ class AssetOperationsController extends Controller
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee.department', 'location.department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
-                'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'returnLocation', 'receivedBy'])
+                'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'assetAssignment.location', 'returnLocation', 'receivedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->forDepartment($this->departmentId($request->user()))))
                     ->latest('returned_at')->paginate(15),
             ],
@@ -745,7 +745,24 @@ class AssetOperationsController extends Controller
             ]);
         });
 
-        return to_route('operations.assets')->with('status', 'Asset details updated.');
+        return $this->redirectAfterAssetEdit($request, $asset, 'operations.assets', 'Asset details updated.');
+    }
+
+    private function redirectAfterAssetEdit(Request $request, Asset $asset, string $route, string $message): RedirectResponse
+    {
+        $list = $request->query('list');
+        if (! is_array($list) || ! isset($list['page'])) {
+            return to_route($route)->with('status', $message);
+        }
+
+        $filters = array_intersect_key($list, array_flip([
+            'q', 'category_id', 'brand_id', 'department_id', 'location_id', 'condition', 'status', 'page',
+        ]));
+
+        return to_route($route, array_filter($filters, 'is_scalar'))
+            ->with('status', $message)
+            ->with('edited_asset_id', $asset->id)
+            ->withFragment('asset-row-'.$asset->id);
     }
 
     private function authorizeAssetRegistry(User $user): void
@@ -1222,7 +1239,7 @@ class AssetOperationsController extends Controller
             ]);
         });
 
-        return to_route('operations.status')->with('status', 'Asset condition updated.');
+        return $this->redirectAfterAssetEdit($request, $asset, 'operations.status', 'Asset condition updated.');
     }
 
     public function storePurchase(Request $request): RedirectResponse
@@ -2480,8 +2497,8 @@ class AssetOperationsController extends Controller
             })
             ->when($filters['department_id'] ?? null, fn (Builder $query, int $departmentId) => $query->where('department_id', $departmentId))
             ->when($filters['requester_role'] ?? null, fn (Builder $query, string $role) => $query->whereHas('requester.role', fn (Builder $roleQuery) => $roleQuery->where('slug', $role)))
-            ->when($filters['category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->where('category_id', $categoryId))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status));
+            ->when($filters['request_category_id'] ?? null, fn (Builder $query, int $categoryId) => $query->where('category_id', $categoryId))
+            ->when($filters['request_status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
     }
 
     private function authorizeRequestManagement(User $user): void
@@ -2585,7 +2602,17 @@ class AssetOperationsController extends Controller
         $this->authorizeSection($request->user(), $section);
         session()->reflash();
 
-        return redirect()->to(route('operations.assignments', $request->query()).'#'.$section);
+        $filters = $request->query();
+        if ($section === 'requests') {
+            foreach (['status', 'category_id'] as $field) {
+                if (array_key_exists($field, $filters)) {
+                    $filters['request_'.$field] ??= $filters[$field];
+                    unset($filters[$field]);
+                }
+            }
+        }
+
+        return redirect()->to(route('operations.assignments', $filters).'#'.$section);
     }
 
     private function canOpenSection(User $user, string $section): bool

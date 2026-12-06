@@ -8,11 +8,11 @@ use App\Models\AssetReturn;
 use App\Models\AssetReturnRequest;
 use App\Models\Category;
 use App\Models\Employee;
+use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -24,74 +24,61 @@ class BrokenAssetFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_employee_return_request_is_saved_and_shown_to_the_asset_controller(): void
+    public function test_a_legacy_pending_return_is_visible_to_the_asset_controller(): void
     {
         [$employeeUser, $assignment] = $this->assignedLaptop();
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
-
-        $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
-            'assignment_id' => $assignment->id,
+        $this->legacyReturnRequest($employeeUser, $assignment, [
             'reason_type' => 'damaged',
-            'return_reason' => 'Screen cracked and it will not boot.',
-        ])->assertRedirect(route('employee.dashboard'));
-
-        $this->assertDatabaseHas('asset_return_requests', [
-            'asset_assignment_id' => $assignment->id,
-            'reason_type' => 'damaged',
-            'status' => 'pending',
+            'reason' => 'Screen cracked and it will not boot.',
         ]);
-        $notification = $controller->notifications()->where('data->kind', 'asset_return_request')->first();
-        $this->assertNotNull($notification);
-        $this->assertStringContainsString('Screen cracked', $notification->data['message']);
-
-        $this->actingAs($employeeUser)->get(route('employee.dashboard'))
-            ->assertOk()->assertSeeText('Return requested')->assertSeeText('Cancel request');
 
         $this->actingAs($controller)->get(route('operations.assignments'))
             ->assertOk()->assertSeeText('Damaged or broken')->assertSeeText('Screen cracked and it will not boot.')
             ->assertSeeText('Receive return');
     }
 
-    public function test_employee_cannot_send_a_second_return_request_for_the_same_asset(): void
+    public function test_employee_cannot_return_the_same_assignment_twice(): void
     {
         [$employeeUser, $assignment] = $this->assignedLaptop();
-        $payload = ['assignment_id' => $assignment->id, 'reason_type' => 'no_longer_needed', 'return_reason' => 'I moved to a new role.'];
+        $payload = [
+            'assignment_id' => $assignment->id,
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'good',
+            'return_location_id' => Location::create(['name' => 'Return storeroom'])->id,
+            'next_status' => 'available',
+        ];
 
-        $this->actingAs($employeeUser)->post(route('employee.returns.store'), $payload);
-        $this->actingAs($employeeUser)->from(route('employee.dashboard'))
-            ->post(route('employee.returns.store'), $payload)
-            ->assertRedirect(route('employee.dashboard'))
-            ->assertSessionHas('error');
+        $this->actingAs($employeeUser)->post(route('employee.returns.store'), $payload)
+            ->assertSessionHasNoErrors()->assertRedirect(route('employee.dashboard'));
+        $this->from(route('employee.dashboard'))->post(route('employee.returns.store'), $payload)
+            ->assertRedirect(route('employee.dashboard'))->assertSessionHas('error');
 
-        $this->assertSame(1, AssetReturnRequest::query()->count());
+        $this->assertDatabaseCount('asset_returns', 1);
     }
 
-    public function test_employee_can_cancel_a_pending_return_request(): void
+    public function test_employee_return_requires_a_destination(): void
     {
         [$employeeUser, $assignment] = $this->assignedLaptop();
         $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
-            'assignment_id' => $assignment->id, 'reason_type' => 'other', 'return_reason' => 'Changed my mind later.',
-        ]);
-        $returnRequest = AssetReturnRequest::query()->firstOrFail();
-
-        $this->actingAs($this->userWithRole(User::ROLE_EMPLOYEE))
-            ->post(route('employee.returns.cancel', $returnRequest))->assertForbidden();
-        $this->actingAs($employeeUser)->post(route('employee.returns.cancel', $returnRequest))
-            ->assertRedirect(route('employee.dashboard'));
-
-        $this->assertSame('cancelled', $returnRequest->fresh()->status);
+            'assignment_id' => $assignment->id,
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'good',
+            'next_status' => 'available',
+        ])->assertSessionHasErrors('return_location_id');
+        $this->assertNull($assignment->fresh()->closed_at);
+        $this->assertDatabaseCount('asset_returns', 0);
     }
 
     public function test_recording_the_return_marks_the_request_received_and_undo_reopens_it(): void
     {
         [$employeeUser, $assignment] = $this->assignedLaptop();
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
-        $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
-            'assignment_id' => $assignment->id, 'reason_type' => 'no_longer_needed', 'return_reason' => 'Project finished.',
-        ]);
+        $this->legacyReturnRequest($employeeUser, $assignment);
 
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
+            'return_location_id' => Location::create(['name' => 'Return storeroom'])->id,
             'returned_condition' => 'good',
             'next_status' => 'available',
         ])->assertSessionHasNoErrors();
@@ -107,9 +94,7 @@ class BrokenAssetFlowTest extends TestCase
     public function test_transfer_cancels_a_pending_return_request(): void
     {
         [$employeeUser, $assignment] = $this->assignedLaptop();
-        $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
-            'assignment_id' => $assignment->id, 'reason_type' => 'no_longer_needed', 'return_reason' => 'Give it to my colleague.',
-        ]);
+        $this->legacyReturnRequest($employeeUser, $assignment);
         $colleague = Employee::createForUser($this->userWithRole(User::ROLE_EMPLOYEE));
 
         $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->post(route('operations.transfers.store'), [
@@ -128,15 +113,16 @@ class BrokenAssetFlowTest extends TestCase
         [$employeeUser, $assignment] = $this->assignedLaptop();
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
-        $this->actingAs($employeeUser)->post(route('employee.returns.store'), [
-            'assignment_id' => $assignment->id,
+        Storage::disk('local')->put('legacy-return-photo.jpg', 'test photo');
+        $this->legacyReturnRequest($employeeUser, $assignment, [
             'reason_type' => 'damaged',
-            'return_reason' => 'Screen cracked and it will not boot.',
-            'photo' => UploadedFile::fake()->image('crack.jpg'),
+            'reason' => 'Screen cracked and it will not boot.',
+            'photo_path' => 'legacy-return-photo.jpg',
         ]);
 
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
+            'return_location_id' => Location::create(['name' => 'Return storeroom'])->id,
             'returned_condition' => 'damaged',
             'next_status' => 'send_to_it',
         ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Asset return recorded and a maintenance request was sent for review. The asset shows Damaged.');
@@ -152,7 +138,7 @@ class BrokenAssetFlowTest extends TestCase
         Storage::disk('local')->assertExists($record->attachment_path);
 
         $this->assertSame(0, $technician->notifications()->count(), 'IT is notified only after a technician is assigned.');
-        $this->assertSame(1, $controller->notifications()->where('data->kind', 'maintenance_report')->count());
+        $this->assertSame(1, $controller->notifications()->get()->where('data.kind', 'maintenance_report')->count());
 
         // IT cannot see or download a task until it is forwarded to them personally.
         $this->actingAs($technician)->get(route('operations.maintenance'))->assertOk()->assertDontSeeText('Screen cracked');
@@ -183,12 +169,12 @@ class BrokenAssetFlowTest extends TestCase
         ]);
 
         $record = MaintenanceRecord::query()->firstOrFail();
-        $this->assertSame(1, $technician->notifications()->where('data->kind', 'maintenance_update')->count());
+        $this->assertSame(1, $technician->notifications()->get()->where('data.kind', 'maintenance_update')->count());
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'in_progress',
             'technical_notes' => 'Ordering a new keyboard.',
         ])->assertSessionHasNoErrors();
-        $controllerNotification = $controller->notifications()->where('data->kind', 'maintenance_update')->firstOrFail();
+        $controllerNotification = $controller->notifications()->get()->where('data.kind', 'maintenance_update')->firstOrFail();
         $this->assertSame(route('operations.maintenance'), $controllerNotification->data['url']);
     }
 
@@ -213,6 +199,7 @@ class BrokenAssetFlowTest extends TestCase
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $this->actingAs($controller)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->toDateTimeString(),
+            'return_location_id' => Location::create(['name' => 'Return storeroom'])->id,
             'returned_condition' => 'damaged',
             'next_status' => 'send_to_it',
             'remarks' => 'Battery swollen.',
@@ -421,16 +408,31 @@ class BrokenAssetFlowTest extends TestCase
 
         $this->actingAs($admin)->from(route('admin.users'))
             ->delete(route('admin.users.destroy', $employeeUser))
-            ->assertSessionHas('error', fn (string $message) => str_contains($message, $assignment->asset->asset_code));
+            ->assertSessionHasErrors('is_active');
+        $this->assertStringContainsString($assignment->asset->asset_code, session('errors')->first('is_active'));
         $this->actingAs($admin)->from(route('admin.users'))
             ->put(route('admin.users.update', $employeeUser), ['role_id' => $employeeUser->role_id, 'is_active' => '0'])
-            ->assertSessionHas('error');
+            ->assertSessionHasErrors('is_active');
         $this->assertTrue($employeeUser->fresh()->is_active);
 
         $assignment->update(['closed_at' => now()]);
         $assignment->asset->update(['current_employee_id' => null, 'status' => 'available']);
         $this->actingAs($admin)->delete(route('admin.users.destroy', $employeeUser));
         $this->assertFalse($employeeUser->fresh()->is_active);
+    }
+
+    private function legacyReturnRequest(User $employee, AssetAssignment $assignment, array $attributes = []): AssetReturnRequest
+    {
+        return AssetReturnRequest::create([
+            'asset_assignment_id' => $assignment->id,
+            'asset_id' => $assignment->asset_id,
+            'employee_id' => $assignment->employee_id,
+            'requested_by_user_id' => $employee->id,
+            'reason_type' => 'no_longer_needed',
+            'reason' => 'Project finished.',
+            'status' => 'pending',
+            ...$attributes,
+        ]);
     }
 
     protected function openRepair(Asset $asset, User $technician): MaintenanceRecord

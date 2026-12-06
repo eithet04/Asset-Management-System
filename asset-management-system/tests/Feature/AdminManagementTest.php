@@ -428,7 +428,7 @@ class AdminManagementTest extends TestCase
         $this->assertSame('new.name@gmail.com', $employee->fresh()->email);
         $this->assertDatabaseHas('employees', ['user_id' => $employee->id, 'email' => 'new.name@gmail.com']);
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'old.name@gmail.com']);
-        $this->assertSame(1, $employee->notifications()->where('data->title', 'Sign-in Gmail changed')->count());
+        $this->assertSame(1, $employee->notifications()->get()->where('data.title', 'Sign-in Gmail changed')->count());
 
         // The new address works for signing in.
         auth()->logout();

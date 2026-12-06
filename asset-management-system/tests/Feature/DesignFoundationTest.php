@@ -77,12 +77,12 @@ class DesignFoundationTest extends TestCase
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
-        $this->actingAs($admin)->get(route('operations.purchases'))
+        $this->actingAs($admin)->get(route('operations.assets'))
             ->assertOk()
-            ->assertSee('data-nav-group="purchasing" open>', false)
-            ->assertSee('data-nav-group="assets">', false)
+            ->assertSee('data-nav-group="assets" open>', false)
+            ->assertSee('data-nav-group="daily-operations">', false)
             ->assertSee('data-nav-group="administration">', false)
-            ->assertSeeInOrder(['app-breadcrumb', 'Purchasing', 'Purchases'], false);
+            ->assertSeeInOrder(['app-breadcrumb', 'Assets', 'Asset register'], false);
 
         $html = $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->getContent();
         $this->assertStringNotContainsString('" open>', $html, 'No group should be open on a top-level page.');

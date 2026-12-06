@@ -83,21 +83,37 @@ class AssetOperationsTest extends TestCase
             'new_condition' => 'good',
         ]);
 
-        $this->actingAs($controller)->put(route('operations.assets.update', $asset), [
+        for ($index = 1; $index <= 15; $index++) {
+            Asset::query()->create([
+                'asset_code' => 'CTRL-REG-00-'.$index,
+                'name' => 'Other controller laptop',
+                'category_id' => $category->id,
+                'condition' => 'good',
+                'status' => 'available',
+            ]);
+        }
+
+        $assetList = ['q' => 'CTRL-REG', 'page' => 2];
+        $editAction = route('operations.assets.update', ['asset' => $asset, 'list' => $assetList]);
+        $this->get(route('operations.assets', $assetList))->assertOk()->assertSee('action="'.e($editAction).'"', false);
+
+        $this->put($editAction, [
             'asset_code' => 'CTRL-REG-01',
             'name' => 'Controller laptop updated',
             'category_id' => $category->id,
             'condition' => 'fair',
             'description' => 'Updated device details',
             'remarks' => 'Inspected by asset control',
-        ])->assertRedirect(route('operations.assets'));
+        ])->assertRedirect(route('operations.assets', $assetList).'#asset-row-'.$asset->id);
+
+        $this->get(route('operations.assets', $assetList))->assertOk()->assertSee('id="asset-row-'.$asset->id.'"', false);
 
         $this->assertDatabaseHas('assets', [
             'id' => $asset->id,
-            'name' => 'Controller laptop updated',
             'condition' => 'fair',
             'updated_by' => $controller->id,
         ]);
+        $this->assertSame('Controller laptop updated', $asset->fresh()->name);
         $this->assertDatabaseHas('asset_status_histories', [
             'asset_id' => $asset->id,
             'old_condition' => 'good',
@@ -489,7 +505,7 @@ class AssetOperationsTest extends TestCase
             'status' => 'assigned',
             'current_employee_id' => $employee->id,
         ]);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_assignment')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.kind', 'asset_assignment')->count());
 
         $this->actingAs($employeeUser)->post(route('employee.requests.store'), [
             'category_id' => $category->id,
@@ -520,9 +536,11 @@ class AssetOperationsTest extends TestCase
             'type' => AssetOperationNotification::class,
         ]);
 
+        $destination = Location::create(['name' => 'Return storeroom']);
         $this->actingAs($manager)->post(route('operations.returns.store', $assignment), [
             'returned_at' => now()->format('Y-m-d\TH:i'),
             'returned_condition' => 'fair',
+            'return_location_id' => $destination->id,
             'next_status' => 'available',
             'remarks' => 'Screen is cracked',
         ])->assertRedirect(route('operations.returns'));
@@ -530,6 +548,7 @@ class AssetOperationsTest extends TestCase
         $this->assertDatabaseHas('asset_returns', [
             'asset_assignment_id' => $assignment->id,
             'returned_condition' => 'fair',
+            'return_location_id' => $destination->id,
             'next_status' => 'available',
         ]);
         $this->assertDatabaseHas('assets', [
@@ -541,7 +560,7 @@ class AssetOperationsTest extends TestCase
         $this->actingAs($manager)->get(route('operations.returns'))
             ->assertRedirect(route('operations.assignments').'#returns');
         $this->actingAs($manager)->get(route('operations.assignments'))
-            ->assertOk()->assertSeeText('Return history')->assertSeeText('Edit')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Return history')->assertSeeText('Return storeroom')->assertSeeText('Recorded by')->assertSeeText('Undo');
     }
 
     public function test_employee_request_can_be_approved_and_fulfilled_in_one_step(): void
@@ -586,7 +605,7 @@ class AssetOperationsTest extends TestCase
             'status' => 'assigned',
             'current_employee_id' => $employee->id,
         ]);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_approved')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.kind', 'asset_request_approved')->count());
     }
 
     public function test_asset_can_be_assigned_to_a_location_and_cannot_receive_a_second_active_assignment(): void
@@ -690,7 +709,7 @@ class AssetOperationsTest extends TestCase
             'performed_by_user_id' => $admin->id,
             'remarks' => $reason,
         ]);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'asset_request_cancelled')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.kind', 'asset_request_cancelled')->count());
         $this->actingAs($employeeUser)->get(route('employee.requests.show', $assetRequest))
             ->assertOk()->assertSeeText('Cancelled')->assertSeeText($reason);
     }
@@ -717,14 +736,14 @@ class AssetOperationsTest extends TestCase
         ]);
         $category = Category::query()->create(['code' => 'REQ-DEPT-CAT', 'name' => 'Request category']);
 
-        $this->actingAs($manager)->post(route('operations.my-requests.store'), [
+        $this->actingAs($manager->fresh())->post(route('operations.my-requests.store'), [
             'category_id' => $category->id,
             'department_id' => $otherDepartment->id,
             'business_reason' => 'I need this category for department planning.',
         ])->assertRedirect(route('operations.my-requests'));
         $ownRequest = AssetRequest::query()->where('requester_user_id', $manager->id)->firstOrFail();
 
-        $this->actingAs($otherManager)->post(route('operations.my-requests.store'), [
+        $this->actingAs($otherManager->fresh())->post(route('operations.my-requests.store'), [
             'category_id' => $category->id,
             'business_reason' => 'I need this category for a separate team.',
         ])->assertRedirect(route('operations.my-requests'));
@@ -840,7 +859,6 @@ class AssetOperationsTest extends TestCase
         ])->assertForbidden();
         $this->actingAs($this->userWithRole(User::ROLE_ASSET_CONTROLLER))->post(route('operations.transfers.store'), [
             'asset_id' => $asset->id,
-            'to_employee_id' => $employee->id,
             'to_location_id' => $location->id,
             'transferred_at' => now()->format('Y-m-d\TH:i'),
             'reason' => 'Issued for field work',
@@ -848,7 +866,7 @@ class AssetOperationsTest extends TestCase
 
         $this->assertDatabaseHas('asset_assignments', [
             'asset_id' => $asset->id,
-            'employee_id' => $employee->id,
+            'employee_id' => null,
             'location_id' => $location->id,
             'source_action' => 'TRANSFER',
         ]);
@@ -862,6 +880,31 @@ class AssetOperationsTest extends TestCase
             'status' => 'assigned',
             'condition' => 'damaged',
         ]);
+    }
+
+    public function test_condition_edit_returns_to_the_filtered_list_when_the_asset_no_longer_matches(): void
+    {
+        $manager = $this->userWithRole(User::ROLE_MANAGER);
+        $category = Category::query()->create(['code' => 'PHONE', 'name' => 'Phone']);
+        $asset = Asset::query()->create([
+            'category_id' => $category->id,
+            'asset_code' => 'ASSET-003',
+            'name' => 'Company phone',
+            'status' => 'available',
+            'condition' => 'good',
+        ]);
+
+        $filters = ['condition' => 'good', 'page' => 1];
+        $statusPage = route('operations.status', $filters);
+        $editAction = route('operations.status.update', ['asset' => $asset, 'list' => $filters]);
+        $this->actingAs($manager)->get($statusPage)->assertOk()->assertSee('action="'.e($editAction).'"', false);
+
+        $this->put($editAction, ['condition' => 'damaged', 'remarks' => 'Device casing is damaged'])
+            ->assertRedirect($statusPage.'#asset-row-'.$asset->id);
+
+        $this->get($statusPage)->assertOk()
+            ->assertDontSeeText($asset->asset_code)
+            ->assertSee('id="asset-row-'.$asset->id.'"', false);
     }
 
     public function test_operations_sidebar_shows_the_right_menu_groups_per_role(): void
@@ -1041,8 +1084,10 @@ class AssetOperationsTest extends TestCase
 
         $this->assertDatabaseHas('asset_assignments', [
             'asset_id' => $availableForOwnEmployee->id,
-            'department_id' => $ownDepartment->id,
+            'employee_id' => $ownEmployee->id,
         ]);
+        $assignment = AssetAssignment::where('asset_id', $availableForOwnEmployee->id)->sole();
+        $this->assertEquals($ownDepartment->id, $assignment->department_id);
     }
 
     public function test_transfers_chain_employee_and_location_assignments(): void
@@ -1084,9 +1129,11 @@ class AssetOperationsTest extends TestCase
         $asset = Asset::query()->create(['category_id' => $category->id, 'asset_code' => 'LEGACY-1', 'name' => 'Legacy asset', 'status' => 'available', 'location_id' => $second->id]);
         $initial = AssetAssignment::query()->create(['asset_id' => $asset->id, 'assignment_type' => 'location', 'location_id' => $first->id, 'assigned_at' => now()->subDays(2)]);
         \Illuminate\Support\Facades\Schema::table('asset_assignments', function ($table): void {
+            $table->dropUnique('asset_assignments_one_active');
             $table->dropConstrainedForeignId('previous_assignment_id');
             $table->dropIndex(['source_action']);
             $table->dropColumn(['source_action', 'transfer_reason']);
+            $table->foreignId('department_id')->nullable()->constrained();
         });
         (require database_path('migrations/2026_11_10_093120_create_asset_transfers_table.php'))->up();
         \Illuminate\Support\Facades\DB::table('asset_transfers')->insert([

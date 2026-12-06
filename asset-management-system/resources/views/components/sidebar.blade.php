@@ -11,7 +11,7 @@
 
 <aside class="app-sidebar" id="app-sidebar" aria-label="Main navigation">
     <div class="app-sidebar-head">
-        <a class="app-brand" href="{{ route('home') }}" aria-label="Axora home">
+        <a class="app-brand" href="{{ route('about') }}" aria-label="About Axora">
             <x-logo />
             <span class="app-brand-name">Axora</span>
         </a>

@@ -26,6 +26,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticationController::class, 'dashboard'])->name('home');
+Route::get('/about', [AuthenticationController::class, 'about'])->name('about');
 
 Route::middleware('auth')->get('/operations/my-consumables', MyConsumablesController::class)->name('operations.my-consumables');
 

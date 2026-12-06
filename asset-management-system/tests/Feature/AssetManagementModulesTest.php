@@ -6,7 +6,6 @@ use App\Models\Asset;
 use App\Models\AssetDisposal;
 use App\Models\AssetPurchaseRecord;
 use App\Models\AssetVerificationItem;
-use App\Models\AssetWarranty;
 use App\Models\Category;
 use App\Models\MaintenanceRecord;
 use App\Models\PurchaseMaster;
@@ -15,7 +14,6 @@ use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -23,7 +21,7 @@ class AssetManagementModulesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_manager_can_record_purchases_warranties_and_claims(): void
+    public function test_manager_can_record_edit_and_delete_unlinked_purchases(): void
     {
         Storage::fake('local');
         $manager = $this->userWithRole(User::ROLE_MANAGER);
@@ -61,57 +59,6 @@ class AssetManagementModulesTest extends TestCase
         ])->assertRedirect(route('operations.purchases'));
         $this->assertDatabaseHas('purchase_masters', ['id' => $purchase->purchase_master_id, 'supplier' => 'Updated supplier']);
         $this->assertDatabaseHas('asset_purchase_records', ['id' => $purchase->id, 'purchase_cost' => '950.00']);
-
-        $this->actingAs($manager)->post(route('operations.warranties.store'), [
-            'asset_id' => $asset->id,
-            'provider' => 'Acme Care',
-            'starts_at' => today()->toDateString(),
-            'expires_at' => today()->addYear()->toDateString(),
-            'document' => UploadedFile::fake()->create('warranty.pdf', 100, 'application/pdf'),
-        ])->assertRedirect(route('operations.warranties'));
-        $warranty = AssetWarranty::query()->firstOrFail();
-        $this->actingAs($manager)->get(route('operations.warranties'))
-            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
-        Storage::disk('local')->assertExists($warranty->document_path);
-
-        $this->actingAs($manager)->post(route('operations.warranties.claims.store', $warranty), [
-            'claim_reference' => 'CL-100',
-            'description' => 'Battery has stopped charging.',
-            'submitted_at' => today()->toDateString(),
-        ])->assertRedirect(route('operations.warranties'));
-        $claim = $warranty->claims()->firstOrFail();
-        $this->actingAs($manager)->put(route('operations.warranties.claims.update', $claim), [
-            'status' => 'in_review',
-            'resolution' => 'Provider is inspecting the device.',
-        ])->assertRedirect(route('operations.warranties'));
-        $this->assertDatabaseHas('warranty_claims', ['id' => $claim->id, 'status' => 'in_review']);
-        $this->actingAs($manager)->put(route('operations.records.update', [
-            'type' => 'warranty',
-            'record' => $warranty->id,
-        ]), [
-            'provider' => 'Updated provider',
-            'starts_at' => today()->toDateString(),
-            'expires_at' => today()->addYears(2)->toDateString(),
-        ])->assertSessionHasErrors('provider');
-        $this->assertSame('Acme Care', $warranty->fresh()->provider);
-        // Phase 10: a purchase is not tied to an asset any more, so it is not in an asset's history until a unit is registered.
-
-        $this->actingAs($manager)->delete(route('operations.records.destroy', [
-            'type' => 'warranty',
-            'record' => $warranty->id,
-        ]))->assertSessionHas('error');
-        $this->assertModelExists($warranty);
-        $this->actingAs($manager)->delete(route('operations.records.destroy', [
-            'type' => 'claim',
-            'record' => $claim->id,
-        ]))->assertRedirect(route('operations.warranties'));
-        $this->actingAs($manager)->delete(route('operations.records.destroy', [
-            'type' => 'warranty',
-            'record' => $warranty->id,
-        ]))->assertRedirect(route('operations.warranties'));
-        $this->assertNotNull($warranty->fresh()->deleted_at);
-        $this->assertNotNull($claim->fresh()->deleted_at);
-        Storage::disk('local')->assertExists($warranty->document_path);
 
         $this->actingAs($manager)->delete(route('operations.records.destroy', [
             'type' => 'purchase',
@@ -180,29 +127,6 @@ class AssetManagementModulesTest extends TestCase
         $this->assertNull($purchase->fresh()->deleted_at);
         $this->assertSame($purchase->id, $asset->fresh()->purchase_record_id);
         $this->assertSame('100.00', $asset->fresh()->purchase_cost);
-    }
-
-    public function test_warranty_reminders_are_persisted_once_per_threshold(): void
-    {
-        $admin = $this->userWithRole(User::ROLE_ADMIN);
-        $asset = $this->createAsset('MODULE-002');
-        $warranty = AssetWarranty::query()->create([
-            'asset_id' => $asset->id,
-            'recorded_by_user_id' => $admin->id,
-            'provider' => 'Example Warranty Co',
-            'starts_at' => today()->subYear(),
-            'expires_at' => today()->addDays(7),
-        ]);
-
-        Artisan::call('assets:send-warranty-reminders');
-        Artisan::call('assets:send-warranty-reminders');
-
-        $this->assertDatabaseHas('notifications', [
-            'notifiable_id' => $admin->id,
-            'type' => AssetOperationNotification::class,
-        ]);
-        $this->assertSame([7], $warranty->fresh()->reminder_days_sent);
-        $this->assertSame(1, $admin->notifications()->where('data->kind', 'warranty_expiry')->count());
     }
 
     public function test_verification_and_direct_disposal_create_auditable_history(): void
@@ -277,7 +201,7 @@ class AssetManagementModulesTest extends TestCase
         $admin = $this->userWithRole(User::ROLE_ADMIN);
         $employee = $this->userWithRole(User::ROLE_EMPLOYEE);
 
-        foreach (['purchases', 'warranties', 'disposals', 'maintenance', 'notifications'] as $page) {
+        foreach (['purchases', 'disposals', 'maintenance', 'notifications'] as $page) {
             $this->actingAs($admin)->get(route("operations.{$page}"))->assertOk();
         }
         // Phase 11: verification is the Asset Controller's job only.
@@ -327,16 +251,14 @@ class AssetManagementModulesTest extends TestCase
         $this->actingAs($admin)->post(route('admin.maintenance.store'), [
             'asset_id' => $asset->id,
             'description' => 'Cracked screen needs repair.',
+            'assigned_to_user_id' => $technician->id,
             'photo' => UploadedFile::fake()->image('screen.png'),
         ])->assertRedirect(route('admin.maintenance'));
 
         $record = MaintenanceRecord::query()->firstOrFail();
         Storage::disk('local')->assertExists($record->attachment_path);
-        $this->assertSame('reported', $record->status);
-        $this->actingAs($admin)->put(route('operations.maintenance.approve', $record))->assertSessionHasNoErrors();
-        $this->actingAs($admin)->put(route('operations.maintenance.send', $record), [
-            'assigned_to_user_id' => $technician->id,
-        ])->assertSessionHasNoErrors();
+        $this->assertSame('requested', $record->status);
+        $this->assertEquals($technician->id, $record->assigned_to_user_id);
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
             'status' => 'awaiting_receipt',
             'outcome' => 'repaired',

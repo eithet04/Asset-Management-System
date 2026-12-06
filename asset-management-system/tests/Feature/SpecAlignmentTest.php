@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Asset;
 use App\Models\AssetPurchaseRecord;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Role;
 use App\Models\User;
@@ -25,7 +26,7 @@ class SpecAlignmentTest extends TestCase
         $this->actingAs($finance)->get(route('finance.dashboard'))
             ->assertOk()
             ->assertSeeText('Purchases this month')
-            ->assertSeeText('Warranties expiring soon')
+            ->assertDontSeeText('Warranties expiring soon')
             ->assertSee(route('operations.purchases'), false);
         $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
@@ -105,7 +106,7 @@ class SpecAlignmentTest extends TestCase
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
         $this->actingAs($finance);
 
-        foreach (['assignments', 'transfers', 'status', 'warranties', 'verification', 'disposals', 'maintenance', 'people'] as $section) {
+        foreach (['assignments', 'transfers', 'status', 'verification', 'disposals', 'maintenance', 'people'] as $section) {
             $this->get(route("operations.{$section}"))->assertForbidden();
         }
         $this->followingRedirects()->get(route('operations.returns'))->assertForbidden();
@@ -157,13 +158,15 @@ class SpecAlignmentTest extends TestCase
     {
         $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
         $category = Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
+        $dell = Brand::create(['name' => 'Dell', 'normalized_name' => 'dell', 'is_active' => true]);
+        $lenovo = Brand::create(['name' => 'Lenovo', 'normalized_name' => 'lenovo', 'is_active' => true]);
 
         $this->actingAs($controller)->get(route('operations.assets'))
-            ->assertSee('id="field-register-asset-brand"', false)
+            ->assertSee('data-brand-picker', false)
             ->assertSee('id="field-register-asset-model"', false);
 
-        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => 'BRAND-1', 'brand' => 'Dell', 'model' => 'Latitude 5440']))
-            ->assertRedirect(route('operations.assets'));
+        $this->post(route('operations.assets.store'), $this->assetForm($category, ['asset_code' => 'BRAND-1', 'brand_id' => $dell->id, 'model' => 'Latitude 5440']))
+            ->assertSessionHasNoErrors()->assertRedirect(route('operations.assets'));
         $asset = Asset::query()->where('asset_code', 'BRAND-1')->firstOrFail();
         $this->assertSame(['Dell', 'Latitude 5440'], [$asset->brand, $asset->model]);
 
@@ -172,9 +175,9 @@ class SpecAlignmentTest extends TestCase
             'name' => 'Spec laptop',
             'category_id' => $category->id,
             'condition' => 'good',
-            'brand' => 'Lenovo',
+            'brand_id' => $lenovo->id,
             'model' => '',
-        ])->assertRedirect();
+        ])->assertSessionHasNoErrors()->assertRedirect(route('operations.assets'));
         $this->assertSame(['Lenovo', null], [$asset->fresh()->brand, $asset->fresh()->model]);
 
         $this->get(route('operations.assets'))->assertSeeText('Lenovo');

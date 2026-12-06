@@ -21,21 +21,17 @@ class AuthenticationController extends Controller
 
     public function dashboard(Request $request): View|RedirectResponse
     {
-        return $this->redirectAuthenticatedUser($request) ?? $this->loginView();
+        return $this->redirectAuthenticatedUser($request) ?? view('auth.login');
     }
 
     public function createLogin(Request $request): View|RedirectResponse
     {
-        return $this->redirectAuthenticatedUser($request) ?? $this->loginView();
+        return $this->redirectAuthenticatedUser($request) ?? view('auth.login');
     }
 
-    /**
-     * The login page, with the support email from Company settings when one is saved.
-     * A missing settings table must never stop people from signing in.
-     */
-    private function loginView(): View
+    public function about(): View
     {
-        return view('auth.login', [
+        return view('about', [
             'supportEmail' => rescue(fn (): ?string => CompanySetting::query()->value('contact_email'), null, report: false),
         ]);
     }

@@ -9,7 +9,7 @@
 
 <x-flash-messages />
 
-<x-table :caption="$role === 'department_manager' ? 'Department assets' : 'Current asset register'">
+<x-table :caption="$role === 'department_manager' ? 'Department assets' : 'Current asset register'" :id="session('edited_asset_id') && ! $assets->contains('id', session('edited_asset_id')) ? 'asset-row-'.session('edited_asset_id') : null">
     <x-slot:toolbar>
         <x-filter-bar :action="route('operations.status')" :active="collect($statusFilters)->filter(fn ($value) => filled($value))->isNotEmpty()" id="status-filters">
             <x-form.field name="q" label="Search" type="search" :value="$statusFilters['q'] ?? ''" placeholder="Code, name or serial" id="status-filter-q" />
@@ -26,7 +26,7 @@
                     ? $asset->currentAssignment->location?->name
                     : $formatName($asset->currentEmployee);
             @endphp
-            <tr>
+            <tr id="asset-row-{{ $asset->id }}">
                 <td><span class="ui-cell-main">{{ $asset->name }}</span><span class="ui-cell-sub ui-code">{{ $asset->asset_code }}</span></td>
                 <td><span class="ui-cell-main">{{ $asset->category?->name }}</span><span class="ui-cell-sub">{{ $asset->location?->name ?? 'No location' }}</span></td>
                 <td>{{ $holderName ?? '—' }}</td>
@@ -59,7 +59,7 @@
         @php
             $scope = 'status-'.$asset->id;
         @endphp
-        <x-dialog-form :id="$scope" title="Edit asset condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', $asset)" method="PUT" size="sm">
+        <x-dialog-form :id="$scope" title="Edit asset condition" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.status.update', ['asset' => $asset, 'list' => [...$statusFilters, 'page' => $assets->currentPage()]])" method="PUT" size="sm">
             <div class="ui-field ui-field-full"><span class="ui-label">Current status</span><div><x-badge :status="$asset->display_status" /></div><p class="ui-help">Status is updated through asset transactions.</p></div>
             <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" required />
             <x-form.field :scope="$scope" name="remarks" label="Reason" maxlength="5000" placeholder="Why is it changing?" :wide="true" />

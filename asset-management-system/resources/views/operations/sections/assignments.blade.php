@@ -33,15 +33,29 @@
 <x-tabs label="Asset operations" :tabs="$operationTabs" :counts="array_filter($operationCounts, fn ($count) => $count !== null)" />
 
 <x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
+    @php
+        $assetOptions = $assignmentAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all();
+        $locationOptions = $assignmentLocations->pluck('name', 'id')->all();
+        $itemOptions = $assignmentCategories->pluck('name', 'id')->all();
+        $historyStatuses = ['active' => 'Active', 'returned' => 'Returned', 'transferred' => 'Transferred out', 'closed' => 'Closed'];
+    @endphp
     <x-table caption="Assignment history">
         <x-slot:toolbar>
-            <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#assignment-history">
-                <x-form.field name="asset_id" label="Asset" type="select" :options="$assignmentAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" placeholder="All assets" :value="$assignmentFilters['asset_id'] ?? ''" />
-                <x-form.field name="location_id" label="Location" type="select" :options="$assignmentLocations->mapWithKeys(fn ($location) => [$location->id => $location->name])->all()" placeholder="All locations" :value="$assignmentFilters['location_id'] ?? ''" />
-                <x-form.field name="category_id" label="Item" type="select" :options="$assignmentCategories->mapWithKeys(fn ($category) => [$category->id => $category->name])->all()" placeholder="All items" :value="$assignmentFilters['category_id'] ?? ''" />
-                <x-form.field name="status" label="Status" type="select" :options="['active' => 'Active', 'returned' => 'Returned', 'transferred' => 'Transferred out', 'closed' => 'Closed']" placeholder="All statuses" :value="$assignmentFilters['status'] ?? ''" />
-                <button class="ui-btn ui-btn-primary" type="submit">Filter history</button>
-                <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#assignment-history">Clear</a>
+            <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#assignment-history" data-filters>
+                <x-form.field name="asset_id" label="Asset" type="select" :options="$assetOptions" placeholder="All assets" :value="$assignmentFilters['asset_id'] ?? ''" />
+                <x-form.field name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="All locations" :value="$assignmentFilters['location_id'] ?? ''" />
+                <x-form.field name="category_id" label="Item" type="select" :options="$itemOptions" placeholder="All items" :value="$assignmentFilters['category_id'] ?? ''" />
+                <x-form.field name="status" label="Status" type="select" :options="$historyStatuses" placeholder="All statuses" :value="$assignmentFilters['status'] ?? ''" />
+                <div class="ui-filter-summary ui-field-full">
+                    <x-filter-summary :total="$assignments->total()" noun="assignment" :filters="[
+                        'Asset' => isset($assignmentFilters['asset_id']) ? ($assetOptions[$assignmentFilters['asset_id']] ?? null) : null,
+                        'Location' => isset($assignmentFilters['location_id']) ? ($locationOptions[$assignmentFilters['location_id']] ?? null) : null,
+                        'Item' => isset($assignmentFilters['category_id']) ? ($itemOptions[$assignmentFilters['category_id']] ?? null) : null,
+                        'Status' => isset($assignmentFilters['status']) ? $historyStatuses[$assignmentFilters['status']] : null,
+                    ]" />
+                    <button class="ui-btn ui-btn-primary" type="submit">Filter history</button>
+                    <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#assignment-history">Clear</a>
+                </div>
             </form>
         </x-slot:toolbar>
         <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Assignment state</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>

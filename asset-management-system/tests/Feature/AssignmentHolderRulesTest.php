@@ -85,8 +85,12 @@ class AssignmentHolderRulesTest extends TestCase
             ])->assertSessionHasNoErrors();
         }
 
-        $this->get(route('operations.assignments', ['location_id' => $location->id]))
+        $this->get(route('operations.assignments', ['location_id' => $location->id, 'status' => 'active']))
             ->assertOk()
+            ->assertSee('action="'.route('operations.assignments').'#assignment-history" data-filters', false)
+            ->assertSeeText('2 assignments')
+            ->assertSeeText('Location: Holder godown')
+            ->assertSeeText('Status: Active')
             ->assertSee('name="location_id"', false)
             ->assertSeeText('All items')
             ->assertSeeText('Holder godown')

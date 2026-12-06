@@ -35,12 +35,12 @@ class AdminDashboardTest extends TestCase
         // Phase 3: the asset register (with its registration form) lives on /operations/assets.
         $this->actingAs($admin)->get(route('operations.assets'))
             ->assertOk()
-            ->assertSee('name="brand"', false)
+            ->assertSee('name="brand_id"', false)
             ->assertSee('name="model"', false)
             ->assertSeeText('Location')
             ->assertSeeText('Purchase date')
             ->assertSeeText('Purchase cost')
-            ->assertSeeText('Warranty expiry')
+            ->assertDontSeeText('Warranty expiry')
             ->assertSeeText('Condition')
             ->assertSeeText('Export PDF')
             ->assertSeeText('Import CSV');
@@ -71,7 +71,7 @@ class AdminDashboardTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_dashboard_shows_asset_status_counts_and_non_warranty_activity(): void
+    public function test_dashboard_shows_asset_status_counts_and_recent_activity(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $category = Category::query()->create([
@@ -95,12 +95,6 @@ class AdminDashboardTest extends TestCase
             'description' => 'Updated dashboard equipment.',
             'occurred_at' => now(),
         ]);
-        AssetActivity::query()->create([
-            'user_id' => $admin->id,
-            'action_type' => 'warranty_recorded',
-            'description' => 'Warranty activity should not appear.',
-            'occurred_at' => now()->addSecond(),
-        ]);
 
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
@@ -114,7 +108,6 @@ class AdminDashboardTest extends TestCase
             ->assertSeeText('retired from service')
             ->assertSeeText('Recent activities')
             ->assertSeeText('Updated dashboard equipment.')
-            ->assertDontSeeText('Warranty activity should not appear.')
             ->assertViewHas('totalAssets', 5)
             ->assertViewHas('availableAssets', 2)
             ->assertViewHas('assignedAssets', 1)
@@ -124,7 +117,7 @@ class AdminDashboardTest extends TestCase
             ->assertViewHas('recentActivities', fn ($activities) => $activities->count() === 1);
     }
 
-    public function test_dashboard_shows_only_the_three_most_recent_non_warranty_activities(): void
+    public function test_dashboard_shows_only_the_three_most_recent_activities(): void
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
@@ -136,11 +129,6 @@ class AdminDashboardTest extends TestCase
             ]);
         }
 
-        AssetActivity::query()->create([
-            'action_type' => 'warranty_recorded',
-            'description' => 'Warranty activity should not appear.',
-            'occurred_at' => '2025-01-01 12:00:05',
-        ]);
 
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
@@ -149,7 +137,6 @@ class AdminDashboardTest extends TestCase
             ->assertSeeText('Dashboard activity 3.')
             ->assertSeeText('Dashboard activity 2.')
             ->assertDontSeeText('Dashboard activity 1.')
-            ->assertDontSeeText('Warranty activity should not appear.')
             ->assertViewHas('recentActivities', fn ($activities) => $activities->count() === 3);
     }
 
@@ -310,9 +297,9 @@ class AdminDashboardTest extends TestCase
             'name' => 'Head Office',
         ]);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status',
-            'Lenovo IDEAPAD Slim 1,AST-1001,Laptop,SN-111111,Head Office,2025-03-05,500.50,2027-03-05,Good,Available',
-            'Office laptop,AST-1002,LAPTOP,,,,650,2028-04-06,Fair,Under maintenance',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status',
+            'Lenovo IDEAPAD Slim 1,AST-1001,Laptop,SN-111111,Head Office,2025-03-05,500.50,Good,Available',
+            'Office laptop,AST-1002,LAPTOP,,,,650,Under maintenance,Available',
         ]));
 
         $response = $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file]);
@@ -333,20 +320,18 @@ class AdminDashboardTest extends TestCase
             'asset_code' => 'AST-1002',
             'category_id' => $category->id,
             'location_id' => null,
-            'serial_number' => null,
-            'condition' => 'fair',
-            'status' => 'available', 'condition' => 'under_maintenance',
+            'serial_number' => 'SN-111112',
+            'status' => 'available',
+            'condition' => 'under_maintenance',
         ]);
         $firstImportedAsset = Asset::query()->where('asset_code', 'AST-1001')->firstOrFail();
         $secondImportedAsset = Asset::query()->where('asset_code', 'AST-1002')->firstOrFail();
         $this->assertSame('2025-03-05', $firstImportedAsset->purchase_date->format('Y-m-d'));
         $this->assertSame('500.50', $firstImportedAsset->purchase_cost);
-        $this->assertSame('2027-03-05', $firstImportedAsset->warranty_expiry_date->format('Y-m-d'));
         $this->assertNull($secondImportedAsset->location_id);
         $this->assertNull($secondImportedAsset->purchase_date);
         $this->assertSame('650.00', $secondImportedAsset->purchase_cost);
-        $this->assertSame('2028-04-06', $secondImportedAsset->warranty_expiry_date->format('Y-m-d'));
-        $this->assertDatabaseCount('asset_activities', 2);
+        $this->assertDatabaseCount('asset_activities', 0);
         $this->assertDatabaseCount('asset_status_histories', 2);
 
         $this->actingAs($admin)
@@ -355,7 +340,6 @@ class AdminDashboardTest extends TestCase
             ->assertSeeText('Head Office')
             ->assertSee('value="2025-03-05"', false)
             ->assertSee('value="500.50"', false)
-            ->assertSee('value="2027-03-05"', false)
             ->assertSeeText('Good');
     }
 
@@ -374,9 +358,9 @@ class AdminDashboardTest extends TestCase
             'status' => 'available',
         ]);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status',
-            'New laptop,AST-NEW,Laptop,SN-NEW,,2025-01-01,200,2026-01-01,Good,Available',
-            'Existing laptop,AST-EXISTING,Laptop,SN-EXISTING,,2025-01-01,200,2026-01-01,Good,Assigned',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status',
+            'New laptop,AST-NEW,Laptop,SN-NEW,,2025-01-01,200,Good,Available',
+            'Existing laptop,AST-EXISTING,Laptop,SN-EXISTING,,2025-01-01,200,Good,Assigned',
         ]));
 
         $response = $this->followingRedirects()
@@ -400,8 +384,8 @@ class AdminDashboardTest extends TestCase
             'name' => 'Laptop',
         ]);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status',
-            'Faulty laptop,AST-BAD-DATA,Laptop,SN-BAD-DATA,,not-a-date,-20,not-a-date,Excellent,Available',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status',
+            'Faulty laptop,AST-BAD-DATA,Laptop,SN-BAD-DATA,,not-a-date,-20,Excellent,Available',
         ]));
 
         $response = $this->followingRedirects()
@@ -412,7 +396,6 @@ class AdminDashboardTest extends TestCase
         $response->assertOk()
             ->assertSeeText('Row 2: The Purchase date field must be a valid date.')
             ->assertSeeText('Row 2: The Purchase cost field must be at least 0.')
-            ->assertSeeText('Row 2: The Warranty expiry field must be a valid date.')
             ->assertSeeText('Row 2: The selected Condition is invalid.');
         $this->assertDatabaseMissing('assets', ['asset_code' => 'AST-BAD-DATA']);
         $this->assertDatabaseCount('asset_activities', 0);
@@ -426,8 +409,8 @@ class AdminDashboardTest extends TestCase
             'name' => 'Laptop',
         ]);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status',
-            'Unknown site laptop,AST-UNKNOWN-LOCATION,Laptop,SN-UNKNOWN,Unknown Site,2025-03-05,500,2027-03-05,Good,Available',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status',
+            'Unknown site laptop,AST-UNKNOWN-LOCATION,Laptop,SN-UNKNOWN,Unknown Site,2025-03-05,500,Good,Available',
         ]));
 
         $response = $this->followingRedirects()
@@ -471,7 +454,6 @@ class AdminDashboardTest extends TestCase
                 'serial_number' => 'SN-EXPORT-'.$index,
                 'purchase_date' => '2025-01-02',
                 'purchase_cost' => '1200.50',
-                'warranty_expiry_date' => '2027-01-02',
                 'condition' => 'fair',
                 'status' => 'available',
             ]);
@@ -488,12 +470,11 @@ class AdminDashboardTest extends TestCase
         $this->assertSame([
             'Asset',
             'Asset code',
-            'Category',
+            'Item',
             'Serial number',
             'Location',
             'Purchase Date',
             'Purchase Cost',
-            'Warranty expiry',
             'Condition',
             'Status',
             'Brand',
@@ -504,8 +485,7 @@ class AdminDashboardTest extends TestCase
         $this->assertSame('Head Office', $csvRows[1][4]);
         $this->assertSame('2025-01-02', $csvRows[1][5]);
         $this->assertSame('1200.50', $csvRows[1][6]);
-        $this->assertSame('2027-01-02', $csvRows[1][7]);
-        $this->assertSame('Fair', $csvRows[1][8]);
+        $this->assertSame('Fair', $csvRows[1][7]);
     }
 
     public function test_asset_export_applies_dashboard_search_and_status_filters(): void

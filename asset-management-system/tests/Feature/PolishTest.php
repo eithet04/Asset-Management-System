@@ -27,12 +27,23 @@ class PolishTest extends TestCase
             ->assertSee('data-theme-toggle', false)
             ->assertSee("localStorage.getItem('axora-theme')", false)
             ->assertSee('data-password-toggle', false)
+            ->assertDontSee('data-auth-effect-preview', false)
+            ->assertDontSeeText('Axora · Asset management')
             ->assertDontSee('YOUR WORKSPACE AWAITS');
+
+        $this->get(route('login', ['effects' => 1]))
+            ->assertOk()
+            ->assertSee('data-auth-effect-preview', false)
+            ->assertSee('data-effect-choice="glass" aria-pressed="true"', false);
     }
 
     public function test_password_reset_pages_use_the_shared_design(): void
     {
-        $this->get(route('password.request'))->assertOk()->assertSee('class="auth-body"', false)->assertDontSee('CONTROL CENTER');
+        $this->get(route('password.request'))
+            ->assertOk()
+            ->assertSee('class="auth-body"', false)
+            ->assertDontSeeText('Axora · Asset management')
+            ->assertDontSee('CONTROL CENTER');
         $this->get(route('password.reset', ['token' => 'abc', 'email' => 'someone@gmail.com']))
             ->assertOk()
             ->assertSee('class="auth-body"', false)
@@ -100,9 +111,9 @@ class PolishTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status,Brand,Model',
-            'Work laptop,AST-BM-1,Laptop,,,,,,Good,Available,Lenovo,ThinkPad E14',
-            'Spare laptop,AST-BM-2,Laptop,,,,,,Good,Available,,',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status,Brand,Model',
+            'Work laptop,AST-BM-1,Laptop,,,,,Good,Available,Lenovo,ThinkPad E14',
+            'Spare laptop,AST-BM-2,Laptop,,,,,Good,Available,,',
         ]));
 
         $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file])
@@ -117,8 +128,8 @@ class PolishTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         Category::query()->create(['code' => 'LAPTOP', 'name' => 'Laptop']);
         $file = UploadedFile::fake()->createWithContent('assets.csv', implode("\r\n", [
-            'Asset,Asset code,Category,Serial number,Location,Purchase Date,Purchase Cost,Warranty expiry,Condition,Status,Colour',
-            'Work laptop,AST-BM-3,Laptop,,,,,,Good,Available,Black',
+            'Asset,Asset code,Item,Serial number,Location,Purchase Date,Purchase Cost,Condition,Status,Colour',
+            'Work laptop,AST-BM-3,Laptop,,,,,Good,Available,Black',
         ]));
 
         $this->actingAs($admin)->post(route('admin.assets.import'), ['csv_file' => $file])

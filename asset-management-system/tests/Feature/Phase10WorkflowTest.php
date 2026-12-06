@@ -77,7 +77,7 @@ class Phase10WorkflowTest extends TestCase
         $record = MaintenanceRecord::query()->firstOrFail();
         $this->assertSame('reported', $record->status);
         $this->assertSame('assigned', $asset->fresh()->status);
-        $this->assertSame(1, $controller->notifications()->where('data->kind', 'maintenance_report')->count());
+        $this->assertSame(1, $controller->notifications()->get()->where('data.kind', 'maintenance_report')->count());
         $this->assertSame(0, $technician->notifications()->count(), 'IT only hears about it once it is sent.');
         $this->actingAs($technician)->get(route('operations.maintenance'))->assertOk()->assertDontSeeText('The fan is very loud');
         $this->actingAs($controller)->get(route('operations.maintenance'))->assertOk()
@@ -103,8 +103,8 @@ class Phase10WorkflowTest extends TestCase
         $this->assertSame('requested', $record->status);
         $this->assertSame($controller->id, $record->sent_by_user_id);
         $this->assertSame('under_maintenance', $asset->fresh()->condition);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->title', 'Asset sent for maintenance')->count());
-        $this->assertSame(1, $technician->notifications()->where('data->kind', 'maintenance_update')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.title', 'Asset sent for maintenance')->count());
+        $this->assertSame(1, $technician->notifications()->get()->where('data.kind', 'maintenance_update')->count());
 
         // 3. IT repairs it and hands it back. It remains Under maintenance until the controller confirms receipt.
         $this->actingAs($technician)->put(route('operations.maintenance.update', $record), [
@@ -122,7 +122,7 @@ class Phase10WorkflowTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame('available', $asset->fresh()->status);
         $this->assertSame('completed', $record->fresh()->status);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->kind', 'maintenance_completed')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.kind', 'maintenance_completed')->count());
     }
 
     public function test_a_repaired_asset_nobody_holds_becomes_available(): void
@@ -225,7 +225,7 @@ class Phase10WorkflowTest extends TestCase
 
         $this->assertSame('rejected', $record->fresh()->status);
         $this->assertSame('assigned', $asset->fresh()->status);
-        $this->assertSame(1, $employeeUser->notifications()->where('data->title', 'Problem report turned down')->count());
+        $this->assertSame(1, $employeeUser->notifications()->get()->where('data.title', 'Problem report turned down')->count());
         // After a rejection the employee can report again.
         $this->actingAs($employeeUser)->get(route('employee.dashboard'))->assertOk()->assertSee('data-dialog-open="report-problem"', false);
     }
@@ -267,7 +267,7 @@ class Phase10WorkflowTest extends TestCase
             'warranty_expiry_date' => today()->addYear()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
         $purchase = AssetPurchaseRecord::query()->sole();
-        $this->assertSame(1, $controller->notifications()->where('data->kind', 'purchase_recorded')->count());
+        $this->assertSame(1, $controller->notifications()->get()->where('data.kind', 'purchase_recorded')->count());
 
         $this->actingAs($controller)->get(route('operations.assets'))->assertOk()
             ->assertSeeText('Waiting for registration')->assertSeeText('0 of 2');

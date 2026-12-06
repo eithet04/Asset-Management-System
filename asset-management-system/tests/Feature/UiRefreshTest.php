@@ -28,7 +28,6 @@ class UiRefreshTest extends TestCase
             'operations.assets' => 'Asset register',
             'operations.assignments' => 'Asset operations',
             'operations.purchases' => 'Purchases',
-            'operations.warranties' => 'Warranties',
             'operations.reports' => 'Reports',
             'admin.users' => 'Users',
         ] as $route => $title) {
@@ -44,7 +43,7 @@ class UiRefreshTest extends TestCase
         $this->assertSame('Assigned AST-1 to Employee.', ActivityText::description('Assigned AST-1 to Employee .'));
         $this->assertSame('Returned AST-1; next status: under maintenance.', ActivityText::description('Returned AST-1; next status: under_maintenance.'));
         $this->assertSame(
-            ['Previous status: Available', 'Status: Under maintenance'],
+            ['Previous status: Available', 'Status: Available', 'Condition: Under maintenance'],
             ActivityText::details(['employee_id' => 3, 'previous_status' => 'available', 'status' => 'available', 'condition' => 'under_maintenance', 'note' => null]),
         );
     }
@@ -89,11 +88,11 @@ class UiRefreshTest extends TestCase
     {
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
         $category = Category::query()->create(['name' => 'Laptop', 'code' => 'LAP', 'is_active' => true]);
-        foreach ([['AST-1', 'Office laptop', 'available'], ['AST-2', 'Spare laptop', 'under_maintenance']] as [$code, $name, $status]) {
-            Asset::query()->create(['asset_code' => $code, 'name' => $name, 'category_id' => $category->id, 'status' => $status, 'condition' => 'good']);
+        foreach ([['AST-1', 'Office laptop', 'good'], ['AST-2', 'Spare laptop', 'under_maintenance']] as [$code, $name, $condition]) {
+            Asset::query()->create(['asset_code' => $code, 'name' => $name, 'category_id' => $category->id, 'status' => 'available', 'condition' => $condition]);
         }
 
-        $this->actingAs($admin)->get(route('operations.status', ['status' => 'available', 'condition' => 'under_maintenance']))
+        $this->actingAs($admin)->get(route('operations.status', ['condition' => 'under_maintenance']))
             ->assertOk()->assertSee('Spare laptop')->assertDontSee('Office laptop');
         $this->actingAs($admin)->get(route('operations.status', ['q' => 'office']))
             ->assertOk()->assertSee('Office laptop')->assertDontSee('Spare laptop');
@@ -104,7 +103,7 @@ class UiRefreshTest extends TestCase
         $admin = $this->createUserWithRole(User::ROLE_ADMIN);
 
         $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
-        foreach (['warranties' => 'register-warranty', 'verification' => 'record-check', 'disposals' => 'record-disposal'] as $section => $dialog) {
+        foreach (['verification' => 'record-check', 'disposals' => 'record-disposal'] as $section => $dialog) {
             $user = match ($section) {
                 'disposals', 'verification' => $controller, default => $admin
             };
@@ -124,7 +123,7 @@ class UiRefreshTest extends TestCase
             ->assertOk()
             ->assertSee('<dialog class="ui-dialog', false)
             ->assertSee('id="asset-request"', false)
-            ->assertSee('id="return-request"', false)
+            ->assertSee('id="employee-return"', false)
             ->assertSee('data-dialog-open="asset-request"', false);
 
         $this->actingAs($employee)->followingRedirects()
@@ -183,7 +182,7 @@ class UiRefreshTest extends TestCase
 
         $this->actingAs($admin)->from(route('admin.categories'))
             ->post(route('admin.categories.store'), ['name' => 'mobile phone'])
-            ->assertSessionHasErrors(['name' => 'A category with this name already exists.']);
+            ->assertSessionHasErrors(['name' => 'An item with this name already exists.']);
 
         $this->assertSame(1, Category::query()->count());
     }

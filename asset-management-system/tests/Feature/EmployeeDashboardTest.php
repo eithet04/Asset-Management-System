@@ -7,6 +7,7 @@ use App\Models\AssetAssignment;
 use App\Models\AssetRequest;
 use App\Models\Category;
 use App\Models\Employee;
+use App\Models\Location;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -104,11 +105,10 @@ class EmployeeDashboardTest extends TestCase
         $this->assertSame(1, AssetRequest::query()->where('requester_user_id', $employee->id)->count());
     }
 
-    public function test_employee_return_request_is_limited_to_their_current_assignment(): void
+    public function test_employee_return_is_limited_to_their_current_assignment(): void
     {
         $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
         $otherEmployee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
-        $manager = $this->createUserWithRole(User::ROLE_MANAGER);
         $category = Category::query()->create(['code' => 'PHONE', 'name' => 'Phone']);
         $profile = Employee::createForUser($employee);
         $otherProfile = Employee::createForUser($otherEmployee);
@@ -122,7 +122,7 @@ class EmployeeDashboardTest extends TestCase
         $ownAssignment = AssetAssignment::query()->create([
             'asset_id' => $ownAsset->id,
             'employee_id' => $profile->id,
-            'assigned_at' => now(),
+            'assigned_at' => now()->subMinute(),
         ]);
         $otherAsset = Asset::query()->create([
             'category_id' => $category->id,
@@ -134,23 +134,25 @@ class EmployeeDashboardTest extends TestCase
         $otherAssignment = AssetAssignment::query()->create([
             'asset_id' => $otherAsset->id,
             'employee_id' => $otherProfile->id,
-            'assigned_at' => now(),
+            'assigned_at' => now()->subMinute(),
         ]);
 
-        $this->actingAs($employee)->post(route('employee.returns.store'), [
-            'assignment_id' => $ownAssignment->id,
-            'reason_type' => 'no_longer_needed',
-            'return_reason' => 'My role changed and I no longer need this phone.',
-        ])->assertRedirect(route('employee.dashboard'));
-        $this->assertSame(1, $employee->notifications()->where('data->kind', 'asset_return_request')->count());
-        $this->assertSame(1, $manager->notifications()->where('data->kind', 'asset_return_request')->count());
-        $this->assertDatabaseHas('assets', ['id' => $ownAsset->id, 'status' => 'assigned']);
+        $location = Location::create(['name' => 'Return godown']);
+        $return = [
+            'returned_at' => now()->toDateTimeString(),
+            'returned_condition' => 'good',
+            'return_location_id' => $location->id,
+            'next_status' => 'available',
+        ];
 
-        $this->actingAs($employee)->post(route('employee.returns.store'), [
-            'assignment_id' => $otherAssignment->id,
-            'reason_type' => 'no_longer_needed',
-            'return_reason' => 'I want to return this phone.',
-        ])->assertNotFound();
+        $this->actingAs($employee)->post(route('employee.returns.store'), $return + ['assignment_id' => $otherAssignment->id])->assertForbidden();
+        $this->assertNull($otherAssignment->fresh()->closed_at);
+
+        $this->post(route('employee.returns.store'), $return + ['assignment_id' => $ownAssignment->id])
+            ->assertSessionHasNoErrors()->assertRedirect(route('employee.dashboard'));
+        $this->assertDatabaseHas('assets', ['id' => $ownAsset->id, 'status' => 'available', 'location_id' => $location->id]);
+        $this->assertDatabaseHas('asset_returns', ['asset_assignment_id' => $ownAssignment->id, 'received_by_user_id' => $employee->id]);
+
     }
 
     private function createUserWithRole(string $slug): User

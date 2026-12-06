@@ -462,6 +462,10 @@
     backdrop-filter: blur(8px);
 }
 
+[id^="asset-row-"]:target {
+    scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+}
+
 .app-topbar .app-menu-button {
     display: none;
 }

@@ -96,8 +96,8 @@ class BusinessRuleFeedbackTest extends TestCase
             ->assertOk()
             ->assertSee('data-dialog-open="status-'.$asset->id.'"', false)
             ->assertSee('id="status-'.$asset->id.'"', false)
-            ->assertSee('action="'.route('operations.status.update', $asset).'"', false)
-            ->assertSee('id="field-status-'.$asset->id.'-status"', false)
+            ->assertSee('action="'.route('operations.status.update', ['asset' => $asset, 'list' => ['page' => 1]]).'"', false)
+            ->assertDontSee('id="field-status-'.$asset->id.'-status"', false)
             ->assertSee('id="field-status-'.$asset->id.'-condition"', false);
     }
 
@@ -116,17 +116,22 @@ class BusinessRuleFeedbackTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), '>Deactivate</button>'));
     }
 
-    public function test_login_page_only_links_to_support_when_a_contact_email_is_saved(): void
+    public function test_support_is_available_on_about_when_a_contact_email_is_saved(): void
     {
         $this->get(route('login'))
             ->assertOk()
+            ->assertSee('href="'.route('about').'"', false)
             ->assertDontSeeText('Contact support')
             ->assertDontSeeText('Privacy Policy')
             ->assertDontSeeText('Terms of Service');
 
+        $this->get(route('about'))->assertOk()->assertSeeText('About Axora')->assertDontSeeText('Contact support');
+
         CompanySetting::query()->create(['id' => 1, 'contact_email' => 'support@gmail.com']);
 
-        $this->get(route('login'))
+        $this->get(route('login'))->assertOk()->assertDontSeeText('Contact support')->assertSeeText('Forgot password?');
+
+        $this->get(route('about'))
             ->assertOk()
             ->assertSee('href="mailto:support@gmail.com"', false);
     }

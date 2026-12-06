@@ -1,15 +1,26 @@
 {{-- Asset requests: a tab on the Asset operations page (Phase 11). The filter form goes through
      /operations/requests, which comes back to this tab with the filters. --}}
 <x-card title="Asset requests" :description="$descriptions['requests']" id="requests" data-tab-panel role="tabpanel" aria-labelledby="tab-requests">
+@php
+    $requestRoles = ['employee' => 'Employee', 'department_manager' => 'Department Manager'];
+    $requestStatuses = ['pending' => 'Pending', 'approved' => 'Approved', 'fulfilled' => 'Fulfilled', 'cancelled' => 'Cancelled'];
+@endphp
 <x-table caption="Asset request management">
     <x-slot:toolbar>
-        <form class="ui-filters" method="GET" action="{{ route('operations.requests') }}">
+        <form class="ui-filters" method="GET" action="{{ route('operations.requests') }}" data-filters>
             <x-form.field name="q" label="Requester" type="search" :value="$requestFilters['q'] ?? ''" placeholder="Name or employee ID" id="requester-search" />
             <x-form.field name="department_id" label="Department" type="select" :options="$requestDepartments" placeholder="All departments" :value="$requestFilters['department_id'] ?? ''" id="request-department" />
-            <x-form.field name="requester_role" label="Requester role" type="select" :options="['employee' => 'Employee', 'department_manager' => 'Department Manager']" placeholder="All roles" :value="$requestFilters['requester_role'] ?? ''" id="request-role" />
-            <x-form.field name="category_id" label="Item" type="select" :options="$requestCategories" placeholder="All items" :value="$requestFilters['category_id'] ?? ''" id="request-category" />
-            <x-form.field name="status" label="Status" type="select" :options="['pending' => 'Pending', 'approved' => 'Approved', 'fulfilled' => 'Fulfilled', 'cancelled' => 'Cancelled']" placeholder="All statuses" :value="$requestFilters['status'] ?? ''" id="request-status" />
-            <div class="ui-filters-actions">
+            <x-form.field name="requester_role" label="Requester role" type="select" :options="$requestRoles" placeholder="All roles" :value="$requestFilters['requester_role'] ?? ''" id="request-role" />
+            <x-form.field name="request_category_id" label="Item" type="select" :options="$requestCategories" placeholder="All items" :value="$requestFilters['request_category_id'] ?? ''" id="request-category" />
+            <x-form.field name="request_status" label="Status" type="select" :options="$requestStatuses" placeholder="All statuses" :value="$requestFilters['request_status'] ?? ''" id="request-status" />
+            <div class="ui-filter-summary ui-field-full">
+                <x-filter-summary :total="$requests->total()" noun="request" :filters="[
+                    'Requester' => $requestFilters['q'] ?? null,
+                    'Department' => isset($requestFilters['department_id']) ? $requestDepartments[$requestFilters['department_id']] : null,
+                    'Role' => isset($requestFilters['requester_role']) ? $requestRoles[$requestFilters['requester_role']] : null,
+                    'Item' => isset($requestFilters['request_category_id']) ? $requestCategories[$requestFilters['request_category_id']] : null,
+                    'Status' => isset($requestFilters['request_status']) ? $requestStatuses[$requestFilters['request_status']] : null,
+                ]" />
                 <button class="ui-btn ui-btn-primary" type="submit">Filter</button>
                 <a class="ui-btn ui-btn-ghost" href="{{ route('operations.requests') }}">Clear</a>
             </div>
