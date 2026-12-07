@@ -142,6 +142,10 @@ class AssetOperationsController extends Controller
                 'category_id' => ['nullable', 'integer', 'exists:items,id'],
                 'status' => ['nullable', Rule::in(['active', 'returned', 'transferred', 'closed'])],
             ]) : [];
+        $showCurrentAssignments = $section === 'assignments' && in_array($request->user()->role?->slug, [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true);
+        $currentAssignmentFilters = $showCurrentAssignments ? $request->validate([
+            'holder_type' => ['nullable', Rule::in(['employee', 'location'])],
+        ]) : [];
         $showTransfers = $section === 'assignments' && $this->canOpenSection($request->user(), 'transfers');
         $showRequests = $section === 'assignments' && $this->canOpenSection($request->user(), 'requests');
 
@@ -155,6 +159,15 @@ class AssetOperationsController extends Controller
                     ->orderBy('name')->get(),
                 'assignmentCategories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
                 'assignmentFilters' => $assignmentFilters,
+                'showCurrentAssignments' => $showCurrentAssignments,
+                'currentAssignmentFilters' => $currentAssignmentFilters,
+                'currentAssignments' => $showCurrentAssignments
+                    ? AssetAssignment::query()->with(['asset.category', 'employee.user', 'employee.location', 'location', 'assignedBy'])
+                        ->whereNull('closed_at')
+                        ->whereHas('asset', fn (Builder $query) => $query->where('status', 'assigned'))
+                        ->when($currentAssignmentFilters['holder_type'] ?? null, fn (Builder $query, string $type) => $query->where('assignment_type', $type))
+                        ->latest('assigned_at')->latest('id')->paginate(15, ['*'], 'current_assignments_page')->withQueryString()->fragment('current-assignments')
+                    : null,
                 'showTransfers' => $showTransfers,
                 'showRequests' => $showRequests,
                 ...($showTransfers ? $transfersData() : []),

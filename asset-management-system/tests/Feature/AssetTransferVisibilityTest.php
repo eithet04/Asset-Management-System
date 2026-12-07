@@ -24,6 +24,58 @@ class AssetTransferVisibilityTest extends TestCase
         return User::factory()->create(['role_id' => $role->id, 'name' => $name, 'is_active' => true]);
     }
 
+    public function test_admin_and_controller_can_list_current_employee_and_location_assignments(): void
+    {
+        $category = Category::query()->create(['code' => 'CURRENT-LIST', 'name' => 'Current list']);
+        $employeeLocation = \App\Models\Location::query()->create(['name' => 'Employee office']);
+        $employee = Employee::query()->create(['employee_code' => 'CURRENT-HOLDER', 'first_name' => 'Current', 'last_name' => 'Employee', 'location_id' => $employeeLocation->id]);
+        $location = \App\Models\Location::query()->create(['name' => 'Current storeroom']);
+        $assigned = [];
+
+        foreach ([['employee', $employee->id, 'CURRENT-EMP'], ['location', $location->id, 'CURRENT-LOC']] as [$type, $holderId, $code]) {
+            $asset = Asset::query()->create([
+                'category_id' => $category->id, 'asset_code' => $code, 'name' => $code,
+                'status' => 'assigned', 'condition' => 'good',
+                'current_employee_id' => $type === 'employee' ? $holderId : null,
+            ]);
+            $assigned[] = AssetAssignment::query()->create([
+                'asset_id' => $asset->id, 'assignment_type' => $type,
+                $type === 'employee' ? 'employee_id' : 'location_id' => $holderId,
+                'assigned_at' => now(),
+            ]);
+        }
+
+        $closedAsset = Asset::query()->create([
+            'category_id' => $category->id, 'asset_code' => 'CURRENT-OLD', 'name' => 'Old assignment',
+            'status' => 'available', 'condition' => 'good',
+        ]);
+        AssetAssignment::query()->create([
+            'asset_id' => $closedAsset->id, 'employee_id' => $employee->id,
+            'assigned_at' => now()->subDay(), 'closed_at' => now(),
+        ]);
+
+        foreach ([User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER] as $role) {
+            $this->actingAs($this->user($role, $role))
+                ->get(route('operations.assignments'))
+                ->assertOk()
+                ->assertSeeText('Currently assigned items')
+                ->assertSee('<th>Location</th>', false)
+                ->assertViewHas('currentAssignments', fn ($rows) => $rows->total() === 2
+                    && $rows->getCollection()->pluck('id')->sort()->values()->all() === collect($assigned)->pluck('id')->sort()->values()->all()
+                    && $rows->getCollection()->firstWhere('assignment_type', 'employee')->employee->location->name === 'Employee office'
+                    && $rows->getCollection()->firstWhere('assignment_type', 'location')->location->name === 'Current storeroom');
+            $this->get(route('operations.assignments', ['holder_type' => 'location']))
+                ->assertOk()
+                ->assertViewHas('currentAssignments', fn ($rows) => $rows->total() === 1
+                    && $rows->first()->location_id === $location->id)
+                ->assertSeeText('Current storeroom');
+        }
+
+        $this->actingAs($this->user(User::ROLE_EMPLOYEE, 'Employee viewer'))
+            ->get(route('operations.assignments'))
+            ->assertForbidden();
+    }
+
     public function test_employee_return_writes_history_visible_to_admin_and_controller_without_request(): void
     {
         $viewers = collect([User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER])

@@ -1,6 +1,7 @@
 @php
     // Phase 11: one page for assignments, returns, transfers and asset requests. Tabs follow the role.
-    $operationTabs = ['assignment-history' => 'Assignments'];
+    $operationTabs = $showCurrentAssignments ? ['current-assignments' => 'Currently assigned'] : [];
+    $operationTabs['assignment-history'] = 'Assignment history';
     if ($canRecordReturns) {
         $operationTabs['returns'] = 'Record a return';
     }
@@ -31,6 +32,38 @@
 @endif
 
 <x-tabs label="Asset operations" :tabs="$operationTabs" :counts="array_filter($operationCounts, fn ($count) => $count !== null)" />
+
+@if ($showCurrentAssignments)
+<x-card title="Currently assigned items" description="Assets currently held by an employee or location." id="current-assignments" data-tab-panel role="tabpanel" aria-labelledby="tab-current-assignments">
+    <x-table caption="Currently assigned items">
+        <x-slot:toolbar>
+            <form class="ui-filters" method="GET" action="{{ route('operations.assignments') }}#current-assignments" data-filters>
+                <x-form.field name="holder_type" label="Assigned to" type="select" :options="['employee' => 'Employee', 'location' => 'Location']" placeholder="All holders" :value="$currentAssignmentFilters['holder_type'] ?? ''" />
+                <div class="ui-filter-summary ui-field-full">
+                    <x-filter-summary :total="$currentAssignments->total()" noun="item" :filters="['Assigned to' => isset($currentAssignmentFilters['holder_type']) ? ucfirst($currentAssignmentFilters['holder_type']) : null]" />
+                    <button class="ui-btn ui-btn-primary" type="submit">Filter items</button>
+                    <a class="ui-btn ui-btn-ghost" href="{{ route('operations.assignments') }}#current-assignments">Clear</a>
+                </div>
+            </form>
+        </x-slot:toolbar>
+        <thead><tr><th>Asset</th><th>Assigned to</th><th>Location</th><th>Assigned</th><th>Assigned by</th></tr></thead>
+        <tbody>
+            @forelse ($currentAssignments as $assignment)
+                <tr>
+                    <td><x-asset-cell :asset="$assignment->asset" /></td>
+                    <td><span class="ui-cell-main">{{ $assignment->holderLabel() }}</span><span class="ui-cell-sub">{{ ucfirst($assignment->assignment_type ?? 'employee') }}</span></td>
+                    <td>{{ $assignment->assignment_type === 'location' ? ($assignment->location?->name ?? '—') : ($assignment->employee?->location?->name ?? '—') }}</td>
+                    <td>{{ $assignment->assigned_at?->format('M j, Y') }}</td>
+                    <td>{{ $assignment->assignedBy?->name ?? 'System' }}</td>
+                </tr>
+            @empty
+                <x-table.empty colspan="5" title="No items are currently assigned." />
+            @endforelse
+        </tbody>
+        <x-slot:footer>{{ $currentAssignments->links() }}</x-slot:footer>
+    </x-table>
+</x-card>
+@endif
 
 <x-card title="Assignment history" description="Every assignment, newest first." id="assignment-history" data-tab-panel role="tabpanel" aria-labelledby="tab-assignment-history">
     @php
