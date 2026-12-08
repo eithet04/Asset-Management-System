@@ -7,6 +7,7 @@ use App\Models\AssetAssignment;
 use App\Models\AssetPurchaseRecord;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\ConsumableItem;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Location;
@@ -319,7 +320,7 @@ class Phase10WorkflowTest extends TestCase
         $stock = collect($response->viewData('stockSummary'));
         $dell = $stock->firstWhere('model', 'Latitude 5440');
         $this->assertSame(2, $dell['in_use_total']);
-        $this->assertSame(2, $dell['available']);
+        $this->assertSame(1, $dell['available']);
         $this->assertSame(1, $dell['damaged']);
         $hp = $stock->firstWhere('model', 'ProBook 450');
         $this->assertSame(0, $hp['in_use_total']);
@@ -329,9 +330,35 @@ class Phase10WorkflowTest extends TestCase
             ->assertViewHas('stockSummary', fn ($rows) => $rows->count() === 1 && $rows->first()['model'] === 'Latitude 5440');
         $this->get(route('operations.stock-by-model', ['status' => 'disposed']))->assertOk()
             ->assertViewHas('stockSummary', fn ($rows) => $rows->count() === 1 && $rows->first()['disposed'] === 1);
+        $this->get(route('operations.stock-by-model', ['status' => 'damaged']))->assertOk()
+            ->assertViewHas('stockSummary', fn ($rows) => $rows->count() === 1 && $rows->first()['available'] === 0 && $rows->first()['damaged'] === 1);
         $this->get(route('operations.stock-by-model', ['condition' => 'damaged']))->assertOk()
             ->assertViewHas('stockSummary', fn ($rows) => $rows->count() === 1 && $rows->first()['damaged'] === 1);
 
+    }
+
+    public function test_stock_by_model_shows_consumable_inventory_for_a_selected_item(): void
+    {
+        $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
+        $item = Category::query()->create(['code' => 'AA-BATTERIES', 'name' => 'AA batteries']);
+        ConsumableItem::query()->create([
+            'item_id' => $item->id,
+            'category_id' => $item->id,
+            'unit_of_measure' => 'pack',
+            'current_stock' => 10,
+            'minimum_stock' => 5,
+        ]);
+
+        $response = $this->actingAs($controller)->get(route('operations.stock-by-model', ['category_id' => $item->id]));
+        $response->assertOk()->assertSeeText('Consumable stock')->assertSeeText('AA batteries')
+            ->assertSeeText('10')->assertSeeText('pack')->assertDontSeeText('No models match these filters.');
+        $this->assertCount(0, $response->viewData('stockSummary'));
+        $this->assertCount(1, $response->viewData('consumableStock'));
+
+        $this->get(route('operations.stock-by-model', ['q' => 'AA batteries']))
+            ->assertOk()->assertViewHas('consumableStock', fn ($rows) => $rows->count() === 1);
+        $this->get(route('operations.stock-by-model', ['category_id' => $item->id, 'status' => 'assigned']))
+            ->assertOk()->assertViewHas('consumableStock', fn ($rows) => $rows->isEmpty());
     }
 
     public function test_the_asset_register_offers_actions_by_status_and_comes_back_to_the_list(): void

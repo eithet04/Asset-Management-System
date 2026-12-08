@@ -27,11 +27,7 @@ class AssetController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', Rule::in([
-                'available',
-                'assigned',
-                'disposed',
-            ])],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
         ]);
 
         $assets = $this->applyAssetFilters(
@@ -108,11 +104,7 @@ class AssetController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', Rule::in([
-                'available',
-                'assigned',
-                'disposed',
-            ])],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
         ]);
         $assets = $this->applyAssetFilters(
             Asset::query()->with(['category', 'location']),
@@ -171,11 +163,7 @@ class AssetController extends Controller
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'condition' => ['nullable', Rule::in(Asset::CONDITIONS)],
-            'status' => ['nullable', Rule::in([
-                'available',
-                'assigned',
-                'disposed',
-            ])],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
         ]);
         $assets = $this->applyAssetFilters(
             Asset::query()->with(['category', 'location']),

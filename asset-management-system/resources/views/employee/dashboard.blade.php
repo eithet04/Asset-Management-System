@@ -71,7 +71,24 @@
             </x-table>
         </x-card>
 
-        <x-card title="Consumables given to me" description="Supplies recently handed to you, tracked by quantity." id="my-consumables">
+        <x-card title="My consumable items" description="Supplies issued to you, grouped by item. These are received totals, not your remaining personal stock." id="my-consumables">
+            <div class="ui-stat-grid" aria-label="My consumables summary">
+                <x-stat-card label="Item types received" :value="$consumableByItem->count()" icon="assets" />
+                <x-stat-card label="Handouts" :value="$consumableHandoutCount" icon="history" />
+                <x-stat-card label="Last received" :value="$receivedConsumables->first()?->occurred_at?->format('M j, Y') ?? '—'" icon="clock" />
+            </div>
+            <h3 class="ui-card-title">Received by item</h3>
+            <x-table caption="Consumables received by item">
+                <thead><tr><th>Item</th><th class="ui-col-num">Total received</th><th>Unit</th><th class="ui-col-num">Handouts</th></tr></thead>
+                <tbody>
+                    @forelse($consumableByItem as $row)
+                        <tr><td>{{ $row->item?->name ?? 'Former item' }}</td><td class="ui-col-num">{{ number_format((int) $row->received_quantity) }}</td><td>{{ $row->item?->unit_of_measure ?? '—' }}</td><td class="ui-col-num">{{ number_format((int) $row->handout_count) }}</td></tr>
+                    @empty
+                        <x-table.empty colspan="4" title="No consumables given to you yet." />
+                    @endforelse
+                </tbody>
+            </x-table>
+            <h3 class="ui-card-title">Recent handouts</h3>
             <x-table caption="Consumables given to me">
                 <thead><tr><th>Date</th><th>Item</th><th>Quantity</th><th>Purpose</th><th>Given by</th></tr></thead>
                 <tbody>@forelse($receivedConsumables as $tx)<tr><td>{{ $tx->occurred_at->format('M j, Y') }}</td><td><strong>{{ $tx->item?->name ?? 'Former item' }}</strong></td><td>{{ number_format(abs($tx->quantity_change)) }} {{ $tx->item?->unit_of_measure }}</td><td>{{ $tx->purpose ?: '—' }}</td><td>{{ $tx->recordedBy?->name ?? 'Former user' }}</td></tr>@empty<x-table.empty colspan="5" title="No consumables given to you yet." />@endforelse</tbody>

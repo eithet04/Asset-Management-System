@@ -24,7 +24,7 @@
     @if ($canViewStatistics)
         <section class="ui-stat-grid" aria-label="Asset statistics">
             <x-stat-card label="Total assets" :value="number_format($statusCounts->sum())" icon="assets" hint="Across the company inventory" />
-            <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Not currently assigned" />
+            <x-stat-card label="Available" :value="number_format((int) $statusCounts->get('available', 0))" icon="check-circle" tone="success" hint="Unassigned and ready for use" />
             <x-stat-card label="Assigned" :value="number_format((int) $statusCounts->get('assigned', 0))" icon="assignments" tone="info" hint="Currently in use" />
             <x-stat-card label="Under maintenance" :value="number_format((int) $conditionCounts->get('under_maintenance', 0))" icon="maintenance" tone="warning" hint="Inspection or repair" />
             <x-stat-card label="Damaged condition" :value="number_format((int) $conditionCounts->get('damaged', 0))" icon="alert" tone="danger" hint="Not ready for use" />

@@ -259,7 +259,7 @@ class AssetStateRulesTest extends TestCase
         $this->assertTrue(Asset::query()->assignable()->whereKey($asset->id)->exists());
     }
 
-    public function test_available_reports_include_unassigned_damaged_stock_while_assignment_choices_exclude_it(): void
+    public function test_damaged_stock_is_shown_as_damaged_and_excluded_from_available_counts_and_filters(): void
     {
         $admin = $this->actor();
         $healthy = $this->asset();
@@ -271,19 +271,28 @@ class AssetStateRulesTest extends TestCase
         $this->assertFalse($picker->contains('id', $maintenance->id));
         $report = $this->get(route('operations.reports', ['type' => 'available']))->assertOk()->viewData('reportRows');
         $this->assertTrue($report->contains('id', $healthy->id));
-        $this->assertTrue($report->contains('id', $damaged->id));
+        $this->assertFalse($report->contains('id', $damaged->id));
         $this->assertFalse($report->contains('id', $maintenance->id));
+        $this->assertSame('damaged', $damaged->display_status);
         $this->assertSame('under_maintenance', $maintenance->display_status);
         $this->assertSame('available', $maintenance->fresh()->status);
-        $this->assertEquals(2, Asset::displayStatusCounts()->get('available'));
+        $this->assertEquals(1, Asset::displayStatusCounts()->get('available'));
+        $this->assertEquals(1, Asset::displayStatusCounts()->get('damaged'));
         $this->assertEquals(1, Asset::displayStatusCounts()->get('under_maintenance'));
         $this->assertEquals(3, Asset::displayStatusCounts()->sum());
-        $this->get(route('admin.dashboard'))->assertOk()->assertViewHas('availableAssets', 2);
+        $this->get(route('admin.dashboard'))->assertOk()->assertViewHas('availableAssets', 1);
         $filtered = $this->get(route('operations.assets', ['status' => 'available']))->assertOk()->viewData('assets');
+        $this->assertFalse($filtered->contains('id', $damaged->id));
         $this->assertFalse($filtered->contains('id', $maintenance->id));
+        $damagedFiltered = $this->get(route('operations.assets', ['status' => 'damaged']))->assertOk()->viewData('assets');
+        $this->assertTrue($damagedFiltered->contains('id', $damaged->id));
+        $this->assertFalse($damagedFiltered->contains('id', $healthy->id));
         $all = $this->get(route('operations.assets'))->assertOk();
         $this->assertTrue($all->viewData('assets')->contains('id', $maintenance->id));
-        $this->assertEquals(2, $this->get(route('operations.stock-by-model'))->assertOk()->viewData('stockSummary')->sum('available'));
+        $all->assertSee('data-status="damaged"', false);
+        $summary = $this->get(route('operations.reports', ['type' => 'status_condition']))->assertOk()->viewData('reportRows');
+        $this->assertSame('damaged', $summary->first(fn ($row) => $row->condition === 'damaged')->display_status);
+        $this->assertEquals(1, $this->get(route('operations.stock-by-model'))->assertOk()->viewData('stockSummary')->sum('available'));
 
     }
 

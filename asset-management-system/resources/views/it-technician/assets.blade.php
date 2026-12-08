@@ -4,7 +4,7 @@
 
 @section('content')
     @php
-        $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'disposed' => 'Disposed'];
+        $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance', 'disposed' => 'Disposed'];
     @endphp
 
     <x-page-header title="IT assets" description="Search, filter and inspect technical equipment.">

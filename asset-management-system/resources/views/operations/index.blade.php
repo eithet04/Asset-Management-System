@@ -6,7 +6,7 @@
 @php
     $role = auth()->user()->role?->slug;
     $canRecordReturns = $role !== 'admin';
-    $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'disposed' => 'Disposed'];
+    $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance', 'disposed' => 'Disposed'];
     $conditionOptions = ['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance'];
     $formatName = fn ($person) => $person ? trim($person->first_name.' '.$person->last_name) : null;
     $descriptions = [

@@ -21,7 +21,7 @@ use Illuminate\View\View;
 
 class ViewerDashboardController extends Controller
 {
-    private const STATUSES = Asset::STATUSES;
+    private const STATUSES = Asset::DISPLAY_STATUSES;
 
     private const CONDITIONS = Asset::CONDITIONS;
 
@@ -267,7 +267,7 @@ class ViewerDashboardController extends Controller
             ->selectRaw("{$departmentExpression} AS department_id")
             ->selectRaw('COUNT(DISTINCT assets.id) AS assets_count')
             ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'assigned' THEN assets.id END) AS assigned_assets_count")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition <> 'under_maintenance' THEN assets.id END) AS available_assets_count")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition IN ('good', 'fair') THEN assets.id END) AS available_assets_count")
             ->whereRaw("{$departmentExpression} IS NOT NULL")
             ->groupByRaw($departmentExpression)
             ->get()

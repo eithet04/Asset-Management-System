@@ -21,6 +21,8 @@
 /storage/*.key
 /storage/pail
 /vendor
+/database/seeders/business-snapshot.json
+/database/seeders/business-snapshot.json.tmp
 _ide_helper.php
 Homestead.json
 Homestead.yaml

@@ -28,6 +28,7 @@ use App\Models\MaintenanceRecord;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use App\Models\ConsumableTransaction;
+use App\Models\ConsumableItem;
 use App\Support\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -82,7 +83,7 @@ class AssetOperationsController extends Controller
         $reportType = $section === 'reports' ? $this->resolveReportType($request) : 'assets';
         $statusFilters = $section === 'status' ? $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
             'condition' => ['nullable', Rule::in(self::CONDITIONS)],
             'category_id' => ['nullable', 'integer'],
         ]) : [];
@@ -377,7 +378,7 @@ class AssetOperationsController extends Controller
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'condition' => ['nullable', Rule::in(self::CONDITIONS)],
-            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
         ]);
         $assets = Asset::query()->with(['category', 'location', 'currentEmployee.department', 'assignments.employee.department', 'assignments.location.department', 'assignments.pendingReturnRequest'])
             ->with(['maintenanceRecords' => fn (HasMany $query) => $query->open()])
@@ -424,7 +425,7 @@ class AssetOperationsController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
             'category_id' => ['nullable', 'integer', 'exists:items,id'],
-            'status' => ['nullable', Rule::in(['available', 'assigned', 'under_maintenance', 'disposed'])],
+            'status' => ['nullable', Rule::in(Asset::DISPLAY_STATUSES)],
             'condition' => ['nullable', Rule::in(self::CONDITIONS)],
         ]);
         // Grouped by category + model name. The name is brand + model without repeating the brand
@@ -450,8 +451,7 @@ class AssetOperationsController extends Controller
                     ->orWhereRaw('LOWER(catalog.model) LIKE ?', [$like])
                     ->orWhereHas('category', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', [$like])));
             })
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $status === 'under_maintenance'
-                ? $query->where('condition', 'under_maintenance') : $query->filterStatus($status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->filterStatus($status))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
             ->select(['assets.category_id', 'catalog.name as catalog_name', 'catalog_brand.name as catalog_brand', 'catalog.model as catalog_model', 'assets.status', 'assets.condition'])
             ->selectRaw('count(*) as total')
@@ -466,7 +466,7 @@ class AssetOperationsController extends Controller
                     'label' => $modelLabel($first),
                     'brand' => $first->catalog_brand,
                     'model' => $first->catalog_model,
-                    'available' => (int) $rows->where('status', 'available')->where('condition', '!=', 'under_maintenance')->sum('total'),
+                    'available' => (int) $rows->where('status', 'available')->whereIn('condition', Asset::ASSIGNABLE_CONDITIONS)->sum('total'),
                     'assigned' => $count('assigned'),
                     'damaged' => (int) $rows->where('condition', 'damaged')->sum('total'),
                     'under_maintenance' => (int) $rows->where('condition', 'under_maintenance')->sum('total'),
@@ -476,8 +476,23 @@ class AssetOperationsController extends Controller
             })
             ->sortBy(fn (array $row) => mb_strtolower($row['category'].' '.$row['label']))->values();
 
+        $consumableStock = collect();
+        if (! filled($filters['status'] ?? null) && ! filled($filters['condition'] ?? null)) {
+            $consumableStock = ConsumableItem::query()->with(['masterItem', 'brand'])
+                ->when($filters['category_id'] ?? null, fn (Builder $query, int $id) => $query
+                    ->where(fn (Builder $match) => $match->where('item_id', $id)->orWhere('category_id', $id)))
+                ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
+                    $like = '%'.mb_strtolower($term).'%';
+                    $query->where(fn (Builder $match) => $match->whereRaw('LOWER(consumable_items.name) LIKE ?', [$like])
+                        ->orWhereHas('masterItem', fn (Builder $item) => $item->whereRaw('LOWER(name) LIKE ?', [$like]))
+                        ->orWhereHas('brand', fn (Builder $brand) => $brand->whereRaw('LOWER(name) LIKE ?', [$like])));
+                })
+                ->orderBy('name')->get();
+        }
+
         return view('operations.stock-by-model', [
             'stockSummary' => $stockSummary,
+            'consumableStock' => $consumableStock,
             'filters' => $filters,
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
         ]);
@@ -487,7 +502,9 @@ class AssetOperationsController extends Controller
     {
         return view('operations.index', [
             'section' => 'categories', 'pageTitle' => 'Items',
-            'categories' => Category::query()->withCount('assets')->orderBy('name')->paginate(20),
+            'categories' => Category::query()->withCount('assets')
+                ->withSum('consumableItems as consumable_stock', 'current_stock')
+                ->orderBy('name')->paginate(20),
         ]);
     }
 
@@ -807,6 +824,17 @@ class AssetOperationsController extends Controller
     public function employeeDashboard(Request $request): View
     {
         $employeeId = Employee::createForUser($request->user())->id;
+        $consumableByItem = ConsumableTransaction::query()
+            ->with('item.masterItem')
+            ->select('consumable_item_id')
+            ->selectRaw('COUNT(*) as handout_count, SUM(-quantity_change) as received_quantity')
+            ->where('type', 'out')->where('recipient_employee_id', $employeeId)
+            ->groupBy('consumable_item_id')->get()
+            ->sortBy(fn (ConsumableTransaction $row) => mb_strtolower($row->item?->name ?? ''))
+            ->values();
+        $receivedConsumables = ConsumableTransaction::query()->with(['item', 'recordedBy'])
+            ->where('type', 'out')->where('recipient_employee_id', $employeeId)
+            ->latest('occurred_at')->latest('id')->limit(5)->get();
         $assets = Asset::query()
             ->with(['category', 'location'])
             ->with(['maintenanceRecords' => fn (HasMany $query) => $query->open()->latest('reported_at')])
@@ -831,9 +859,9 @@ class AssetOperationsController extends Controller
                     ->orWhereHas('previousAssignment', fn (Builder $previous) => $previous->where('employee_id', $employeeId)))
                 ->with(['asset', 'employee', 'location', 'previousAssignment.employee', 'previousAssignment.location', 'assignedBy'])
                 ->latest('assigned_at')->paginate(10, ['*'], 'transfers_page'),
-            'receivedConsumables' => ConsumableTransaction::query()->with(['item', 'recordedBy'])
-                ->where('type', 'out')->where('recipient_employee_id', $employeeId)
-                ->latest('occurred_at')->limit(5)->get(),
+            'consumableByItem' => $consumableByItem,
+            'consumableHandoutCount' => $consumableByItem->sum('handout_count'),
+            'receivedConsumables' => $receivedConsumables,
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'pendingRequestCount' => AssetRequest::query()
                 ->where('requester_user_id', $request->user()->id)
@@ -2823,7 +2851,7 @@ class AssetOperationsController extends Controller
             'department' => Department::query()->whereKey($departmentId)->value('name') ?? 'Department',
             'employees' => Employee::query()->where('department_id', $departmentId)->where('employment_status', 'active')->count(),
             'total_assets' => $assets->count(),
-            'available' => $assets->where('status', 'available')->where('condition', '!=', 'under_maintenance')->count(),
+            'available' => $assets->where('status', 'available')->whereIn('condition', Asset::ASSIGNABLE_CONDITIONS)->count(),
             'assigned' => $assets->where('status', 'assigned')->count(),
             'under_maintenance' => $assets->where('condition', 'under_maintenance')->count(),
             'damaged' => $assets->where('condition', 'damaged')->count(),
@@ -2886,7 +2914,7 @@ class AssetOperationsController extends Controller
         };
         $rows = $query->get()->map(fn ($row) => match ($type) {
             'current_assignments' => [$row->asset?->asset_code, $row->asset?->name, $row->assignment_type, $row->holderLabel(), $row->assignedBy?->name, $row->assigned_at?->toDateTimeString()],
-            'status_condition' => [Str::headline($row->status), Str::headline($row->condition), $row->asset_count],
+            'status_condition' => [Str::headline($row->display_status), Str::headline($row->condition), $row->asset_count],
             'disposals' => [$row->asset?->asset_code, $row->asset?->name, $row->reason, $row->method, $row->disposed_at?->toDateTimeString(), $row->performedBy?->name ?? $row->reviewedBy?->name],
             'assignments' => [
                 $row->asset?->asset_code, $row->asset?->name, ucfirst($row->assignment_type ?? 'employee'),

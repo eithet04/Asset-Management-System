@@ -42,6 +42,28 @@ php artisan assets:export-seed-data
 Review and commit the updated JSON file. After pulling, teammates run
 `php artisan migrate --seed` to add or update snapshot assets in their database.
 The seeder matches assets by asset code and does not delete other records.
+
+To export **all existing business records**, including exact user accounts,
+transaction history, notifications, and audit logs, run:
+
+```powershell
+php artisan business:export-seed-data
+```
+
+This creates `database/seeders/business-snapshot.json`. It contains real names,
+emails, password hashes, and audit details, so Git ignores it. Copy it privately
+to another installation with the same migrations. On an **empty, migrated**
+database there, run:
+
+```powershell
+php artisan db:seed --class=BusinessSnapshotSeeder
+```
+
+The full snapshot seeder preserves record IDs and relationships and refuses to
+overwrite a database that already has business records. It is separate from the
+regular `migrate --seed` flow, which keeps using the smaller asset registry
+snapshot.
+
 Register with a Gmail address and Myanmar mobile number, then promote the
 account to an administrator:
 

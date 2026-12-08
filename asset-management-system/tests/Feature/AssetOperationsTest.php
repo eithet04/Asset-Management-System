@@ -44,7 +44,8 @@ class AssetOperationsTest extends TestCase
         ]);
 
         $this->actingAs($controller)->get(route('asset-controller.dashboard'))
-            ->assertOk()->assertSeeText('Asset Controller Dashboard')->assertSeeText('CTRL-DASH-01')->assertSeeText('Available');
+            ->assertOk()->assertSeeText('Asset Controller Dashboard')->assertSeeText('CTRL-DASH-01')->assertSeeText('Available')
+            ->assertSeeText('Disposed')->assertSee('href="'.route('operations.assets', ['status' => 'disposed']).'"', false);
         $this->actingAs($controller)->get(route('operations.assets', ['q' => 'CTRL-DASH-01']))
             ->assertOk()->assertSeeText('CTRL-DASH-01')->assertDontSeeText('No assets match these filters.');
         $this->actingAs($controller)->get(route('operations.categories'))

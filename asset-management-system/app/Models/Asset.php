@@ -41,6 +41,8 @@ class Asset extends Model
 
     public const STATUSES = ['available', 'assigned', 'disposed'];
 
+    public const DISPLAY_STATUSES = ['available', 'assigned', 'damaged', 'under_maintenance', 'disposed'];
+
     public const CONDITIONS = ['good', 'fair', 'damaged', 'under_maintenance'];
 
     public const ASSIGNABLE_CONDITIONS = ['good', 'fair'];
@@ -70,22 +72,26 @@ class Asset extends Model
         });
     }
 
-    public const DISPLAY_STATUS_SQL = "CASE WHEN status = 'available' AND condition = 'under_maintenance' THEN 'under_maintenance' ELSE status END";
+    public const DISPLAY_STATUS_SQL = "CASE WHEN status = 'available' AND condition IN ('damaged', 'under_maintenance') THEN condition ELSE status END";
 
     public function getDisplayStatusAttribute(): string
     {
-        return $this->status === 'available' && $this->condition === 'under_maintenance'
-            ? 'under_maintenance' : $this->status;
+        return $this->status === 'available' && in_array($this->condition, ['damaged', 'under_maintenance'], true)
+            ? $this->condition : $this->status;
     }
 
     public function scopeAvailable(Builder $query): Builder
     {
-        return $query->where('status', 'available')->where('condition', '!=', 'under_maintenance');
+        return $query->where('status', 'available')->whereIn('condition', self::ASSIGNABLE_CONDITIONS);
     }
 
     public function scopeFilterStatus(Builder $query, string $status): Builder
     {
-        return $status === 'available' ? $query->available() : $query->where('status', $status);
+        return match ($status) {
+            'available' => $query->available(),
+            'damaged', 'under_maintenance' => $query->where('status', 'available')->where('condition', $status),
+            default => $query->where('status', $status),
+        };
     }
 
     public static function displayStatusCounts(?Builder $query = null): Collection
@@ -233,7 +239,6 @@ class Asset extends Model
     {
         return $this->belongsTo(AssetPurchaseRecord::class, 'purchase_record_id')->withTrashed();
     }
-
 
     public function verificationItems(): HasMany
     {

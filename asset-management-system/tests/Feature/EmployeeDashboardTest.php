@@ -6,6 +6,8 @@ use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetRequest;
 use App\Models\Category;
+use App\Models\ConsumableItem;
+use App\Models\ConsumableTransaction;
 use App\Models\Employee;
 use App\Models\Location;
 use App\Models\Role;
@@ -31,6 +33,42 @@ class EmployeeDashboardTest extends TestCase
         $response->assertDontSeeText('Admin view');
         $response->assertDontSeeText('Manager view');
         $response->assertDontSeeText('Need a hand?');
+    }
+
+    public function test_employee_consumable_dashboard_summarizes_only_their_handouts(): void
+    {
+        $user = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $other = $this->createUserWithRole(User::ROLE_EMPLOYEE);
+        $employee = Employee::createForUser($user);
+        $otherEmployee = Employee::createForUser($other);
+        $master = Category::query()->create(['code' => 'INK', 'name' => 'Printer ink']);
+        $item = ConsumableItem::query()->create([
+            'item_id' => $master->id, 'category_id' => $master->id,
+            'unit_of_measure' => 'cartridge', 'current_stock' => 5,
+        ]);
+        foreach ([3, 2] as $index => $quantity) {
+            ConsumableTransaction::query()->create([
+                'consumable_item_id' => $item->id, 'type' => 'out',
+                'quantity_change' => -$quantity, 'previous_stock' => 10 - $index * 3,
+                'new_stock' => 10 - $index * 3 - $quantity,
+                'recipient_employee_id' => $employee->id,
+                'occurred_at' => now()->subDays($index),
+            ]);
+        }
+        ConsumableTransaction::query()->create([
+            'consumable_item_id' => $item->id, 'type' => 'out',
+            'quantity_change' => -4, 'previous_stock' => 9, 'new_stock' => 5,
+            'recipient_employee_id' => $otherEmployee->id, 'occurred_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('employee.dashboard'));
+
+        $response->assertOk()->assertSeeText('My consumable items')->assertSeeText('Received by item');
+        $this->assertSame(2, $response->viewData('consumableHandoutCount'));
+        $rows = $response->viewData('consumableByItem');
+        $this->assertCount(1, $rows);
+        $this->assertSame(5, (int) $rows->first()->received_quantity);
+        $response->assertSeeInOrder(['Printer ink', '5', 'cartridge', '2']);
     }
 
     public static function privilegedDashboardRoutes(): array

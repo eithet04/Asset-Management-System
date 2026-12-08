@@ -25,7 +25,7 @@ use Illuminate\View\View;
 
 class ItTechnicianDashboardController extends Controller
 {
-    private const STATUSES = Asset::STATUSES;
+    private const STATUSES = Asset::DISPLAY_STATUSES;
 
     private const CONDITIONS = Asset::CONDITIONS;
 
@@ -379,7 +379,7 @@ class ItTechnicianDashboardController extends Controller
             ->selectRaw("COALESCE(departments.name, 'Unassigned') AS label")
             ->selectRaw('COUNT(DISTINCT assets.id) AS total')
             ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'assigned' THEN assets.id END) AS assigned")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition <> 'under_maintenance' THEN assets.id END) AS available")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN assets.status = 'available' AND assets.condition IN ('good', 'fair') THEN assets.id END) AS available")
             ->groupByRaw("COALESCE(departments.name, 'Unassigned')")
             ->orderBy('label');
     }

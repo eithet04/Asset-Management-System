@@ -101,15 +101,17 @@ class AdminDashboardTest extends TestCase
         $response->assertOk()
             ->assertSeeText('Total assets')
             ->assertSeeText('Open asset register')
-            ->assertSeeText('Not currently assigned')
+            ->assertSeeText('Unassigned and ready for use')
             ->assertSeeText('With employees')
             ->assertSeeText('Inspection or repair')
             ->assertSeeText('Damaged condition')
+            ->assertSeeText('Disposed')
+            ->assertSee('href="'.route('operations.assets', ['status' => 'disposed']).'"', false)
             ->assertSeeText('retired from service')
             ->assertSeeText('Recent activities')
             ->assertSeeText('Updated dashboard equipment.')
             ->assertViewHas('totalAssets', 5)
-            ->assertViewHas('availableAssets', 2)
+            ->assertViewHas('availableAssets', 1)
             ->assertViewHas('assignedAssets', 1)
             ->assertViewHas('maintenanceAssets', 1)
             ->assertViewHas('damagedAssets', 1)
@@ -128,7 +130,6 @@ class AdminDashboardTest extends TestCase
                 'occurred_at' => "2025-01-01 12:00:0{$index}",
             ]);
         }
-
 
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 

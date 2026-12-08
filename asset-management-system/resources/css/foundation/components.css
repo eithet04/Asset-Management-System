@@ -912,6 +912,10 @@ textarea.ui-control {
     gap: var(--space-4);
 }
 
+.ui-stat-grid--asset-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* Three cards (employee) fill the row instead of leaving a gap */
 .ui-stat-grid:has(> :nth-child(3):last-child) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -919,6 +923,7 @@ textarea.ui-control {
 
 @media (max-width: 1180px) {
     .ui-stat-grid,
+    .ui-stat-grid--asset-summary,
     .ui-stat-grid:has(> :nth-child(3):last-child) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

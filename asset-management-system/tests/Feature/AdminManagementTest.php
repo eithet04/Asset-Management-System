@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Asset;
 use App\Models\Category;
+use App\Models\ConsumableItem;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Location;
@@ -17,6 +18,26 @@ use Tests\TestCase;
 class AdminManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_items_show_consumable_units_separately_from_registered_assets(): void
+    {
+        $admin = $this->createUserWithRole(User::ROLE_ADMIN);
+        $consumable = Category::query()->create(['code' => 'AA-BAT', 'name' => 'AA batteries']);
+        ConsumableItem::query()->create([
+            'item_id' => $consumable->id,
+            'category_id' => $consumable->id,
+            'unit_of_measure' => 'pack',
+            'current_stock' => 10,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('operations.categories'));
+
+        $response->assertOk()->assertSeeText('Consumable units');
+        $row = $response->viewData('categories')->firstWhere('id', $consumable->id);
+        $this->assertSame(0, $row->assets_count);
+        $this->assertSame(10, (int) $row->consumable_stock);
+        $response->assertSeeInOrder(['AA batteries', '0', '10']);
+    }
 
     public function test_admin_can_filter_users_by_search_role_location_and_access(): void
     {

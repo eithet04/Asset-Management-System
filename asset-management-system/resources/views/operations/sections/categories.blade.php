@@ -10,12 +10,13 @@
 
 @if ($role === 'admin')
     <x-table caption="Items">
-        <thead><tr><th>Name</th><th class="ui-col-num">Assets</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Name</th><th class="ui-col-num">Registered assets</th><th class="ui-col-num">Consumable units</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
             @forelse ($categories as $category)
                 <tr>
                     <td><div class="ui-asset-cell"><span class="ui-asset-icon"><x-icon :name="\App\Support\AssetIcon::for($category)" /></span><span class="ui-cell-main">{{ $category->name }}</span></div></td>
                     <td class="ui-col-num">{{ $category->assets_count }}</td>
+                    <td class="ui-col-num">{{ $category->consumable_stock === null ? '—' : number_format((int) $category->consumable_stock) }}</td>
                     <td><x-badge :status="$category->is_active ? 'active' : 'inactive'">{{ $category->is_active ? 'Active' : 'Archived' }}</x-badge></td>
                     <td class="ui-col-actions">
                         <div class="ui-actions">
@@ -25,7 +26,7 @@
                     </td>
                 </tr>
             @empty
-                <x-table.empty colspan="4" title="No items yet." message="Add the first item to start registering assets." />
+                <x-table.empty colspan="5" title="No items yet." message="Add the first item to start registering assets." />
             @endforelse
         </tbody>
         <x-slot:footer>{{ $categories->links() }}</x-slot:footer>
@@ -44,7 +45,7 @@
     @endforeach
 @else
     <x-table caption="Items">
-        <thead><tr><th>Item</th><th>Code</th><th>Parent item</th><th class="ui-col-num">Assets</th><th>Status</th></tr></thead>
+        <thead><tr><th>Item</th><th>Code</th><th>Parent item</th><th class="ui-col-num">Registered assets</th><th class="ui-col-num">Consumable units</th><th>Status</th></tr></thead>
         <tbody>
             @forelse ($categories as $category)
                 <tr>
@@ -52,10 +53,11 @@
                     <td><span class="ui-code">{{ $category->code ?? '—' }}</span></td>
                     <td>{{ $category->parent?->name ?? '—' }}</td>
                     <td class="ui-col-num">{{ $category->assets_count }}</td>
+                    <td class="ui-col-num">{{ $category->consumable_stock === null ? '—' : number_format((int) $category->consumable_stock) }}</td>
                     <td><x-badge :status="$category->is_active ? 'active' : 'inactive'" /></td>
                 </tr>
             @empty
-                <x-table.empty colspan="5" title="No items are configured." />
+                <x-table.empty colspan="6" title="No items are configured." />
             @endforelse
         </tbody>
         <x-slot:footer>{{ $categories->links() }}</x-slot:footer>

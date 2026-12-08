@@ -75,7 +75,7 @@
             <thead><tr><th>Status</th><th>Condition</th><th>Assets</th></tr></thead>
             <tbody>
                 @forelse ($reportRows as $row)
-                    <tr><td><x-badge :status="$row->status" /></td><td><x-badge :status="$row->condition" /></td><td>{{ number_format($row->asset_count) }}</td></tr>
+                    <tr><td><x-badge :status="$row->display_status" /></td><td><x-badge :status="$row->condition" /></td><td>{{ number_format($row->asset_count) }}</td></tr>
                 @empty
                     <x-table.empty colspan="3" title="No assets found." />
                 @endforelse
