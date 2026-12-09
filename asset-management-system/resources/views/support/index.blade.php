@@ -1,6 +1,5 @@
 <x-layouts.auth title="Contact support" class="about-page">
     <h1 class="auth-title">{{ $admin ? 'Support inbox' : 'Contact support' }}</h1>
-    <p class="auth-subtitle">{{ $admin ? 'Open a conversation to reply to the sender or mark it resolved.' : 'Send a message to the Axora administrators and follow the conversation here.' }}</p>
     <x-flash-messages />
     @unless ($admin)
     <div class="about-features">
@@ -11,7 +10,6 @@
                 <a class="ui-link" href="mailto:{{ $administrator->email }}">{{ $administrator->email }}</a>
             </article>
         @empty
-            <p>No active administrator is listed. You can still leave a message for review.</p>
         @endforelse
     </div>
     <section class="about-lifecycle">
@@ -25,7 +23,6 @@
             <button class="ui-btn ui-btn-primary" type="submit">Send message</button>
         </form>
         @guest
-            <p>Keep this browser session to read replies here. Sign in before sending if you want the conversation saved to your account.</p>
         @endguest
     </section>
     @endunless

@@ -163,7 +163,7 @@ class PurchaseCsvImport
 
         $itemName = $source['item name'] ?? '';
         $supplier = $source['supplier'] ?? '';
-        $categoryName = $source['category'] ?? '';
+        $categoryName = $source['item'] ?? '';
         $categoryId = $categoryIds[$this->fold($categoryName)] ?? null;
         if ($itemName === '') {
             $errors[] = 'Item Name is required.';

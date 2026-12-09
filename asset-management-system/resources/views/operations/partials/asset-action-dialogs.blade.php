@@ -45,12 +45,12 @@
         <x-form.field scope="asset-return" name="returned_condition" label="Condition" type="select" :options="array_intersect_key($conditionOptions, array_flip(['good', 'fair', 'damaged']))" required />
         <x-form.field scope="asset-return" name="next_status" label="What happens next" type="select" required :wide="true" placeholder="Choose what happens next"
             :options="['available' => 'Available: no active assignment', 'send_to_it' => 'Report for maintenance review']" />
-        <x-form.field scope="asset-return" name="remarks" label="Remarks" maxlength="5000" :wide="true" hint="When you send it to IT, this becomes the problem description." />
+        <x-form.field scope="asset-return" name="remarks" label="Remarks" maxlength="5000" :wide="true" />
     </x-dialog-form>
 @endif
 
 @if (in_array('transfer', $actionDialogs, true))
-    <x-dialog-form id="asset-transfer" title="Transfer asset" description="Choose either a new employee or a new location." :action="route('operations.transfers.store')" submit="Transfer">
+    <x-dialog-form id="asset-transfer" title="Transfer asset" :action="route('operations.transfers.store')" submit="Transfer">
         <input type="hidden" name="asset_id" value="{{ $oldAsset('asset-transfer') }}">
         <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
         <div class="ui-field ui-field-full"><span class="ui-label">Asset</span><p class="ui-note" data-fill-text="asset"></p></div>
@@ -62,13 +62,13 @@
 @endif
 
 @if (in_array('send', $actionDialogs, true))
-    <x-dialog-form id="asset-send" title="Send to IT" description="The asset condition becomes Under maintenance until receipt is confirmed." :action="route('operations.maintenance.store')" submit="Send to IT" :files="true">
+    <x-dialog-form id="asset-send" title="Send to IT" :action="route('operations.maintenance.store')" submit="Send to IT" :files="true">
         <input type="hidden" name="asset_id" value="{{ $oldAsset('asset-send') }}">
         <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
         <div class="ui-field ui-field-full"><span class="ui-label">Asset</span><p class="ui-note" data-fill-text="asset"></p></div>
         <x-form.field scope="asset-send" name="assigned_to_user_id" label="IT technician" type="select" :options="$actionTechnicians->pluck('name', 'id')->all()" placeholder="Select an IT technician" required :wide="true" />
         <x-form.field scope="asset-send" name="description" label="Problem description" type="textarea" required maxlength="5000" :wide="true" />
-        <x-form.field scope="asset-send" name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP." :wide="true" />
+        <x-form.field scope="asset-send" name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" :wide="true" />
     </x-dialog-form>
 @endif
 

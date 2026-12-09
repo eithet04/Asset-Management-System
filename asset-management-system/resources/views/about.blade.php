@@ -2,7 +2,6 @@
     <section class="about-hero" aria-labelledby="about-title">
         <div>
             <h1 id="about-title">A clearer view of your company assets.</h1>
-            <p>Axora brings equipment, people, and stock records together so your team can see what is available, who holds it, and what needs attention.</p>
             <div class="auth-actions">
                 @auth
                     <a class="ui-btn ui-btn-primary" href="{{ route('home') }}">Back to dashboard</a>
@@ -18,7 +17,6 @@
     @if (file_exists(public_path('images/axora-dashboard.png')))
         <figure class="about-preview">
             <img src="{{ asset('images/axora-dashboard.png') }}" alt="Axora dashboard showing asset totals and recent activity" loading="lazy">
-            <figcaption>The Axora workspace</figcaption>
         </figure>
     @endif
 
@@ -36,7 +34,6 @@
                 <article class="about-feature">
                     <span class="about-feature-icon"><x-icon :name="$icon" /></span>
                     <h3>{{ $title }}</h3>
-                    <p>{{ $description }}</p>
                 </article>
             @endforeach
         </div>
@@ -44,21 +41,18 @@
 
     <section class="about-lifecycle" aria-labelledby="lifecycle-title">
         <h2 id="lifecycle-title">Follow an asset through its working life</h2>
-        <p>Each handover and condition change adds to the record.</p>
         <ol>
-            <li><strong>Register</strong><span>Add the asset and its details.</span></li>
-            <li><strong>Assign</strong><span>Record an employee or location as the holder.</span></li>
-            <li><strong>Return</strong><span>Record its condition and destination.</span></li>
-            <li><strong>Maintain</strong><span>Arrange repair when it needs attention.</span></li>
-            <li><strong>Dispose</strong><span>Record the end of its service.</span></li>
+            <li><strong>Register</strong></li>
+            <li><strong>Assign</strong></li>
+            <li><strong>Return</strong></li>
+            <li><strong>Maintain</strong></li>
+            <li><strong>Dispose</strong></li>
         </ol>
-        <p class="about-lifecycle-note">Assets can be reassigned and maintained throughout their service. Available actions depend on your account role and the asset’s condition.</p>
     </section>
 
     <section class="about-support" aria-labelledby="support-title">
         <div>
             <h2 id="support-title">Need a hand?</h2>
-            <p>Contact your administrator for account access or help with asset records.</p>
         </div>
         <a class="ui-btn ui-btn-secondary" href="{{ route('support.index') }}">Contact support</a>
     </section>

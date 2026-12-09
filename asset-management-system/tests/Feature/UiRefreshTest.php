@@ -41,7 +41,10 @@ class UiRefreshTest extends TestCase
     public function test_activity_text_hides_ids_and_raw_codes(): void
     {
         $this->assertSame('Assigned AST-1 to Employee.', ActivityText::description('Assigned AST-1 to Employee .'));
-        $this->assertSame('Returned AST-1; next status: under maintenance.', ActivityText::description('Returned AST-1; next status: under_maintenance.'));
+        $this->assertSame('AST-1 was returned.', ActivityText::description('Returned AST-1; next status: under_maintenance.'));
+        $this->assertSame('AST-1016 was returned.', ActivityText::description('Returned AST-1016; next status: available.'));
+        $this->assertSame('AST-1146 was disposed of.', ActivityText::description("Disposed AST-1146: Can't use it."));
+        $this->assertSame('Asset was disposed of.', ActivityText::description('Disposed asset: Broken.'));
         $this->assertSame(
             ['Previous status: Available', 'Status: Available', 'Condition: Under maintenance'],
             ActivityText::details(['employee_id' => 3, 'previous_status' => 'available', 'status' => 'available', 'condition' => 'under_maintenance', 'note' => null]),

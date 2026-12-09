@@ -49,6 +49,7 @@ class RequiredAssetReportsTest extends TestCase
             ->assertSessionHasNoErrors()->assertSessionMissing('error');
         $available = $this->get(route('operations.reports', ['type' => 'available']))->assertOk();
         $this->assertTrue($available->viewData('reportRows')->contains('id', $asset->id));
+        $asset->update(['condition' => 'damaged']);
         $this->post(route('operations.disposals.store'), ['asset_id' => $asset->id,
             'reason' => 'End of useful life', 'method' => 'recycling', 'disposed_at' => today()->toDateString(), 'confirm' => '1'])
             ->assertSessionHasNoErrors()->assertSessionMissing('error');

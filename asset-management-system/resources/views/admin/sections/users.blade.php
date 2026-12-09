@@ -1,6 +1,7 @@
 @php
     $roleOptions = $roles->pluck('name', 'id')->all();
-    $locationOptions = $locations->pluck('name', 'id')->all();
+    $departmentOptions = $departments->pluck('name', 'id')->all();
+    $activeDepartmentOptions = $departments->where('is_active', true)->pluck('name', 'id')->all();
 @endphp
 
 <x-page-header :title="$pageTitle" :description="$descriptions['users']">
@@ -32,13 +33,13 @@
         <form class="ui-filters" method="GET" action="{{ route('admin.users') }}">
             <x-form.field name="q" label="Search" type="search" :value="$userFilters['q'] ?? ''" placeholder="Name, email or employee code" />
             <x-form.field name="role_id" label="Role" type="select" :options="$roleOptions" :value="$userFilters['role_id'] ?? ''" placeholder="All roles" />
-            <x-form.field name="location_id" label="Location" type="select" :options="$locationOptions" :value="$userFilters['location_id'] ?? ''" placeholder="All locations" />
+            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" :value="$userFilters['department_id'] ?? ''" placeholder="All departments" />
             <x-form.field name="access" label="Access" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$userFilters['access'] ?? ''" placeholder="All access" />
             <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
             <a class="ui-btn ui-btn-ghost" href="{{ route('admin.users') }}">Clear</a>
         </form>
     </x-slot:toolbar>
-    <thead><tr><th>User</th><th>Role</th><th>Location</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
         @forelse ($users as $user)
             <tr>
@@ -47,7 +48,7 @@
                     <span class="ui-cell-sub">{{ $user->email }}@if ($user->phone) · {{ $user->phone }}@endif</span>
                 </td>
                 <td>{{ $user->role?->name ?? '—' }}</td>
-                <td>{{ $user->employee?->location?->name ?? 'Not assigned' }}</td>
+                <td>{{ $user->employee?->department?->name ?? 'Not assigned' }}</td>
                 <td><x-badge :status="$user->is_active ? 'active' : 'inactive'" /></td>
                 <td class="ui-col-actions">
                     <div class="ui-actions">
@@ -70,7 +71,7 @@
     <x-form.field scope="add-user" name="email" label="Gmail address" type="email" required maxlength="255" autocomplete="email" placeholder="name@gmail.com" />
     <x-form.field scope="add-user" name="phone" label="Phone number" type="tel" placeholder="09..." autocomplete="tel" />
     <x-form.field scope="add-user" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" required />
-    <x-form.field scope="add-user" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="Not assigned" />
+    <x-form.field scope="add-user" name="department_id" label="Department" type="select" :options="$activeDepartmentOptions" placeholder="Not assigned" />
     <x-form.field scope="add-user" name="password" label="Temporary password" type="password" required autocomplete="new-password" placeholder="Create a secure password" />
     <x-form.field scope="add-user" name="password_confirmation" label="Confirm password" type="password" required autocomplete="new-password" placeholder="Re-enter password" />
 </x-dialog-form>
@@ -81,7 +82,7 @@
         <x-form.field :scope="$scope" name="email" label="Gmail address" type="email" :value="$user->email" required maxlength="255" autocomplete="off" placeholder="name@gmail.com" hint="They sign in with this address, and sign-in codes go here." />
         <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." hint="Myanmar mobile number." />
         <x-form.field :scope="$scope" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" :value="$user->role_id" />
-        <x-form.field :scope="$scope" name="location_id" label="Location" type="select" :options="$locationOptions" placeholder="Not assigned" :value="$user->employee?->location_id" />
+        <x-form.field :scope="$scope" name="department_id" label="Department" type="select" :options="$activeDepartmentOptions + ($user->employee?->department ? [$user->employee->department_id => $user->employee->department->name] : [])" placeholder="Not assigned" :value="$user->employee?->department_id" />
         @if ($user->employee)
             <x-form.field :scope="$scope" name="employee_code" label="Employee code" :value="$user->employee->employee_code" required maxlength="255" />
             <x-form.field :scope="$scope" name="employment_status" label="Employment status" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$user->employee->employment_status" required hint="Changing employment status preserves all assignment history. Account access is managed separately." />

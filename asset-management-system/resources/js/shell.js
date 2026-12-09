@@ -324,8 +324,12 @@ function makeSelectSearchable(select) {
     search.type = 'search';
     search.className = 'ui-control ui-select-search';
     search.placeholder = 'Type to search…';
-    search.setAttribute('aria-label', 'Search options');
+    search.setAttribute('aria-label', select.dataset.searchLabel || 'Search options');
     search.autocomplete = 'off';
+    if (select.hasAttribute('data-display-selected') && select.value) {
+        search.value = select.selectedOptions[0]?.text || '';
+    }
+    const isPurchaseSupplier = select.closest('.purchase-entry-supplier') !== null;
     const controls = document.createElement('div');
     controls.className = 'ui-searchable-select';
     const toggle = document.createElement('button');
@@ -335,27 +339,108 @@ function makeSelectSearchable(select) {
     toggle.setAttribute('aria-label', 'Show options');
     toggle.setAttribute('aria-expanded', 'false');
     controls.append(search, toggle);
+    let supplierOptions = null;
+    if (isPurchaseSupplier) {
+        supplierOptions = document.createElement('div');
+        supplierOptions.className = 'purchase-supplier-options';
+        supplierOptions.id = `${select.id}-listbox`;
+        supplierOptions.setAttribute('role', 'listbox');
+        supplierOptions.hidden = true;
+        controls.append(supplierOptions);
+        search.setAttribute('role', 'combobox');
+        search.setAttribute('aria-autocomplete', 'list');
+        search.setAttribute('aria-controls', supplierOptions.id);
+        search.setAttribute('aria-expanded', 'false');
+        search.required = select.required;
+        select.required = false;
+    }
     select.before(controls);
     select.classList.add('ui-searchable-options');
     select.hidden = true;
 
+    const renderSupplierOptions = (query = search.value) => {
+        const normalizedQuery = query.trim().toLowerCase();
+        const matches = Array.from(select.options).filter((option) => (
+            option.value && option.text.toLowerCase().includes(normalizedQuery)
+        ));
+        supplierOptions.replaceChildren();
+
+        if (!matches.length) {
+            const emptyMessage = document.createElement('div');
+            emptyMessage.className = 'purchase-supplier-empty';
+            emptyMessage.textContent = normalizedQuery ? 'No suppliers match your search.' : 'No suppliers available.';
+            supplierOptions.append(emptyMessage);
+            return;
+        }
+
+        matches.forEach((option) => {
+            const optionButton = document.createElement('button');
+            optionButton.type = 'button';
+            optionButton.className = 'purchase-supplier-option';
+            optionButton.setAttribute('role', 'option');
+            optionButton.setAttribute('aria-selected', String(option.value === select.value));
+            optionButton.textContent = option.text;
+            optionButton.addEventListener('click', () => {
+                select.value = option.value;
+                search.value = option.text;
+                search.setCustomValidity('');
+                setOptionsOpen(false);
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                search.focus();
+            });
+            supplierOptions.append(optionButton);
+        });
+    };
+
     const setOptionsOpen = (open) => {
-        select.hidden = !open;
+        if (isPurchaseSupplier) {
+            select.hidden = true;
+            supplierOptions.hidden = !open;
+            search.setAttribute('aria-expanded', String(open));
+        } else {
+            select.hidden = !open;
+        }
+        controls.parentElement.classList.toggle('is-open', open);
         toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', open ? 'Hide options' : 'Show options');
     };
 
     toggle.addEventListener('click', () => {
+        if (isPurchaseSupplier) {
+            const open = supplierOptions.hidden;
+            if (open) {
+                const selectedOption = select.selectedOptions[0];
+                renderSupplierOptions(selectedOption?.value && search.value === selectedOption.text ? '' : search.value);
+            }
+            setOptionsOpen(open);
+            if (open) search.focus();
+            return;
+        }
         setOptionsOpen(select.hidden);
         if (!select.hidden) select.focus();
     });
 
     select.addEventListener('change', () => {
-        if (document.activeElement === select) setOptionsOpen(false);
+        if (document.activeElement === select) {
+            if (select.hasAttribute('data-display-selected')) {
+                search.value = select.value ? select.selectedOptions[0]?.text || '' : '';
+                search.setCustomValidity('');
+            }
+            setOptionsOpen(false);
+        }
     });
 
     search.addEventListener('input', () => {
         const query = search.value.trim().toLowerCase();
+        if (isPurchaseSupplier) {
+            const selectedOption = select.selectedOptions[0];
+            if (!selectedOption || search.value !== selectedOption.text) select.value = '';
+            search.setCustomValidity(select.value ? '' : (query ? 'Choose a supplier from the list.' : ''));
+            renderSupplierOptions(search.value);
+            setOptionsOpen(true);
+            return;
+        }
+        if (!query && select.hasAttribute('data-display-selected')) select.value = '';
         if (query) setOptionsOpen(true);
         let firstMatch = null;
         Array.from(select.options).forEach((option) => {
@@ -364,6 +449,9 @@ function makeSelectSearchable(select) {
             option.hidden = !matches;
             if (matches && !isPlaceholder && !firstMatch) firstMatch = option;
         });
+        if (select.hasAttribute('data-display-selected')) {
+            search.setCustomValidity(query && !firstMatch ? 'Choose an option from the list.' : '');
+        }
         const current = select.selectedOptions[0];
         if (query && firstMatch && (!current || current.hidden || current.value === '')) {
             select.value = firstMatch.value;
@@ -372,12 +460,63 @@ function makeSelectSearchable(select) {
     });
     // Enter picks the first match instead of submitting the form.
     search.addEventListener('keydown', (event) => {
+        if (isPurchaseSupplier) {
+            if (event.key === 'Escape') {
+                setOptionsOpen(false);
+                return;
+            }
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                if (supplierOptions.hidden) {
+                    renderSupplierOptions();
+                    setOptionsOpen(true);
+                }
+                supplierOptions.querySelector('.purchase-supplier-option')?.focus();
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (supplierOptions.hidden) {
+                    renderSupplierOptions();
+                    setOptionsOpen(true);
+                } else {
+                    supplierOptions.querySelector('.purchase-supplier-option')?.click();
+                }
+                return;
+            }
+        }
         if (event.key === 'Enter') {
             event.preventDefault();
             setOptionsOpen(true);
-            select.focus();
+            if (!isPurchaseSupplier) select.focus();
         }
     });
+    if (isPurchaseSupplier) {
+        supplierOptions.addEventListener('keydown', (event) => {
+            const options = Array.from(supplierOptions.querySelectorAll('.purchase-supplier-option'));
+            const index = options.indexOf(document.activeElement);
+            if (event.key === 'ArrowDown' && index < options.length - 1) {
+                event.preventDefault();
+                options[index + 1]?.focus();
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (index > 0) options[index - 1]?.focus();
+                else search.focus();
+            } else if (event.key === 'Escape') {
+                setOptionsOpen(false);
+                search.focus();
+            }
+        });
+        search.addEventListener('invalid', () => {
+            renderSupplierOptions();
+            setOptionsOpen(true);
+        });
+        document.addEventListener('pointerdown', (event) => {
+            if (!controls.contains(event.target)) setOptionsOpen(false);
+        });
+    }
+    select.addEventListener('invalid', () => setOptionsOpen(true));
 }
 
+window.makeSelectSearchable = makeSelectSearchable;
 document.querySelectorAll('select[data-searchable]').forEach(makeSelectSearchable);

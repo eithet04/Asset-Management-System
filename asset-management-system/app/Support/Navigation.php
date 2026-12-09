@@ -123,7 +123,7 @@ final class Navigation
             self::link('Maintenance', 'maintenance', 'operations.maintenance'),
         ]);
         $managerOperations = self::group('Daily operations', 'assignments', [$assetOperations]);
-        $purchasing = self::link('Purchases', 'purchases', 'operations.purchases');
+        $purchasing = self::link('Purchases', 'purchases', 'operations.purchases', ['active' => ['operations.purchases.create']]);
         $audit = self::group('Audit & disposal', 'verification', [
             self::link('Verification', 'verification', 'operations.verification'),
             self::link('Disposals', 'disposals', 'operations.disposals'),
@@ -138,6 +138,7 @@ final class Navigation
                     self::link('Stock by model', 'assets', 'operations.stock-by-model'),
                     self::link('Items', 'categories', 'operations.categories'),
                     self::link('Brands', 'categories', 'operations.brands'),
+                    self::link('Suppliers', 'purchases', 'operations.suppliers'),
                     self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports', 'operations.consumables.import.index']]),
                     self::link('Status & condition', 'status', 'operations.status'),
                     self::link('Employee assets', 'people', 'operations.people'),
@@ -148,6 +149,7 @@ final class Navigation
                 $adminReports,
                 self::group('Administration', 'settings', [
                     self::link('Locations', 'locations', 'admin.locations'),
+                    self::link('Departments', 'departments', 'admin.departments'),
                     self::link('Users', 'users', 'admin.users'),
                     self::link('Audit Logs', 'history', 'audit-logs'),
                     self::link('Settings', 'settings', 'admin.settings'),
@@ -175,6 +177,7 @@ final class Navigation
                     self::link('Register an asset', 'plus', 'operations.assets', ['fragment' => 'register-asset']),
                     self::link('Items', 'categories', 'operations.categories'),
                     self::link('Brands', 'categories', 'operations.brands'),
+                    self::link('Suppliers', 'purchases', 'operations.suppliers'),
                     self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports', 'operations.consumables.import.index']]),
                     self::link('Status & condition', 'status', 'operations.status'),
                 ]),

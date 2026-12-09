@@ -31,7 +31,7 @@
     $isSubmittedForm = old('_dialog') === $scope;
     $hasError = $isSubmittedForm && $errors->has($errorKey);
     $current = $isSubmittedForm ? old($errorKey, $value) : $value;
-    $describedBy = trim(($hint ? $fieldId.'-hint ' : '').($hasError ? $fieldId.'-error' : ''));
+    $describedBy = $hasError ? $fieldId.'-error' : null;
     $controlAttributes = $attributes->merge([
         'id' => $fieldId,
         'name' => $name,

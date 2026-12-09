@@ -30,9 +30,37 @@ class SpecAlignmentTest extends TestCase
             ->assertSee(route('operations.purchases'), false);
         $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
-            ->assertSee('Record a purchase')
+            ->assertSee('Record purchase')
             ->assertSee(route('operations.reports'), false)
             ->assertDontSee(route('operations.assignments'), false);
+    }
+
+    public function test_finance_officer_can_open_the_purchase_entry_page_and_recover_validation_input(): void
+    {
+        $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
+        $this->actingAs($finance)->get(route('operations.purchases.create'))
+            ->assertOk()
+            ->assertSee('Purchase information')
+            ->assertSee('Purchased items')
+            ->assertSee('Purchase summary')
+            ->assertSee('Item name')
+            ->assertSee('Unit price')
+            ->assertSee('data-purchase-item-count', false)
+            ->assertSee('data-purchase-add', false)
+            ->assertSee('items[0][category_id]', false);
+
+        $this->from(route('operations.purchases.create'))->post(route('operations.purchases.store'), [
+            '_dialog' => 'purchase-create',
+            'purchase_order_reference' => 'Retry purchase',
+            'supplier_id' => 999,
+            'received_at' => '',
+            'items' => [
+                ['item_name' => 'Retry purchase', 'category_id' => 999, 'quantity' => 1, 'purchase_cost' => '1.00'],
+            ],
+        ])->assertRedirect(route('operations.purchases.create'))
+            ->assertSessionHasErrors(['supplier_id', 'received_at', 'items.0.category_id']);
+
+        $this->get(route('operations.purchases.create'))->assertOk()->assertSee('Retry purchase');
     }
 
     public function test_finance_officer_can_create_and_edit_purchases_but_not_delete_them(): void
@@ -96,9 +124,9 @@ class SpecAlignmentTest extends TestCase
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('asset_purchase_records', 'asset_id'));
         $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('351.65');
 
-        $this->actingAs($finance)->get(route('operations.purchases'))->assertOk()
+        $this->actingAs($finance)->get(route('operations.purchases.create'))->assertOk()
             ->assertSee('data-purchase-add', false)->assertSee('data-purchase-remove', false)
-            ->assertSee('items[0][item_name]', false);
+            ->assertSee('items[0][category_id]', false);
     }
 
     public function test_finance_officer_cannot_reach_asset_operations_outside_purchasing(): void
@@ -120,6 +148,7 @@ class SpecAlignmentTest extends TestCase
         $controller = $this->createUserWithRole(User::ROLE_ASSET_CONTROLLER);
 
         $this->actingAs($controller)->get(route('operations.purchases'))->assertForbidden();
+        $this->actingAs($controller)->get(route('operations.purchases.create'))->assertForbidden();
     }
 
     public function test_a_blank_asset_code_is_generated_and_a_typed_one_is_kept(): void

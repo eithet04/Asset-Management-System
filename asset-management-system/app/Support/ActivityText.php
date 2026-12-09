@@ -32,7 +32,11 @@ final class ActivityText
             $to = self::holder($details['to_employee_id'], $details['to_location_id'] ?? null);
             $text = rtrim((string) $text, '. ').'. From '.$from.' to '.$to.'.';
         }
-        $text = strtr(trim((string) $text), self::WORDS);
+        $text = trim((string) $text);
+        $text = preg_replace('/^Returned (.+?); next status: [a-z_ ]+\.$/i', '$1 was returned.', $text) ?? $text;
+        $text = preg_replace('/^Disposed (?!asset:)([A-Za-z0-9_-]+): .+$/i', '$1 was disposed of.', $text) ?? $text;
+        $text = preg_replace('/^Disposed asset: .+$/i', 'Asset was disposed of.', $text) ?? $text;
+        $text = strtr($text, self::WORDS);
         $text = preg_replace('/\s+([.,;:])/', '$1', $text) ?? $text;
 
         return preg_replace('/\s{2,}/', ' ', $text) ?? $text;

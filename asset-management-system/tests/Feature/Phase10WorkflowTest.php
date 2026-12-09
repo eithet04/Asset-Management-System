@@ -264,6 +264,7 @@ class Phase10WorkflowTest extends TestCase
             'quantity' => 2,
             'purchase_cost' => '2500000',
             'supplier' => 'City IT',
+            'purchase_order_reference' => 'PO-2026-12',
             'received_at' => today()->toDateString(),
             'warranty_expiry_date' => today()->addYear()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
@@ -271,7 +272,8 @@ class Phase10WorkflowTest extends TestCase
         $this->assertSame(1, $controller->notifications()->get()->where('data.kind', 'purchase_recorded')->count());
 
         $this->actingAs($controller)->get(route('operations.assets'))->assertOk()
-            ->assertSeeText('Waiting for registration')->assertSeeText('0 of 2');
+            ->assertSeeText('Waiting for registration')->assertSeeText('0 of 2')
+            ->assertSeeText('PO-2026-12')->assertDontSeeText('PO PO-2026-12');
 
         $register = fn (string $serial) => $this->actingAs($controller)->post(route('operations.assets.store'), [
             'purchase_record_id' => $purchase->id,
@@ -306,7 +308,8 @@ class Phase10WorkflowTest extends TestCase
             'purchase_cost' => '2500000', 'supplier' => 'City IT', 'received_at' => today()->toDateString(),
         ])->assertSessionHasErrors('quantity');
 
-        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('5,000,000');
+        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()
+            ->assertSeeText('5,000,000')->assertSeeText('PO-2026-12')->assertDontSeeText('PO PO-2026-12');
     }
 
     public function test_the_asset_register_counts_each_model(): void

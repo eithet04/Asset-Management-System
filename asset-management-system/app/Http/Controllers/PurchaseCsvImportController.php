@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Purchases\PurchaseCsvImport;
 use App\Models\Category;
 use App\Models\PurchaseMaster;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Notifications\AssetOperationNotification;
 use App\Support\AuditLogger;
@@ -106,8 +107,10 @@ class PurchaseCsvImportController extends Controller
             try {
                 DB::transaction(function () use ($group, $request): void {
                     $common = $group[0]['data'];
+                    $supplier = Supplier::resolveOrCreate($common['supplier']);
                     $master = PurchaseMaster::query()->create([
-                        'supplier' => $common['supplier'],
+                        'supplier_id' => $supplier->id,
+                        'supplier' => $supplier->name,
                         'purchase_order_reference' => $common['purchase_order_reference'],
                         'received_at' => $common['received_at'],
                         'recorded_by_user_id' => $request->user()->id,
@@ -125,8 +128,10 @@ class PurchaseCsvImportController extends Controller
                     try {
                         DB::transaction(function () use ($row, $request): void {
                             $data = $row['data'];
+                            $supplier = Supplier::resolveOrCreate($data['supplier']);
                             $master = PurchaseMaster::query()->create([
-                                'supplier' => $data['supplier'],
+                                'supplier_id' => $supplier->id,
+                                'supplier' => $supplier->name,
                                 'purchase_order_reference' => $data['purchase_order_reference'],
                                 'received_at' => $data['received_at'],
                                 'recorded_by_user_id' => $request->user()->id,

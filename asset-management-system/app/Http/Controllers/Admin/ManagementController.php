@@ -53,7 +53,7 @@ class ManagementController extends Controller
         $userFilters = $section === 'users' ? $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
             'role_id' => ['nullable', 'integer', 'exists:roles,id'],
-            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'access' => ['nullable', Rule::in(['active', 'inactive'])],
         ]) : [];
 
@@ -68,7 +68,7 @@ class ManagementController extends Controller
                 'departments' => Department::query()->withCount('employees')->withAssignmentCount()->orderBy('name')->get(),
             ],
             'users' => [
-                'users' => User::query()->with(['role', 'employee.location'])
+                'users' => User::query()->with(['role', 'employee.department'])
                     ->when($userFilters['q'] ?? null, function ($query, string $term): void {
                         $like = '%'.mb_strtolower($term).'%';
                         $query->where(fn ($matches) => $matches
@@ -77,12 +77,12 @@ class ManagementController extends Controller
                             ->orWhereHas('employee', fn ($employee) => $employee->whereRaw('LOWER(employee_code) LIKE ?', [$like])));
                     })
                     ->when($userFilters['role_id'] ?? null, fn ($query, int $id) => $query->where('role_id', $id))
-                    ->when($userFilters['location_id'] ?? null, fn ($query, int $id) => $query->whereHas('employee', fn ($employee) => $employee->where('location_id', $id)))
+                    ->when($userFilters['department_id'] ?? null, fn ($query, int $id) => $query->whereHas('employee', fn ($employee) => $employee->where('department_id', $id)))
                     ->when($userFilters['access'] ?? null, fn ($query, string $access) => $query->where('is_active', $access === 'active'))
                     ->orderBy('name')->get(),
                 'userFilters' => $userFilters,
                 'roles' => Role::query()->orderBy('name')->get(),
-                'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
+                'departments' => Department::query()->orderBy('name')->get(),
             ],
             'maintenance' => [
                 'assets' => Asset::query()->orderBy('asset_code')->get(),
@@ -179,13 +179,14 @@ class ManagementController extends Controller
             $departmentChanged = array_key_exists('department_id', $validated)
                 && (int) ($validated['department_id'] ?? 0) !== (int) $location->department_id;
             $deactivating = $location->is_active && ! (bool) $validated['is_active'];
-            if (($departmentChanged || $deactivating) && $this->locationHasCurrentReferences($location)) {
+            if (($departmentChanged || $deactivating) && ($reason = $this->locationCurrentUseIssue($location))) {
                 $field = $deactivating ? 'is_active' : 'department_id';
-                throw ValidationException::withMessages([
-                    $field => 'Move or reassign the assets, active assignments, employees, stock, and child locations before changing this location department or deactivating it.',
-                ]);
+                throw ValidationException::withMessages([$field => $reason]);
             }
 
+            if ($deactivating) {
+                $location->employees()->update(['location_id' => null]);
+            }
             $location->update($validated);
         });
 
@@ -196,24 +197,35 @@ class ManagementController extends Controller
     {
         DB::transaction(function () use ($location): void {
             $location = Location::query()->lockForUpdate()->findOrFail($location->id);
-            if ($location->is_active && $this->locationHasCurrentReferences($location)) {
-                throw ValidationException::withMessages([
-                    'is_active' => 'Move or reassign the assets, active assignments, employees, stock, and child locations before deactivating this location.',
-                ]);
+            if ($location->is_active && ($reason = $this->locationCurrentUseIssue($location))) {
+                throw ValidationException::withMessages(['is_active' => $reason]);
             }
+            $location->employees()->update(['location_id' => null]);
             $location->update(['is_active' => false]);
         });
 
         return $this->backTo('locations', 'Location deleted from active use. Existing asset records were retained.');
     }
 
-    private function locationHasCurrentReferences(Location $location): bool
+    private function locationCurrentUseIssue(Location $location): ?string
     {
-        return $location->assets()->where('status', 'assigned')->exists()
-            || $location->assetAssignments()->whereNull('closed_at')->exists()
-            || $location->employees()->where('employment_status', 'active')->exists()
-            || $location->storedConsumables()->exists()
-            || $location->children()->where('is_active', true)->exists();
+        if ($location->assets()->where('status', 'assigned')->exists()) {
+            return 'Move or return the assigned assets before deactivating this location or changing its department.';
+        }
+        if ($location->assetAssignments()->whereNull('closed_at')->exists()) {
+            return 'Close or transfer the active location assignments first.';
+        }
+        if ($location->employees()->where('employment_status', 'active')->whereNull('department_id')->exists()) {
+            return 'Assign a department to employees linked to this location first.';
+        }
+        if ($location->storedConsumables()->exists()) {
+            return 'Move the consumable stock to another location first.';
+        }
+        if ($location->children()->where('is_active', true)->exists()) {
+            return 'Move or deactivate the child locations first.';
+        }
+
+        return null;
     }
 
     public function storeDepartment(Request $request): RedirectResponse

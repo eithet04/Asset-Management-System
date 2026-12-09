@@ -35,13 +35,18 @@ class AssetManagementModulesTest extends TestCase
             'supplier' => 'Acme Supply',
             'purchase_order_reference' => 'PO-2026-01',
             'invoice' => UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'),
-            'purchase_cost' => '899.50',
+            'purchase_cost' => '899.00',
             'received_at' => today()->toDateString(),
         ])->assertRedirect(route('operations.purchases'));
 
         $purchase = AssetPurchaseRecord::query()->firstOrFail();
         $this->actingAs($manager)->get(route('operations.purchases'))
-            ->assertOk()->assertSeeText('Edit')->assertSeeText('Delete');
+            ->assertOk()->assertSeeText('Edit')->assertSee('class="ui-col-num">899</td>', false)
+            ->assertDontSee('class="ui-col-num">899.00</td>', false)
+            ->assertSee('class="ui-col-num">2,697</td>', false)
+            ->assertDontSee('class="ui-col-num">2,697.00</td>', false)
+            ->assertSee('title="Delete purchase item"', false)
+            ->assertSee('aria-label="Delete purchase item"', false);
         Storage::disk('local')->assertExists($purchase->purchaseMaster->invoice_path);
         $this->assertSame(3, $purchase->quantity);
         $this->actingAs($manager)->get(route('operations.attachments.download', ['type' => 'invoice', 'id' => $purchase->purchase_master_id]))->assertOk();
@@ -167,6 +172,7 @@ class AssetManagementModulesTest extends TestCase
         $this->assertNotNull($session->fresh()->deleted_at);
 
         // An authorized user records disposal directly.
+        $asset->update(['condition' => 'damaged']);
         $technician = $this->userWithRole(User::ROLE_IT_TECHNICIAN);
         $controller = $this->userWithRole(User::ROLE_ASSET_CONTROLLER);
         $details = [

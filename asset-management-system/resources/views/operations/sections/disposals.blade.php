@@ -1,6 +1,6 @@
 @php($canDispose = in_array($role, ['admin', 'asset_controller'], true))
 
-<x-page-header :title="$pageTitle" description="Record a disposal for an Available asset after all assignments and maintenance are closed.">
+<x-page-header :title="$pageTitle" description="Record a disposal for a Damaged asset after all assignments and maintenance are closed.">
     @if ($canDispose)
         <x-slot:actions>
             <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="record-disposal"><x-icon name="plus" /> Record disposal</button>
@@ -43,7 +43,7 @@
         @php($scope = 'edit-disposal-'.$disposal->id)
         <x-dialog-form :id="$scope" title="Edit disposal" :description="$disposal->asset?->asset_code.' · '.$disposal->asset?->name" :action="route('operations.records.update', ['type' => 'disposal', 'record' => $disposal->id])" method="PUT">
             <x-form.field :scope="$scope" name="reason" label="Disposal reason" type="textarea" :value="$disposal->reason" required maxlength="5000" :wide="true" />
-            <x-form.field :scope="$scope" name="method" label="Disposal method" type="select" :options="['sale' => 'Sale', 'donation' => 'Donation', 'recycling' => 'Recycling', 'destruction' => 'Destruction', 'other' => 'Other']" :value="$disposal->method" required />
+            <x-form.field :scope="$scope" name="method" label="How was it handled?" type="select" :options="['sale' => 'Sale', 'donation' => 'Donation', 'recycling' => 'Recycling', 'destruction' => 'Destruction', 'other' => 'Other']" :value="$disposal->method" hint="Records what happened to the asset after it left the register." required />
             <x-form.field :scope="$scope" name="disposed_at" label="Disposal date" type="date" :value="$disposal->disposed_at?->format('Y-m-d')" required />
         </x-dialog-form>
     @endforeach
@@ -51,15 +51,16 @@
         <x-alert tone="warning" class="ui-field-full">
             <strong>Before disposing of an asset:</strong>
             <ul>
-                <li>Select only an asset with an Available status.</li>
+                <li>Select only an Available asset in Damaged condition.</li>
                 <li>Return any assigned asset and close its active assignment first.</li>
                 <li>Complete and close any open maintenance before disposal.</li>
-                <li>No approval workflow is required. Enter the reason, method, date, and confirm the final action.</li>
+                <li>Enter why the asset is being disposed of and how it will be handled afterward.</li>
+                <li>No approval workflow is required. Confirm the final action.</li>
             </ul>
         </x-alert>
-        <x-form.field scope="record-disposal" name="asset_id" label="Available asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select an asset" required :wide="true" data-searchable />
+        <x-form.field scope="record-disposal" name="asset_id" label="Damaged asset" type="select" :options="$assets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" placeholder="Select a damaged asset" required :wide="true" data-searchable />
         <x-form.field scope="record-disposal" name="reason" label="Disposal reason" type="textarea" required maxlength="5000" :wide="true" />
-        <x-form.field scope="record-disposal" name="method" label="Disposal method" type="select" :options="['sale' => 'Sale', 'donation' => 'Donation', 'recycling' => 'Recycling', 'destruction' => 'Destruction', 'other' => 'Other']" required />
+        <x-form.field scope="record-disposal" name="method" label="How will it be handled?" type="select" :options="['sale' => 'Sale', 'donation' => 'Donation', 'recycling' => 'Recycling', 'destruction' => 'Destruction', 'other' => 'Other']" hint="For example, recycled or destroyed. This is separate from the asset's Damaged condition." required />
         <x-form.field scope="record-disposal" name="disposed_at" label="Disposal date" type="date" :value="now()->toDateString()" required />
         <label class="ui-field ui-field-full"><input type="checkbox" name="confirm" value="1" required> I confirm this asset is being disposed of.</label>
     </x-dialog-form>

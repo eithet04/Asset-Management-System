@@ -92,7 +92,7 @@ class AssetLifecycleDemonstrationTest extends TestCase
 
         $this->actingAs($controller)->post(route('operations.returns.store', $transfer), [
             'returned_at' => now()->subMinute()->toDateTimeString(),
-            'returned_condition' => 'good', 'return_location_id' => $warehouse->id,
+            'returned_condition' => 'damaged', 'return_location_id' => $warehouse->id,
             'next_status' => 'available',
         ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('error')->assertSessionHas('status', 'Asset return recorded.');
         $this->assertDatabaseHas('assets', ['id' => $asset->id, 'status' => 'available', 'location_id' => $warehouse->id]);

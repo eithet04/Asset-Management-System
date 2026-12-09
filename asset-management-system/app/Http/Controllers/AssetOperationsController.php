@@ -20,6 +20,8 @@ use App\Models\AssetVerificationItem;
 use App\Models\AssetVerificationSession;
 use App\Models\Category;
 use App\Models\Brand;
+use App\Models\CompanySetting;
+use App\Models\Supplier;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Location;
@@ -265,8 +267,11 @@ class AssetOperationsController extends Controller
             'purchases' => [
                 'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
                 'brands' => Brand::query()->orderBy('name')->get(),
-                'purchaseRecords' => AssetPurchaseRecord::query()->with(['purchaseMaster.recordedBy', 'category'])->withCount('registeredAssets')
+                'suppliers' => Supplier::query()->orderBy('name')->get(),
+                'drafts' => PurchaseMaster::query()->where('status', 'draft')->where('recorded_by_user_id', $request->user()->id)->latest()->get(),
+                'purchaseRecords' => AssetPurchaseRecord::query()->whereHas('purchaseMaster', fn (Builder $query) => $query->where('status', 'submitted'))->with(['purchaseMaster.recordedBy', 'category'])->withCount('registeredAssets')
                     ->when($request->query('brand_id'), fn (Builder $query, $id) => $query->whereHas('catalogItem', fn (Builder $item) => $item->where('brand_id', $id)))
+                    ->when($request->integer('supplier_id'), fn (Builder $query, int $id) => $query->whereHas('purchaseMaster', fn (Builder $master) => $master->where('supplier_id', $id)))
                     ->latest('id')->paginate(20),
             ],
             'verification' => [
@@ -275,7 +280,7 @@ class AssetOperationsController extends Controller
                     ->with(['verifier', 'items.asset'])->latest('verified_at')->paginate(15),
             ],
             'disposals' => [
-                'assets' => Asset::query()->available()->whereNull('current_employee_id')
+                'assets' => Asset::query()->where('status', 'available')->where('condition', 'damaged')->whereNull('current_employee_id')
                     ->whereDoesntHave('assignments', fn (Builder $query) => $query->whereNull('closed_at'))
                     ->whereDoesntHave('maintenanceRecords', fn (Builder $query) => $query->open())
                     ->orderBy('asset_code')->get(),
@@ -400,7 +405,7 @@ class AssetOperationsController extends Controller
             ->orderBy('asset_code')->paginate(15)->withQueryString();
 
         // Phase 10: purchased items still to register, and how many of each model there are.
-        $purchasesToRegister = AssetPurchaseRecord::query()->where('inventory_type', 'asset')->with(['category', 'purchaseMaster'])->withCount('registeredAssets')
+        $purchasesToRegister = AssetPurchaseRecord::query()->where('inventory_type', 'asset')->whereHas('purchaseMaster', fn (Builder $query) => $query->where('status', 'submitted'))->with(['category', 'purchaseMaster'])->withCount('registeredAssets')
             ->orderBy('id')->get()->filter(fn (AssetPurchaseRecord $purchase) => $purchase->remainingToRegister() > 0)->values();
         return view('operations.index', [
             'section' => 'assets', 'pageTitle' => 'Asset register', 'assets' => $assets,
@@ -597,6 +602,7 @@ class AssetOperationsController extends Controller
             $purchase = null;
             if ($purchaseRecordId) {
                 $purchase = AssetPurchaseRecord::query()->lockForUpdate()->findOrFail($purchaseRecordId);
+                abort_unless($purchase->purchaseMaster?->status === 'submitted', 422, 'Submit the purchase draft before registering assets.');
                 abort_unless($purchase->inventory_type === 'asset', 422, 'Receive consumable purchases through Consumable inventory.');
                 $registered = Asset::query()->where('purchase_record_id', $purchase->id)->count() + $purchase->receivedConsumableQuantity();
                 $remaining = max(0, (int) $purchase->quantity - $registered);
@@ -1028,7 +1034,7 @@ class AssetOperationsController extends Controller
                 'updated_by' => $request->user()->id,
             ]);
             $this->recordStatusChange($asset, $request, $oldStatus, $asset->status, $oldCondition, $asset->condition, $validated['remarks'] ?? null, $validated['returned_at']);
-            $this->recordActivity($asset, $request, 'returned', "Returned {$asset->asset_code}; next status: {$asset->status}.", [
+            $this->recordActivity($asset, $request, 'returned', "{$asset->asset_code} was returned to {$returnLocation->name}.", [
                 'return_id' => $return->id,
                 'assignment_id' => $lockedAssignment->id,
                 'return_location_id' => $returnLocation->id,
@@ -1292,6 +1298,46 @@ class AssetOperationsController extends Controller
     public function storePurchase(Request $request): RedirectResponse
     {
         $this->authorizeMutation($request->user(), 'purchases');
+        if ($request->input('save_action') === 'draft') {
+            $draftInput = $request->validate([
+                'draft_id' => ['nullable', 'integer', 'exists:purchase_masters,id'],
+                'supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('is_active', true)],
+                'received_at' => ['nullable', 'date', 'before_or_equal:today'],
+                'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+                'payment_method' => ['nullable', Rule::in(['cash', 'bank_transfer', 'card', 'cheque', 'other'])],
+                'discount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+                'notes' => ['nullable', 'string', 'max:5000'],
+                'items' => ['nullable', 'array', 'max:100'],
+                'invoice' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            ]);
+            $draft = DB::transaction(function () use ($request, $draftInput): PurchaseMaster {
+                $master = isset($draftInput['draft_id'])
+                    ? PurchaseMaster::query()->lockForUpdate()->findOrFail($draftInput['draft_id'])
+                    : new PurchaseMaster;
+                if ($master->exists && ($master->status !== 'draft' || $master->recorded_by_user_id !== $request->user()->id)) {
+                    abort(403);
+                }
+                $supplier = isset($draftInput['supplier_id']) ? Supplier::query()->findOrFail($draftInput['supplier_id']) : null;
+                $master->fill([
+                    'recorded_by_user_id' => $request->user()->id,
+                    'supplier_id' => $supplier?->id,
+                    'supplier' => $supplier?->name,
+                    'received_at' => $draftInput['received_at'] ?? null,
+                    'purchase_order_reference' => $draftInput['purchase_order_reference'] ?? null,
+                    'payment_method' => $draftInput['payment_method'] ?? null,
+                    'discount' => $draftInput['discount'] ?? 0,
+                    'notes' => $draftInput['notes'] ?? null,
+                    'status' => 'draft',
+                    'draft_payload' => ['items' => $request->input('items', [])],
+                    'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local') ?? $master->invoice_path,
+                ]);
+                $master->save();
+
+                return $master;
+            });
+
+            return to_route('operations.purchases')->with('status', 'Purchase draft saved. You can continue it from the purchases page.');
+        }
         if (! $request->has('items') && $request->filled('item_name')) {
             $request->merge(['items' => [[
                 'item_name' => $request->input('item_name'),
@@ -1306,32 +1352,65 @@ class AssetOperationsController extends Controller
             ]]]);
         }
         $validated = $request->validate([
-            'supplier' => ['required', 'string', 'max:255'],
+            'draft_id' => ['nullable', 'integer', 'exists:purchase_masters,id'],
+            'save_action' => ['nullable', Rule::in(['draft', 'submit'])],
+            'supplier_id' => [$request->boolean('master_only') ? 'required' : 'nullable', 'integer', Rule::exists('suppliers', 'id')->where('is_active', true)],
+            'supplier' => [$request->boolean('master_only') ? 'prohibited' : 'nullable', 'required_without:supplier_id', 'string', 'max:255'],
             'purchase_order_reference' => ['nullable', 'string', 'max:255'],
+            'payment_method' => ['nullable', Rule::in(['cash', 'bank_transfer', 'card', 'cheque', 'other'])],
+            'discount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'notes' => ['nullable', 'string', 'max:5000'],
             'received_at' => ['required', 'date', 'before_or_equal:today'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
             'items.*.inventory_type' => ['sometimes', Rule::in(['asset', 'consumable'])],
-            'items.*.item_name' => ['required_unless:items.*.inventory_type,consumable', 'nullable', 'string', 'max:255'],
+            'items.*.item_name' => [$request->boolean('master_only') ? 'prohibited' : 'required_unless:items.*.inventory_type,consumable', 'nullable', 'string', 'max:255'],
             'items.*.brand' => ['nullable', 'string', 'max:255'],
             'items.*.brand_id' => ['nullable', Rule::exists('brands', 'id')->where('is_active', true)],
             'items.*.model' => ['nullable', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
-            'items.*.purchase_cost' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
+            'items.*.purchase_cost' => ['required', 'numeric', 'decimal:0,2', $request->boolean('master_only') ? 'gt:0' : 'min:0', 'max:9999999999.99'],
             'items.*.description' => ['nullable', 'string', 'max:5000'],
             'invoice' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
 
+        $subtotalCents = collect($validated['items'])->sum(fn (array $item): int =>
+            (int) round((float) $item['purchase_cost'] * 100) * (int) $item['quantity']);
+        if ((int) round((float) ($validated['discount'] ?? 0) * 100) > $subtotalCents) {
+            throw ValidationException::withMessages(['discount' => 'Discount cannot exceed the subtotal.']);
+        }
+
         $purchase = DB::transaction(function () use ($validated, $request): PurchaseMaster {
-            $master = PurchaseMaster::query()->create([
-                'supplier' => $validated['supplier'],
+            $supplier = isset($validated['supplier_id'])
+                ? Supplier::query()->findOrFail($validated['supplier_id'])
+                : Supplier::resolveOrCreate($validated['supplier']);
+            if (! $supplier->is_active) {
+                throw ValidationException::withMessages(['supplier_id' => 'Select an active supplier.']);
+            }
+            $draft = isset($validated['draft_id']) ? PurchaseMaster::query()->lockForUpdate()->findOrFail($validated['draft_id']) : null;
+            if ($draft && ($draft->status !== 'draft' || $draft->recorded_by_user_id !== $request->user()->id)) {
+                abort(403);
+            }
+            $master = $draft ?? new PurchaseMaster;
+            $master->fill([
+                'supplier_id' => $supplier->id,
+                'supplier' => $supplier->name,
                 'purchase_order_reference' => $validated['purchase_order_reference'] ?? null,
+                'payment_method' => $validated['payment_method'] ?? null,
+                'discount' => $validated['discount'] ?? 0,
+                'notes' => $validated['notes'] ?? null,
+                'status' => 'submitted',
+                'draft_payload' => null,
                 'received_at' => $validated['received_at'],
                 'recorded_by_user_id' => $request->user()->id,
-                'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local'),
+                'invoice_path' => $request->file('invoice')?->store('asset-invoices', 'local') ?? $draft?->invoice_path,
             ]);
+            $master->save();
+            if ($draft) {
+                $master->items()->delete();
+            }
             foreach ($validated['items'] as $item) {
-                if (($item['inventory_type'] ?? 'asset') === 'consumable') {
+                if ($request->boolean('master_only') || ($item['inventory_type'] ?? 'asset') === 'consumable') {
                     $item['item_name'] = Category::query()->findOrFail($item['category_id'])->name;
                 }
                 $master->items()->create($this->resolveBrandSelection($item));
@@ -1339,18 +1418,41 @@ class AssetOperationsController extends Controller
 
             return $master->load('items');
         });
-        $this->notifyRoleUsers(
-            'purchase_recorded',
-            'Purchased items ready for inventory',
-            count($purchase->items).' purchase items from '.$purchase->supplier.' are ready for asset registration or stock receipt.',
-            route('operations.purchases'),
-            ['purchase_master_id' => $purchase->id, 'item_count' => $purchase->items->count()],
-            [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
-        );
+        if ($purchase->status === 'submitted') {
+            $this->notifyRoleUsers(
+                'purchase_recorded',
+                'Purchased items ready for inventory',
+                count($purchase->items).' purchase items from '.$purchase->supplier.' are ready for asset registration or stock receipt.',
+                route('operations.purchases'),
+                ['purchase_master_id' => $purchase->id, 'item_count' => $purchase->items->count()],
+                [User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER],
+            );
+        }
 
-        return to_route('operations.purchases')->with('status', 'Purchase saved. Register asset units or receive consumable stock from each item line.');
+        return to_route('operations.purchases')->with('status', $purchase->status === 'draft'
+            ? 'Purchase saved as draft. Open it from the purchases list to finish it.'
+            : 'Purchase submitted. Register asset units or receive consumable stock from each item line.');
     }
 
+    public function createPurchase(Request $request): View
+    {
+        $this->authorizeSection($request->user(), 'purchases');
+
+        $draft = $request->integer('draft') ? PurchaseMaster::query()->with('items')->findOrFail($request->integer('draft')) : null;
+        if ($draft && ($draft->status !== 'draft' || $draft->recorded_by_user_id !== $request->user()->id)) {
+            abort(403);
+        }
+
+        return view('operations.purchase-create', [
+            'draft' => $draft,
+            'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
+            'brands' => Brand::query()->orderBy('name')->get(),
+            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get(),
+            'currency' => CompanySetting::query()->value('currency') ?: 'USD',
+            'recordedBy' => $request->user(),
+            'role' => $request->user()->role?->slug,
+        ]);
+    }
 
 
 
@@ -1414,8 +1516,8 @@ class AssetOperationsController extends Controller
         ]);
         DB::transaction(function () use ($validated, $request): void {
             $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
-            abort_unless($asset->status === 'available' && $asset->condition !== 'under_maintenance', 422,
-                'Only Available assets can be disposed of.');
+            abort_unless($asset->status === 'available' && $asset->condition === 'damaged', 422,
+                'Only Available assets in Damaged condition can be disposed of.');
             abort_if($asset->current_employee_id !== null || AssetAssignment::query()->where('asset_id', $asset->id)
                 ->whereNull('closed_at')->exists(), 422, 'Return the asset and close its active assignment before disposal.');
             abort_if(MaintenanceRecord::query()->where('asset_id', $asset->id)->open()->exists(), 422,
@@ -1440,7 +1542,7 @@ class AssetOperationsController extends Controller
             $asset->update(['status' => 'disposed', 'location_id' => null, 'updated_by' => $request->user()->id]);
             $this->recordStatusChange($asset, $request, 'available', 'disposed', $asset->condition, $asset->condition,
                 $validated['reason'], $validated['disposed_at']);
-            $this->recordActivity($asset, $request, 'disposed', "Disposed {$asset->asset_code}: {$validated['reason']}", [
+            $this->recordActivity($asset, $request, 'disposed', "{$asset->asset_code} was disposed of.", [
                 'disposal_id' => $disposal->id,
                 'previous_status' => 'available',
                 'status' => 'disposed',
@@ -1770,7 +1872,14 @@ class AssetOperationsController extends Controller
         $receivedQuantity = $purchase->receivedConsumableQuantity();
         $allocated = $registeredAssets->count() + $receivedQuantity;
         $validated = $request->validate([
-            'supplier' => ['required', 'string', 'max:255'],
+            'supplier_id' => [
+                'nullable',
+                'required_without:supplier',
+                'integer',
+                Rule::exists('suppliers', 'id')->where(fn ($query) => $query
+                    ->where('is_active', true)->orWhere('id', $purchase->purchaseMaster->supplier_id)),
+            ],
+            'supplier' => ['nullable', 'required_without:supplier_id', 'string', 'max:255'],
             'purchase_order_reference' => ['nullable', 'string', 'max:255'],
             'received_at' => ['required', 'date', 'before_or_equal:today'],
             'category_id' => ['required', Rule::exists('items', 'id')->where('is_active', true)],
@@ -1785,14 +1894,28 @@ class AssetOperationsController extends Controller
         ], [
             'quantity.min' => "{$allocated} units from this purchase are already registered or received, so the quantity cannot be lower.",
         ]);
+        $supplier = isset($validated['supplier_id'])
+            ? Supplier::query()->findOrFail($validated['supplier_id'])
+            : Supplier::resolveOrCreate($validated['supplier']);
+        if (! $supplier->is_active && (int) $supplier->getKey() !== (int) $purchase->purchaseMaster->supplier_id) {
+            throw ValidationException::withMessages(['supplier_id' => 'Select an active supplier.']);
+        }
+        $validated['supplier_id'] = $supplier->id;
+        $validated['supplier'] = (int) $supplier->getKey() === (int) $purchase->purchaseMaster->supplier_id
+            ? $purchase->purchaseMaster->supplier
+            : $supplier->name;
         $masterHasAllocations = $purchase->purchaseMaster->items()
             ->where(function (Builder $query): void {
                 $query->whereHas('registeredAssets')->orWhereHas('consumableReceipts');
             })->exists();
         if ($masterHasAllocations) {
-            foreach (['supplier', 'purchase_order_reference', 'received_at'] as $field) {
+            foreach (['supplier_id', 'supplier', 'purchase_order_reference', 'received_at'] as $field) {
                 if (! array_key_exists($field, $validated)) continue;
                 $original = $purchase->purchaseMaster->{$field};
+                if ($field === 'supplier_id' && ! $original
+                    && Supplier::normalize($validated['supplier']) === Supplier::normalize($purchase->purchaseMaster->supplier)) {
+                    continue;
+                }
                 if ($field === 'received_at') $original = $original?->toDateString();
                 if ((string) ($validated[$field] ?? '') !== (string) ($original ?? '')) {
                     throw ValidationException::withMessages([$field => 'This voucher has registered assets or received stock. Its supplier, reference, and date must be retained.']);
@@ -1816,9 +1939,13 @@ class AssetOperationsController extends Controller
             }
         }
         if ($purchase->consumableReceipts()->exists()) {
-            foreach (['category_id', 'brand_id', 'inventory_type', 'purchase_cost', 'supplier', 'purchase_order_reference', 'received_at'] as $field) {
+            foreach (['category_id', 'brand_id', 'inventory_type', 'purchase_cost', 'supplier_id', 'supplier', 'purchase_order_reference', 'received_at'] as $field) {
                 if (! array_key_exists($field, $validated)) continue;
-                $original = in_array($field, ['supplier', 'purchase_order_reference', 'received_at'], true) ? $purchase->purchaseMaster->{$field} : $purchase->{$field};
+                $original = in_array($field, ['supplier_id', 'supplier', 'purchase_order_reference', 'received_at'], true) ? $purchase->purchaseMaster->{$field} : $purchase->{$field};
+                if ($field === 'supplier_id' && ! $original
+                    && Supplier::normalize($validated['supplier']) === Supplier::normalize($purchase->purchaseMaster->supplier)) {
+                    continue;
+                }
                 if ($field === 'received_at') $original = $original?->toDateString();
                 $same = $field === 'purchase_cost' ? (float) $validated[$field] === (float) $original : (string) ($validated[$field] ?? '') === (string) ($original ?? '');
                 if (! $same) throw ValidationException::withMessages([$field => 'This purchase has received stock. Its item, cost, and voucher details are retained for the receipt history.']);
@@ -1830,7 +1957,7 @@ class AssetOperationsController extends Controller
         }
         $validated = $this->resolveBrandSelection($validated);
         $purchase->update(collect($validated)->except(['supplier', 'purchase_order_reference', 'received_at'])->all());
-        $purchase->purchaseMaster->update(collect($validated)->only(['supplier', 'purchase_order_reference', 'received_at'])->all());
+        $purchase->purchaseMaster->update(collect($validated)->only(['supplier_id', 'supplier', 'purchase_order_reference', 'received_at'])->all());
     }
 
 
@@ -2070,10 +2197,10 @@ class AssetOperationsController extends Controller
                 ]);
             AssetActivity::query()->where('reference_type', 'asset_disposals')
                 ->where('reference_id', $disposal->id)
-                ->get()->each(function (AssetActivity $activity) use ($validated): void {
+                ->get()->each(function (AssetActivity $activity) use ($validated, $asset): void {
                     $activity->update([
                         'occurred_at' => $validated['disposed_at'],
-                        'description' => 'Disposed asset: '.$validated['reason'],
+                        'description' => "{$asset->asset_code} was disposed of.",
                         'details' => array_replace($activity->details ?? [], [
                             'reason' => $validated['reason'],
                             'method' => $validated['method'],

@@ -4,15 +4,34 @@
 @if ($activities->isEmpty())
     <x-empty-state title="No recent activities yet." message="Business activity appears here as assets are assigned, transferred, returned and disposed." icon="history" />
 @else
-    <ul class="ui-feed">
+    <ul class="ui-feed ui-feed--activity">
         @foreach ($activities as $activity)
-            <li>
-                <span class="ui-feed-dot" aria-hidden="true"></span>
-                <div>
-                    <span class="ui-cell-main">{{ \App\Support\ActivityText::description($activity->description, $activity->details) ?: str($activity->action_type)->replace('_', ' ')->title() }}</span>
-                    <span class="ui-cell-sub"><span class="ui-code">{{ $activity->asset?->asset_code ?? 'Asset activity' }}</span> · {{ $activity->user?->name ?? 'System' }}</span>
+            @php
+                [$label, $icon, $tone] = match (true) {
+                    $activity->action_type === 'assigned' => ['Assigned', 'assignments', 'primary'],
+                    $activity->action_type === 'returned' => ['Returned', 'returns', 'success'],
+                    $activity->action_type === 'transferred' => ['Transferred', 'transfers', 'info'],
+                    $activity->action_type === 'disposed' => ['Disposed', 'disposals', 'danger'],
+                    $activity->action_type === 'registered' => ['Registered', 'assets', 'success'],
+                    str_starts_with($activity->action_type, 'maintenance_') => ['Maintenance', 'maintenance', 'warning'],
+                    $activity->action_type === 'status_changed' => ['Status changed', 'status', 'warning'],
+                    default => [str($activity->action_type)->replace('_', ' ')->title(), 'history', 'neutral'],
+                };
+            @endphp
+            <li class="ui-feed-item ui-tone-{{ $tone }}">
+                <span class="ui-feed-marker" aria-hidden="true"><x-icon :name="$icon" /></span>
+                <div class="ui-feed-entry">
+                    <div class="ui-feed-topline">
+                        <span class="ui-feed-label">{{ $label }}</span>
+                        <time datetime="{{ $activity->occurred_at?->toIso8601String() }}" title="{{ $activity->occurred_at?->format('M j, Y H:i') }}">{{ $activity->occurred_at?->diffForHumans() ?? 'Unknown time' }}</time>
+                    </div>
+                    <p class="ui-feed-description">{{ \App\Support\ActivityText::description($activity->description, $activity->details) ?: $label }}</p>
+                    <div class="ui-feed-meta">
+                        <span class="ui-code">{{ $activity->asset?->asset_code ?? 'Asset activity' }}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{{ $activity->user?->name ?? 'System' }}</span>
+                    </div>
                 </div>
-                <time datetime="{{ $activity->occurred_at?->toIso8601String() }}" title="{{ $activity->occurred_at?->format('M j, Y H:i') }}">{{ $activity->occurred_at?->diffForHumans() ?? 'Unknown time' }}</time>
             </li>
         @endforeach
     </ul>

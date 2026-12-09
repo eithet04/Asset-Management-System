@@ -82,12 +82,14 @@ class AssetActivityLedgerTest extends TestCase
         ])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $return = AssetReturn::query()->sole();
         $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'returned', 'reference_type' => 'asset_returns', 'reference_id' => $return->id, 'previous_status' => 'assigned', 'new_status' => 'available', 'previous_condition' => 'good', 'new_condition' => 'damaged', 'performed_by_user_id' => $manager->id]);
+        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'returned', 'description' => 'LEDGER-1 was returned to Ledger return room.']);
         $this->actingAs($admin)->post(route('operations.disposals.store'), [
             'asset_id' => $asset->id, 'reason' => 'Irreparable equipment.', 'method' => 'recycling',
             'disposed_at' => today()->toDateString(), 'confirm' => '1',
         ])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $disposal = AssetDisposal::query()->sole();
         $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed', 'reference_type' => 'asset_disposals', 'reference_id' => $disposal->id, 'previous_status' => 'available', 'new_status' => 'disposed', 'previous_condition' => 'damaged', 'new_condition' => 'damaged', 'performed_by_user_id' => $admin->id]);
+        $this->assertDatabaseHas('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed', 'description' => 'LEDGER-1 was disposed of.', 'details->reason' => 'Irreparable equipment.']);
         $this->assertSame(4, $asset->activities()->count());
         $this->get(route('operations.history', ['asset_id' => $asset->id]))->assertOk()->assertSeeText('Previous state')->assertSeeText('New state')->assertSeeText('Transfer assignment #'.$transfer->id)->assertSeeText('Return #'.$return->id)->assertSeeText('Disposal #'.$disposal->id);
     }

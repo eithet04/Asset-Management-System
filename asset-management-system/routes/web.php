@@ -17,6 +17,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseCsvImportController;
 use App\Http\Controllers\ReportsDashboardController;
 use App\Http\Controllers\BrandController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\AssetLifecycleController;
 use App\Http\Controllers\ConsumableInventoryController;
 use App\Http\Controllers\ConsumableCsvImportController;
@@ -91,6 +92,10 @@ Route::middleware(['auth', 'role:admin,asset_controller'])->group(function (): v
     Route::post('/operations/brands', [BrandController::class, 'store'])->name('operations.brands.store');
     Route::put('/operations/brands/{brand}', [BrandController::class, 'update'])->name('operations.brands.update');
     Route::patch('/operations/brands/{brand}/status', [BrandController::class, 'toggle'])->name('operations.brands.toggle');
+    Route::get('/operations/suppliers', [SupplierController::class, 'index'])->name('operations.suppliers');
+    Route::post('/operations/suppliers', [SupplierController::class, 'store'])->name('operations.suppliers.store');
+    Route::put('/operations/suppliers/{supplier}', [SupplierController::class, 'update'])->name('operations.suppliers.update');
+    Route::patch('/operations/suppliers/{supplier}/status', [SupplierController::class, 'toggle'])->name('operations.suppliers.toggle');
 });
 
 Route::middleware(['auth', 'role:admin'])->group(function (): void {
@@ -246,6 +251,7 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
         Route::get("/{$section}", [AssetOperationsController::class, 'openOperationsTab'])
             ->defaults('section', $section)->name($section);
     }
+    Route::get('/purchases/create', [AssetOperationsController::class, 'createPurchase'])->name('purchases.create');
     foreach (['assignments', 'status', 'history', 'reports', 'purchases', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);

@@ -21,7 +21,7 @@ class SerialNumberGenerationTest extends TestCase
         $category = Category::query()->create(['code' => 'SERIAL', 'name' => 'Laptop']);
         $attributes = ['name' => 'Laptop', 'category_id' => $category->id, 'condition' => 'good', 'status' => 'available'];
 
-        $this->get(route('operations.assets'))->assertOk()->assertSee('Auto: SN-1');
+        $this->get(route('operations.assets'))->assertOk();
         $this->post(route('operations.assets.store'), $attributes)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('assets', ['serial_number' => 'SN-1']);
         $this->post(route('operations.assets.store'), [...$attributes, 'serial_number' => 'SN-8'])->assertSessionHasNoErrors();

@@ -4,10 +4,12 @@
     'confirm',
     'label' => 'Delete',
     'title' => null,
+    'icon' => null,
+    'tooltip' => null,
 ])
 
 <form method="POST" action="{{ $action }}" data-confirm="{{ $confirm }}" data-confirm-button="{{ $label }}" @if ($title) data-confirm-title="{{ $title }}" @endif>
     @csrf
     @method('DELETE')
-    <button {{ $attributes->merge(['class' => 'ui-btn ui-btn-ghost ui-btn-sm', 'type' => 'submit']) }}>{{ $label }}</button>
+    <button {{ $attributes->merge(['class' => 'ui-btn ui-btn-ghost ui-btn-sm', 'type' => 'submit']) }} @if ($tooltip) title="{{ $tooltip }}" @endif>@if ($icon)<x-icon :name="$icon" />@else{{ $label }}@endif</button>
 </form>

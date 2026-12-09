@@ -14,6 +14,9 @@ class LinkConsumablePurchase
     {
         if (! empty($data['purchase_record_id'])) {
             $purchase = AssetPurchaseRecord::query()->with('purchaseMaster')->lockForUpdate()->findOrFail($data['purchase_record_id']);
+            if ($purchase->purchaseMaster?->status !== 'submitted') {
+                throw ValidationException::withMessages(['purchase_record_id' => 'Submit the purchase draft before receiving stock.']);
+            }
             if ($purchase->inventory_type !== 'consumable' || $purchase->category_id !== $item->item_id
                 || $purchase->brand_id !== $item->brand_id) {
                 throw ValidationException::withMessages(['purchase_record_id' => 'Select a consumable purchase for this item and brand.']);

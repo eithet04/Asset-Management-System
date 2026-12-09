@@ -98,6 +98,18 @@ html[data-look='glass'] a.ui-stat:hover {
     background: var(--glass-fill-strong);
 }
 
+/* Purchase entry is a working form: use a stable white surface behind controls. */
+html[data-look='glass'] .purchase-entry-content .ui-card {
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+html[data-look='glass'] .purchase-entry-content .ui-searchable-select-toggle {
+    background: transparent;
+}
+
 /* Things people read or type into stay solid */
 
 html[data-look='glass'] .ui-table-card,

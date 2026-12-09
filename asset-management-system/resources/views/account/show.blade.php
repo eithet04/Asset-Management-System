@@ -1,6 +1,5 @@
 <x-layouts.app title="My profile">
     <div class="ui-page account-page">
-        <x-page-header title="My profile" :description="$profileAction ? 'Manage your contact details and password.' : 'Your account details at a glance.'" />
         <x-flash-messages />
 
         <section class="account-hero" id="my-profile" aria-label="Account overview">
@@ -20,18 +19,16 @@
         @else
             <div class="account-layout">
                 <section class="ui-card account-panel" aria-labelledby="account-details-title">
-                    <header class="account-panel-head"><span class="account-panel-icon"><x-icon name="profile" /></span><div><h3 id="account-details-title">Personal information</h3><p>Your current account details</p></div></header>
+                    <header class="account-panel-head"><span class="account-panel-icon"><x-icon name="profile" /></span><div><h3 id="account-details-title">Personal information</h3></div></header>
                     <dl class="account-details">
                         <div><dt>Email address</dt><dd>{{ $user->email }}</dd></div>
                         <div><dt>Phone number</dt><dd>{{ $user->phone ?: 'Not added' }}</dd></div>
                         <div><dt>Role</dt><dd>{{ $user->role?->name ?? 'Not assigned' }}</dd></div>
-                        <div><dt>Location</dt><dd>{{ $user->employee?->location?->name ?? 'Not assigned' }}</dd></div>
+                        <div><dt>Department</dt><dd>{{ $user->employee?->department?->name ?? 'Not assigned' }}</dd></div>
                     </dl>
                 </section>
                 <aside class="ui-card account-help" aria-labelledby="account-help-title">
                     <span class="account-help-icon"><x-icon name="info" /></span>
-                    <h3 id="account-help-title">Need to update a detail?</h3>
-                    <p>An administrator manages your account. Ask them if something here is wrong.</p>
                 </aside>
             </div>
         @endif

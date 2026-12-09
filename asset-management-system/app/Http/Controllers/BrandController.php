@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Brand;
+use App\Models\CompanySetting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -23,16 +24,24 @@ class BrandController extends Controller
     {
         $this->authorizeManage($request);
         $search = trim((string) $request->query('q', ''));
+        $brandId = $request->query('brand_id');
+        abort_if($brandId !== null && $brandId !== '' && (! is_string($brandId) || ! ctype_digit($brandId) || ! Brand::query()->whereKey($brandId)->exists()), 404);
         $status = $request->query('status', 'all');
         abort_unless(in_array($status, ['all', 'active', 'inactive'], true), 404);
         return view('operations.brands', [
             'brands' => Brand::query()->withCount(['assets', 'purchaseItems'])
+                ->withSum('assets as registered_asset_cost', 'purchase_cost')
+                ->withSum('purchaseItems as purchased_units', 'quantity')
                 ->when($search !== '', fn ($q) => $q->where('normalized_name', 'like', '%'.Brand::normalize($search).'%'))
+                ->when($brandId, fn ($q) => $q->whereKey($brandId))
                 ->when($status !== 'all', fn ($q) => $q->where('is_active', $status === 'active'))
                 ->orderBy('name')->paginate(20)->withQueryString(),
-            'search' => $search, 'status' => $status,
+            'brandOptions' => Brand::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'selectedBrandId' => $brandId, 'status' => $status,
+            'currency' => CompanySetting::query()->value('currency') ?: 'USD',
             'purchaseValues' => DB::table('asset_purchase_records')
                 ->join('catalog_items', 'catalog_items.id', '=', 'asset_purchase_records.catalog_item_id')
+                ->whereNull('asset_purchase_records.deleted_at')
                 ->whereNotNull('catalog_items.brand_id')
                 ->selectRaw('catalog_items.brand_id, SUM(asset_purchase_records.quantity * asset_purchase_records.purchase_cost) as total')
                 ->groupBy('catalog_items.brand_id')->pluck('total', 'catalog_items.brand_id'),
