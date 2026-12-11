@@ -172,7 +172,7 @@ class UiRefreshTest extends TestCase
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
         $finance->notifications()->create(['id' => (string) str()->uuid(), 'type' => 'test', 'data' => ['message' => 'Hello']]);
 
-        $this->actingAs($finance)->get(route('finance.dashboard'))
+        $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
             ->assertSee('aria-label="Notifications, 1 unread"', false)
             ->assertSee('<span class="app-bell-dot" aria-hidden="true">1</span>', false);

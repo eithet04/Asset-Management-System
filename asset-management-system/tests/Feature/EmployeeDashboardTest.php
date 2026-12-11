@@ -29,7 +29,8 @@ class EmployeeDashboardTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('employee.dashboard');
         $response->assertSeeText('My assigned assets');
-        $response->assertSeeText('Admin or Asset Controller review');
+        $response->assertDontSee('data-dialog-open="employee-transfer"', false);
+        $response->assertDontSee('data-dialog-open="employee-return"', false);
         $response->assertDontSeeText('Admin view');
         $response->assertDontSeeText('Manager view');
         $response->assertDontSeeText('Need a hand?');
@@ -63,12 +64,14 @@ class EmployeeDashboardTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('employee.dashboard'));
 
-        $response->assertOk()->assertSeeText('My consumable items')->assertSeeText('Received by item');
+        $response->assertOk()->assertSeeText('Consumables received');
         $this->assertSame(2, $response->viewData('consumableHandoutCount'));
         $rows = $response->viewData('consumableByItem');
         $this->assertCount(1, $rows);
         $this->assertSame(5, (int) $rows->first()->received_quantity);
-        $response->assertSeeInOrder(['Printer ink', '5', 'cartridge', '2']);
+
+        $this->actingAs($user)->get(route('operations.my-consumables'))
+            ->assertOk()->assertSeeText('Printer ink');
     }
 
     public static function privilegedDashboardRoutes(): array
@@ -124,8 +127,12 @@ class EmployeeDashboardTest extends TestCase
             'current_employee_id' => $otherProfile->id,
         ]);
         $this->actingAs($employee)->get(route('employee.dashboard'))
+            ->assertOk()->assertSeeText('My assigned assets')
+            ->assertSeeText('Request an asset');
+
+        $this->actingAs($employee)->get(route('employee.assets'))
             ->assertOk()->assertSeeText('EMP-OWN-1')->assertDontSeeText('EMP-OTHER-1')
-            ->assertSeeText('Admin or the Asset Controller reviews your request.');
+            ->assertSeeText('Request an asset');
 
         $this->actingAs($employee)->post(route('employee.requests.store'), [
             'category_id' => $category->id,
@@ -143,13 +150,11 @@ class EmployeeDashboardTest extends TestCase
         $this->assertSame(1, AssetRequest::query()->where('requester_user_id', $employee->id)->count());
     }
 
-    public function test_employee_return_is_limited_to_their_current_assignment(): void
+    public function test_employee_cannot_record_returns(): void
     {
         $employee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
-        $otherEmployee = $this->createUserWithRole(User::ROLE_EMPLOYEE);
         $category = Category::query()->create(['code' => 'PHONE', 'name' => 'Phone']);
         $profile = Employee::createForUser($employee);
-        $otherProfile = Employee::createForUser($otherEmployee);
         $ownAsset = Asset::query()->create([
             'category_id' => $category->id,
             'asset_code' => 'EMP-RETURN-1',
@@ -162,18 +167,6 @@ class EmployeeDashboardTest extends TestCase
             'employee_id' => $profile->id,
             'assigned_at' => now()->subMinute(),
         ]);
-        $otherAsset = Asset::query()->create([
-            'category_id' => $category->id,
-            'asset_code' => 'EMP-RETURN-2',
-            'name' => 'Other assigned phone',
-            'status' => 'assigned',
-            'current_employee_id' => $otherProfile->id,
-        ]);
-        $otherAssignment = AssetAssignment::query()->create([
-            'asset_id' => $otherAsset->id,
-            'employee_id' => $otherProfile->id,
-            'assigned_at' => now()->subMinute(),
-        ]);
 
         $location = Location::create(['name' => 'Return godown']);
         $return = [
@@ -183,14 +176,9 @@ class EmployeeDashboardTest extends TestCase
             'next_status' => 'available',
         ];
 
-        $this->actingAs($employee)->post(route('employee.returns.store'), $return + ['assignment_id' => $otherAssignment->id])->assertForbidden();
-        $this->assertNull($otherAssignment->fresh()->closed_at);
-
-        $this->post(route('employee.returns.store'), $return + ['assignment_id' => $ownAssignment->id])
-            ->assertSessionHasNoErrors()->assertRedirect(route('employee.dashboard'));
-        $this->assertDatabaseHas('assets', ['id' => $ownAsset->id, 'status' => 'available', 'location_id' => $location->id]);
-        $this->assertDatabaseHas('asset_returns', ['asset_assignment_id' => $ownAssignment->id, 'received_by_user_id' => $employee->id]);
-
+        $this->actingAs($employee)->post(route('employee.returns.store'), $return + ['assignment_id' => $ownAssignment->id])->assertForbidden();
+        $this->assertNull($ownAssignment->fresh()->closed_at);
+        $this->assertDatabaseCount('asset_returns', 0);
     }
 
     private function createUserWithRole(string $slug): User

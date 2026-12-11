@@ -99,7 +99,7 @@ class DesignFoundationTest extends TestCase
     {
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
 
-        $this->actingAs($finance)->get(route('finance.dashboard'))
+        $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
             ->assertSee('class="app-logo"', false)
             ->assertSee('favicon.svg', false);

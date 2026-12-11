@@ -1,15 +1,21 @@
 @php
     $reportTypes = $role === 'department_manager'
-        ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee asset allocation', 'available' => 'Available assets', 'movements' => 'Asset movement history', 'department_summary' => 'Department asset summary']
-        : ['assets' => 'Asset inventory', 'current_assignments' => 'Current assignments', 'assignments' => 'Assignment history', 'available' => 'Available assets', 'status_condition' => 'Status / condition summary', 'disposals' => 'Disposal records', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Asset activity history'];
+        ? ['assets' => 'Department asset register', 'employee_allocation' => 'Employee allocation', 'available' => 'Available assets', 'movements' => 'Movement history', 'department_summary' => 'Department summary']
+        : ['assets' => 'Asset inventory', 'current_assignments' => 'Current assignments', 'assignments' => 'Assignment history', 'available' => 'Available assets', 'status_condition' => 'Status & condition', 'disposals' => 'Disposal records', 'department' => 'By department', 'location' => 'By location', 'category' => 'By item', 'movements' => 'Activity history'];
+
+    $activeLabel = $reportTypes[$reportType] ?? 'Report';
+    $recordTotal = $reportType === 'department_summary'
+        ? count($departmentSummary) - 1
+        : ($reportRows ? $reportRows->total() : 0);
+
     $chartRows = $reportType === 'department_summary' ? collect() : $reportRows->getCollection();
     $chartTitle = match ($reportType) {
         'department_summary' => 'Department overview',
         'department', 'location', 'category' => 'Assets by '.($reportType === 'category' ? 'item' : $reportType),
         'assignments', 'current_assignments', 'employee_allocation' => 'Assignment types',
-        'status_condition' => 'Status and condition',
+        'status_condition' => 'Status & condition',
         'disposals' => 'Disposal methods',
-        'movements' => 'Movement types',
+        'movements' => 'Activity types',
         default => 'Asset status',
     };
     $chartItems = match ($reportType) {
@@ -23,130 +29,414 @@
     };
     $chartItems = $chartItems->sortDesc()->take(6);
     $chartMaximum = max(1, (int) $chartItems->max());
+    $chartTotal = max(1, (int) $chartItems->sum());
+
+    $barPalette = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4'];
+    $barColorFor = function (string $label, int $index) use ($barPalette): string {
+        $lower = strtolower($label);
+        return match (true) {
+            str_contains($lower, 'available'), str_contains($lower, 'good') => '#10b981',
+            str_contains($lower, 'assigned'), str_contains($lower, 'employee') => '#3b82f6',
+            str_contains($lower, 'maintenance'), str_contains($lower, 'fair') => '#f59e0b',
+            str_contains($lower, 'damaged') => '#ef4444',
+            str_contains($lower, 'disposed'), str_contains($lower, 'retired') => '#64748b',
+            default => $barPalette[$index % count($barPalette)],
+        };
+    };
 @endphp
 
-<x-page-header :title="$pageTitle" :description="$descriptions['reports']">
-    <x-slot:actions>
-        <a class="ui-btn ui-btn-secondary" href="{{ route('operations.reports', ['type' => $reportType, 'download' => 'pdf']) }}" target="_blank" rel="noopener"><x-icon name="download" /> Export PDF</a>
-    </x-slot:actions>
-</x-page-header>
+<div class="reports-page">
+    <x-page-header :title="$pageTitle">
+        <x-slot:actions>
+            <a class="ui-btn ui-btn-primary" href="{{ route('operations.reports', ['type' => $reportType, 'download' => 'pdf']) }}" target="_blank" rel="noopener">
+                <x-icon name="download" /> Export PDF
+            </a>
+        </x-slot:actions>
+    </x-page-header>
 
-<x-flash-messages />
+    <x-flash-messages />
 
-<section class="report-overview" aria-label="Report overview">
-    <div class="report-overview-copy"><span class="report-eyebrow">REPORT VIEW</span><h2>{{ $reportTypes[$reportType] ?? 'Report' }}</h2><p>Explore the breakdown below, review the detailed records, or export this report as a PDF.</p></div>
-    <div class="report-overview-count"><strong>{{ $reportType === 'department_summary' ? count($departmentSummary) - 1 : number_format($reportRows->total()) }}</strong><span>{{ $reportType === 'department_summary' ? 'summary measures' : 'records' }}</span></div>
-</section>
-
-<nav class="ui-tabs" aria-label="Report types">
-    @foreach ($reportTypes as $type => $label)
-        <a href="{{ route('operations.reports', ['type' => $type]) }}" @if ($reportType === $type) aria-current="page" @endif>{{ $label }}</a>
-    @endforeach
-</nav>
-
-<section class="report-chart ui-card" aria-labelledby="report-chart-title">
-    <div class="report-chart-heading"><div><h2 id="report-chart-title">{{ $chartTitle }}</h2><p>{{ $reportType === 'department_summary' ? 'Current summary' : 'Breakdown of records shown on this page' }}</p></div><span class="report-chart-total">{{ $chartItems->sum() }} total</span></div>
-    @if ($chartItems->isEmpty())
-        <p class="report-chart-empty">No data to chart yet.</p>
-    @else
-        <div class="report-chart-bars">
-            @foreach ($chartItems as $label => $value)
-                <div class="report-chart-row">
-                    <span class="report-chart-label" title="{{ $label }}">{{ $label }}</span>
-                    <div class="report-chart-track" role="img" aria-label="{{ $label }}: {{ $value }}"><span style="width: {{ round($value / $chartMaximum * 100, 1) }}%"></span></div>
-                    <strong>{{ number_format($value) }}</strong>
-                </div>
-            @endforeach
-        </div>
-    @endif
-</section>
-
-@if ($reportType === 'department_summary')
-    <section class="ui-stat-grid" aria-label="Department asset summary">
-        @foreach ($departmentSummary as $metric => $value)
-            @if ($metric !== 'department')
-                <x-stat-card :label="ucfirst(str_replace('_', ' ', $metric))" :value="$value" />
-            @endif
+    <nav class="reports-tabs" aria-label="Report types">
+        @foreach ($reportTypes as $type => $label)
+            <a href="{{ route('operations.reports', ['type' => $type]) }}"
+               class="reports-tab @if ($reportType === $type) is-active @endif"
+               @if ($reportType === $type) aria-current="page" @endif>
+                {{ $label }}
+            </a>
         @endforeach
-    </section>
-@else
-    <x-table :caption="$reportTypes[$reportType] ?? 'Report'">
-        @if ($reportType === 'status_condition')
-            <thead><tr><th>Status</th><th>Condition</th><th>Assets</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
-                    <tr><td><x-badge :status="$row->display_status" /></td><td><x-badge :status="$row->condition" /></td><td>{{ number_format($row->asset_count) }}</td></tr>
-                @empty
-                    <x-table.empty colspan="3" title="No assets found." />
-                @endforelse
-            </tbody>
-        @elseif ($reportType === 'disposals')
-            <thead><tr><th>Asset</th><th>Reason</th><th>Method</th><th>Disposal date</th><th>Performed by</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
+    </nav>
+
+    @if ($chartItems->isNotEmpty())
+        <section class="ui-card reports-breakdown" aria-labelledby="report-chart-title">
+            <div class="reports-breakdown-head">
+                <h2 id="report-chart-title">{{ $chartTitle }}</h2>
+                <span class="reports-count-pill">{{ number_format($chartItems->sum()) }}</span>
+            </div>
+            <div class="reports-bars">
+                @foreach ($chartItems as $label => $value)
+                    @php
+                        $barColor = $barColorFor($label, $loop->index);
+                        $widthPct = round(($value / $chartMaximum) * 100, 1);
+                        $sharePct = round(($value / $chartTotal) * 100, 1);
+                    @endphp
+                    <div class="reports-bar-row">
+                        <span class="reports-bar-label" title="{{ $label }}">
+                            <i class="reports-bar-dot" style="background: {{ $barColor }};"></i>
+                            {{ $label }}
+                        </span>
+                        <div class="reports-bar-track" role="img" aria-label="{{ $label }}: {{ $value }}">
+                            <span style="width: {{ $widthPct }}%; background: {{ $barColor }};"></span>
+                        </div>
+                        <span class="reports-bar-metric">
+                            <strong>{{ number_format($value) }}</strong>
+                            <small>{{ $sharePct }}%</small>
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if ($reportType === 'department_summary')
+        <section class="ui-stat-grid" aria-label="Department asset summary">
+            @foreach ($departmentSummary as $metric => $value)
+                @if ($metric !== 'department')
+                    <x-stat-card :label="ucfirst(str_replace('_', ' ', $metric))" :value="$value" />
+                @endif
+            @endforeach
+        </section>
+    @else
+        <div class="reports-table-head">
+            <h2>{{ $activeLabel }}</h2>
+            <span class="reports-count-pill">{{ number_format($recordTotal) }}</span>
+        </div>
+
+        <x-table :caption="$activeLabel">
+            @if ($reportType === 'status_condition')
+                <thead>
                     <tr>
-                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->asset_code }} · {{ $row->asset?->name }}</a></td>
-                        <td>{{ $row->reason }}</td><td>{{ ucfirst($row->method ?? 'Not recorded') }}</td>
-                        <td>{{ $row->disposed_at?->format('M j, Y H:i') }}</td><td>{{ $row->performedBy?->name ?? $row->reviewedBy?->name ?? 'Not recorded' }}</td>
+                        <th>Status</th>
+                        <th>Condition</th>
+                        <th class="ui-col-num">Assets</th>
                     </tr>
-                @empty
-                    <x-table.empty colspan="5" title="No disposal records." />
-                @endforelse
-            </tbody>
-        @elseif (in_array($reportType, ['assignments', 'current_assignments', 'employee_allocation'], true))
-            <thead><tr><th>Asset</th><th>Assigned to</th><th>Assigned</th><th>Assignment closed</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        <tr>
+                            <td><x-badge :status="$row->display_status" /></td>
+                            <td><x-badge :status="$row->condition" /></td>
+                            <td class="ui-col-num"><strong>{{ number_format($row->asset_count) }}</strong></td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="3" title="No assets found." />
+                    @endforelse
+                </tbody>
+            @elseif ($reportType === 'disposals')
+                <thead>
                     <tr>
-                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->name }}</a><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->holderLabel() }}</span><span class="ui-cell-sub">{{ ucfirst($row->assignment_type ?? 'employee') }} assignment</span>@if ($reportType === 'assignments' && $row->previousAssignment)<span class="ui-cell-sub">Transferred from {{ $row->previousAssignment->holderLabel() }}</span>@endif</td>
-                        <td><span class="ui-cell-main">{{ $row->assigned_at?->format('M j, Y H:i') }}</span><span class="ui-cell-sub">by {{ $row->assignedBy?->name ?? '—' }}</span></td>
-                        <td>@if ($row->closed_at){{ $row->closed_at->format('M j, Y H:i') }}@else<x-badge tone="primary">Active</x-badge>@endif @if ($reportType === 'assignments' && $row->assetReturn)<span class="ui-cell-sub">Returned {{ $row->assetReturn->returned_at?->format('M j, Y H:i') }} to {{ $row->assetReturn->returnLocation?->name }}</span>@endif</td>
+                        <th>Asset</th>
+                        <th>Reason</th>
+                        <th>Method</th>
+                        <th>Disposal date</th>
+                        <th>Performed by</th>
                     </tr>
-                @empty
-                    <x-table.empty colspan="4" title="No assignment records." />
-                @endforelse
-            </tbody>
-        @elseif ($reportType === 'movements')
-            <thead><tr><th>Date</th><th>Asset</th><th>Action</th><th>Description</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        <tr>
+                            <td>
+                                <a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->name ?? '—' }}</a>
+                                <span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span>
+                            </td>
+                            <td>{{ $row->reason }}</td>
+                            <td><span class="asset-category-pill">{{ ucfirst($row->method ?? 'Not recorded') }}</span></td>
+                            <td class="reports-date">{{ $row->disposed_at?->format('M j, Y · H:i') ?? '—' }}</td>
+                            <td>{{ $row->performedBy?->name ?? $row->reviewedBy?->name ?? '—' }}</td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="5" title="No disposal records." />
+                    @endforelse
+                </tbody>
+            @elseif (in_array($reportType, ['assignments', 'current_assignments', 'employee_allocation'], true))
+                <thead>
                     <tr>
-                        <td><span class="ui-cell-main">{{ $row->occurred_at?->format('M j, Y') }}</span><span class="ui-cell-sub">{{ $row->occurred_at?->format('H:i') }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span></td>
-                        <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $row->action_type)) }}</span><span class="ui-cell-sub">{{ $row->user?->name ?? 'System' }}</span></td>
-                        <td>{{ \App\Support\ActivityText::description($row->description, $row->details) }}<span class="ui-cell-sub">{{ $row->referenceLabel() }} · {{ $row->previous_status }} → {{ $row->new_status }} · {{ $row->previous_condition }} → {{ $row->new_condition }}</span></td>
+                        <th>Asset</th>
+                        <th>Assigned to</th>
+                        <th>Assigned</th>
+                        <th>Status / Closed</th>
                     </tr>
-                @empty
-                    <x-table.empty colspan="4" title="No asset movements found." />
-                @endforelse
-            </tbody>
-        @elseif (in_array($reportType, ['department', 'location', 'category'], true))
-            <thead><tr><th>{{ ucfirst($reportType) }}</th><th class="ui-col-num">{{ $reportType === 'department' ? 'Current assignments' : 'Assets' }}</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
-                    <tr><td>{{ $row->name }}</td><td class="ui-col-num">{{ $reportType === 'department' ? $row->assigned_assets_count : $row->assets_count }}</td></tr>
-                @empty
-                    <x-table.empty colspan="2" title="No group records found." />
-                @endforelse
-            </tbody>
-        @else
-            <thead><tr><th>Asset</th><th>Item</th><th>Location</th><th>Holder</th><th>Status</th><th>Condition</th></tr></thead>
-            <tbody>
-                @forelse ($reportRows as $row)
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        <tr>
+                            <td>
+                                <a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->asset_id) }}">{{ $row->asset?->name }}</a>
+                                <span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span>
+                            </td>
+                            <td>
+                                <span class="ui-cell-main">{{ $row->holderLabel() }}</span>
+                                <span class="ui-cell-sub">{{ ucfirst($row->assignment_type ?? 'employee') }}</span>
+                                @if ($reportType === 'assignments' && $row->previousAssignment)
+                                    <span class="ui-cell-sub">From {{ $row->previousAssignment->holderLabel() }}</span>
+                                @endif
+                            </td>
+                            <td>
+                                <span class="ui-cell-main reports-date">{{ $row->assigned_at?->format('M j, Y · H:i') }}</span>
+                                <span class="ui-cell-sub">by {{ $row->assignedBy?->name ?? '—' }}</span>
+                            </td>
+                            <td>
+                                @if ($row->closed_at)
+                                    <span class="ui-cell-main reports-date">{{ $row->closed_at->format('M j, Y · H:i') }}</span>
+                                @else
+                                    <x-badge tone="primary">Active</x-badge>
+                                @endif
+                                @if ($reportType === 'assignments' && $row->assetReturn)
+                                    <span class="ui-cell-sub">Returned {{ $row->assetReturn->returned_at?->format('M j, Y') }} · {{ $row->assetReturn->returnLocation?->name }}</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="4" title="No assignment records." />
+                    @endforelse
+                </tbody>
+            @elseif ($reportType === 'movements')
+                <thead>
                     <tr>
-                        <td><a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->id) }}">{{ $row->name }}</a><span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span></td>
-                        <td><span class="ui-cell-main">{{ $row->category?->name }}</span><span class="ui-cell-sub">{{ $row->brandMaster?->name ?? $row->brand ?? '—' }}</span></td>
-                        <td>{{ $row->location?->name ?? '—' }}</td>
-                        <td>{{ $row->currentAssignment?->holderLabel() ?? $formatName($row->currentEmployee) ?? '—' }}</td>
-                        <td><x-badge :status="$row->display_status" /></td>
-                        <td>{{ ucfirst(str_replace('_', ' ', $row->condition)) }}</td>
+                        <th>Date</th>
+                        <th>Asset</th>
+                        <th>Action</th>
+                        <th>Description</th>
                     </tr>
-                @empty
-                    <x-table.empty colspan="6" title="No assets found." />
-                @endforelse
-            </tbody>
-        @endif
-        <x-slot:footer>@if ($reportRows){{ $reportRows->links() }}@endif</x-slot:footer>
-    </x-table>
-@endif
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        <tr>
+                            <td>
+                                <span class="ui-cell-main reports-date">{{ $row->occurred_at?->format('M j, Y') }}</span>
+                                <span class="ui-cell-sub reports-date">{{ $row->occurred_at?->format('H:i') }}</span>
+                            </td>
+                            <td>
+                                <span class="ui-cell-main">{{ $row->asset?->name }}</span>
+                                <span class="ui-cell-sub ui-code">{{ $row->asset?->asset_code }}</span>
+                            </td>
+                            <td>
+                                <span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $row->action_type)) }}</span>
+                                <span class="ui-cell-sub">{{ $row->user?->name ?? 'System' }}</span>
+                            </td>
+                            <td>
+                                {{ \App\Support\ActivityText::description($row->description, $row->details) }}
+                                @if ($row->previous_status || $row->new_status)
+                                    <span class="ui-cell-sub">{{ $row->referenceLabel() }} · {{ $row->previous_status ?: '—' }} → {{ $row->new_status ?: '—' }}</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="4" title="No activity records found." />
+                    @endforelse
+                </tbody>
+            @elseif (in_array($reportType, ['department', 'location', 'category'], true))
+                <thead>
+                    <tr>
+                        <th>{{ $reportType === 'category' ? 'Item' : ucfirst($reportType) }}</th>
+                        <th class="ui-col-num">{{ $reportType === 'department' ? 'Assigned assets' : 'Assets' }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        <tr>
+                            <td><strong>{{ $row->name }}</strong></td>
+                            <td class="ui-col-num"><strong>{{ number_format($reportType === 'department' ? $row->assigned_assets_count : $row->assets_count) }}</strong></td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="2" title="No group records found." />
+                    @endforelse
+                </tbody>
+            @else
+                <thead>
+                    <tr>
+                        <th>Asset</th>
+                        <th>Item</th>
+                        <th>Location</th>
+                        <th>Employee</th>
+                        <th>Status</th>
+                        <th>Condition</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($reportRows as $row)
+                        @php
+                            $employeeName = $row->currentAssignment?->assignment_type === 'location'
+                                ? null
+                                : ($row->currentAssignment?->holderLabel() ?? $formatName($row->currentEmployee));
+                        @endphp
+                        <tr>
+                            <td>
+                                <a class="ui-cell-main" href="{{ route('assets.lifecycle', $row->id) }}">{{ $row->name }}</a>
+                                <span class="ui-cell-sub ui-code">{{ $row->asset_code }}</span>
+                            </td>
+                            <td>
+                                <span class="ui-cell-main">{{ $row->category?->name ?? '—' }}</span>
+                                <span class="ui-cell-sub">{{ $row->brandMaster?->name ?? $row->brand ?? '—' }}</span>
+                            </td>
+                            <td>{{ $row->location?->name ?? '—' }}</td>
+                            <td>{{ $employeeName ?: '—' }}</td>
+                            <td><x-badge :status="$row->display_status" /></td>
+                            <td><x-badge :status="$row->condition" /></td>
+                        </tr>
+                    @empty
+                        <x-table.empty colspan="6" title="No assets found." />
+                    @endforelse
+                </tbody>
+            @endif
+            <x-slot:footer>@if ($reportRows){{ $reportRows->links() }}@endif</x-slot:footer>
+        </x-table>
+    @endif
+</div>
+
+<style>
+    .reports-page .ui-page-header { margin-bottom: 16px; }
+
+    .reports-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 18px;
+    }
+    .reports-tab {
+        display: inline-flex;
+        align-items: center;
+        padding: 7px 14px;
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-muted);
+        font-size: 0.82rem;
+        font-weight: 550;
+        text-decoration: none;
+        transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+    }
+    .reports-tab:hover {
+        border-color: var(--color-primary);
+        color: var(--color-ink);
+    }
+    .reports-tab.is-active {
+        border-color: var(--color-primary);
+        background: var(--color-primary-soft);
+        color: var(--color-primary-ink);
+        font-weight: 650;
+    }
+
+    .reports-breakdown {
+        padding: 18px 20px;
+        margin-bottom: 20px;
+        border-radius: 14px;
+    }
+    .reports-breakdown-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+    .reports-breakdown-head h2 {
+        margin: 0;
+        color: var(--color-ink);
+        font-size: 0.96rem;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+    }
+    .reports-count-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: var(--color-primary-soft);
+        color: var(--color-primary-ink);
+        font-size: 0.74rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .reports-bars {
+        display: grid;
+        gap: 11px;
+    }
+    .reports-bar-row {
+        display: grid;
+        grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) 92px;
+        align-items: center;
+        gap: 14px;
+    }
+    .reports-bar-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        color: var(--color-ink);
+        font-size: 0.84rem;
+        font-weight: 550;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .reports-bar-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        flex: none;
+    }
+    .reports-bar-track {
+        height: 9px;
+        border-radius: 999px;
+        background: var(--color-surface-muted);
+        overflow: hidden;
+    }
+    .reports-bar-track > span {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        min-width: 4px;
+    }
+    .reports-bar-metric {
+        display: flex;
+        align-items: baseline;
+        justify-content: flex-end;
+        gap: 6px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .reports-bar-metric strong {
+        color: var(--color-ink);
+        font-size: 0.86rem;
+        font-weight: 700;
+    }
+    .reports-bar-metric small {
+        color: var(--color-muted);
+        font-size: 0.74rem;
+    }
+
+    .reports-table-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 10px;
+    }
+    .reports-table-head h2 {
+        margin: 0;
+        color: var(--color-ink);
+        font-size: 1rem;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+    }
+    .reports-date {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 640px) {
+        .reports-bar-row {
+            grid-template-columns: minmax(90px, 120px) minmax(0, 1fr) 76px;
+            gap: 10px;
+        }
+    }
+</style>

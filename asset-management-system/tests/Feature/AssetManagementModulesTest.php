@@ -41,6 +41,11 @@ class AssetManagementModulesTest extends TestCase
 
         $purchase = AssetPurchaseRecord::query()->firstOrFail();
         $this->actingAs($manager)->get(route('operations.purchases'))
+            ->assertOk()
+            ->assertSee('PO-2026-01')
+            ->assertSee(route('operations.purchases.show', $purchase->purchaseMaster), false)
+            ->assertSee('aria-label="View details"', false);
+        $this->actingAs($manager)->get(route('operations.purchases.show', $purchase->purchaseMaster))
             ->assertOk()->assertSeeText('Edit')->assertSee('class="ui-col-num">899</td>', false)
             ->assertDontSee('class="ui-col-num">899.00</td>', false)
             ->assertSee('class="ui-col-num">2,697</td>', false)

@@ -98,7 +98,7 @@ html[data-look='glass'] a.ui-stat:hover {
     background: var(--glass-fill-strong);
 }
 
-/* Purchase entry is a working form: use a stable white surface behind controls. */
+/* Purchase entry is a working form: use a stable solid surface behind controls. */
 html[data-look='glass'] .purchase-entry-content .ui-card {
     border-color: var(--color-border);
     background: var(--color-surface);
@@ -106,8 +106,21 @@ html[data-look='glass'] .purchase-entry-content .ui-card {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 }
-html[data-look='glass'] .purchase-entry-content .ui-searchable-select-toggle {
+
+html[data-look='glass'] .ui-searchable-select-toggle {
     background: transparent;
+}
+
+html[data-look='glass'] .purchase-entry-content .purchase-entry-add-btn:hover {
+    background: var(--color-primary-soft);
+}
+
+html[data-look='glass'] .purchase-entry-footer {
+    border-color: var(--glass-edge);
+    background: var(--glass-fill-strong);
+    box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-outline), var(--shadow-md);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
 }
 
 /* Things people read or type into stay solid */

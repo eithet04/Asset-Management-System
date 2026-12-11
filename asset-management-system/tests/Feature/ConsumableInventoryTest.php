@@ -27,7 +27,7 @@ class ConsumableInventoryTest extends TestCase
         $item = ConsumableItem::query()->firstOrFail();
         $this->assertSame(0, $item->current_stock);
         $this->get(route('operations.consumables.index', ['q' => 'Printer ink']))
-            ->assertOk()->assertSeeText('One item, one stock count')
+            ->assertOk()
             ->assertSeeText('Stock in')->assertSeeText('Printer ink');
 
         $this->post(route('operations.consumables.transact', $item), [

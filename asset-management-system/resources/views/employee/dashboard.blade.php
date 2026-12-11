@@ -1,172 +1,383 @@
 @php
     $user = auth()->user();
-    $returnableAssets = $assignedAssets->filter(fn ($asset) => $asset->assignments->first());
-    // Phase 10: a problem can be reported when nothing is open for the asset yet.
-    $reportableAssets = $assignedAssets->filter(fn ($asset) => $asset->maintenanceRecords->isEmpty());
+    $isEmployee = $user->role?->slug === \App\Models\User::ROLE_EMPLOYEE;
+    $assetCount = $assignedAssets->count();
+    $conditionCounts = [
+        ['label' => 'Good', 'count' => $assignedAssets->where('condition', 'good')->count(), 'color' => '#10b981'],
+        ['label' => 'Fair', 'count' => $assignedAssets->where('condition', 'fair')->count(), 'color' => '#f59e0b'],
+        ['label' => 'Damaged', 'count' => $assignedAssets->where('condition', 'damaged')->count(), 'color' => '#ef4444'],
+        ['label' => 'Under maintenance', 'count' => $assignedAssets->where('condition', 'under_maintenance')->count(), 'color' => '#8b5cf6'],
+    ];
+    $openMaintenanceCount = $assignedAssets->filter(fn ($asset) => $asset->maintenanceRecords->isNotEmpty())->count();
 @endphp
 
-<x-layouts.app title="Dashboard" section="My workspace">
-    <div class="ui-page">
-        <x-page-header :title="'Welcome back, '.$user->name" description="The equipment assigned to you and the requests you have made.">
-            <x-slot:actions>
-                @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE)
-                <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="employee-return" @disabled($returnableAssets->isEmpty())><x-icon name="returns" /> Return an asset</button>
-                <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button>
-                @endif
-            </x-slot:actions>
+<x-layouts.app title="Dashboard" section="Dashboard">
+    <div class="ui-page emp-dash-page">
+        <x-page-header :title="'Welcome back, '.$user->name">
+            @if ($isEmployee)
+                <x-slot:actions>
+                    <a class="ui-btn ui-btn-primary" href="{{ route('employee.requests') }}#new-request">
+                        <x-icon name="plus" /> Request an asset
+                    </a>
+                </x-slot:actions>
+            @endif
         </x-page-header>
 
         <x-flash-messages />
 
-        @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE)
-        <section class="ui-stat-grid" aria-label="My workspace summary">
-            <x-stat-card label="My assigned assets" :value="$assignedAssets->count()" icon="assets" :hint="Str::plural('unit', $assignedAssets->count()).' in your care'" />
-            <x-stat-card label="Pending requests" :value="$pendingRequestCount" icon="clock" tone="warning" :href="route('employee.requests')" hint="Admin or Asset Controller review" />
-            <x-stat-card label="Approved requests" :value="$approvedRequestCount" icon="check-circle" tone="success" :href="route('employee.requests')" />
+        <section class="emp-kpi-grid" aria-label="My workspace summary">
+            <a href="{{ route('employee.assets') }}" class="ui-card emp-kpi ui-tone-primary">
+                <div class="emp-kpi-top">
+                    <span>My assigned assets</span>
+                    <span class="emp-kpi-icon" aria-hidden="true"><x-icon name="assets" /></span>
+                </div>
+                <div class="emp-kpi-bottom">
+                    <strong>{{ number_format($assetCount) }}</strong>
+                    @if ($openMaintenanceCount > 0)
+                        <span class="emp-kpi-pill">{{ $openMaintenanceCount }} in repair</span>
+                    @endif
+                </div>
+            </a>
+
+            <a href="{{ route('operations.my-consumables') }}" class="ui-card emp-kpi ui-tone-info">
+                <div class="emp-kpi-top">
+                    <span>Consumables received</span>
+                    <span class="emp-kpi-icon" aria-hidden="true"><x-icon name="categories" /></span>
+                </div>
+                <div class="emp-kpi-bottom">
+                    <strong>{{ number_format($consumableHandoutCount) }}</strong>
+                    <span class="emp-kpi-pill">{{ $consumableByItem->count() }} {{ \Illuminate\Support\Str::plural('item', $consumableByItem->count()) }}</span>
+                </div>
+            </a>
+
+            @if ($isEmployee)
+                <a href="{{ route('employee.requests') }}" class="ui-card emp-kpi ui-tone-warning">
+                    <div class="emp-kpi-top">
+                        <span>Pending requests</span>
+                        <span class="emp-kpi-icon" aria-hidden="true"><x-icon name="clock" /></span>
+                    </div>
+                    <div class="emp-kpi-bottom">
+                        <strong>{{ number_format($pendingRequestCount) }}</strong>
+                    </div>
+                </a>
+
+                <a href="{{ route('employee.requests') }}" class="ui-card emp-kpi ui-tone-success">
+                    <div class="emp-kpi-top">
+                        <span>Approved requests</span>
+                        <span class="emp-kpi-icon" aria-hidden="true"><x-icon name="check-circle" /></span>
+                    </div>
+                    <div class="emp-kpi-bottom">
+                        <strong>{{ number_format($approvedRequestCount) }}</strong>
+                    </div>
+                </a>
+            @endif
         </section>
-        @endif
 
-        <x-card title="My assigned assets" description="Assets currently assigned to your account." id="my-assets">
-            <x-table caption="My assigned assets">
-                <thead><tr><th>Asset</th><th>Item</th><th>Brand / model</th><th>Serial number</th><th>Assigned</th><th>Location</th><th>Status</th><th class="ui-col-actions">Actions</th></tr></thead>
-                <tbody>
-                    @forelse ($assignedAssets as $asset)
-                        <tr>
-                            <td><x-asset-cell :asset="$asset" /></td>
-                            <td>{{ $asset->category?->name ?? '—' }}</td>
-                            <td>{{ collect([$asset->brand, $asset->model])->filter()->implode(' · ') ?: '—' }}</td>
-                            <td><span class="ui-code">{{ $asset->serial_number ?? '—' }}</span></td>
-                            <td>{{ $asset->assignments->first()?->assigned_at?->format('M j, Y') ?? '—' }}</td>
-                            <td>{{ $asset->location?->name ?? '—' }}</td>
-                            <td>
-                                <x-badge :status="$asset->display_status" /><span class="ui-cell-sub">Condition: {{ ucfirst(str_replace('_', ' ', $asset->condition)) }}</span>
-                                @if ($openRepair = $asset->maintenanceRecords->first())
-                                    <x-badge tone="warning">{{ $openRepair->status === 'reported' ? 'Problem reported' : 'With IT for repair' }}</x-badge>
-                                @endif
-                            </td>
-                            <td class="ui-col-actions">
-                                {{-- Only the actions this asset's status allows (Phase 10). --}}
-                                <div class="ui-actions">
-                                    @if ($asset->assignments->first() && $asset->maintenanceRecords->isEmpty() && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && $asset->status !== 'disposed')
-                                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="employee-transfer" data-fill-asset_id="{{ $asset->id }}">Transfer</button>
-                                    @endif
-                                    <a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('assets.lifecycle', $asset) }}">Lifecycle Timeline</a>
-                                    @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE && $asset->assignments->first() )
-                                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="employee-return" data-fill-assignment_id="{{ $asset->assignments->first()->id }}">Return</button>
-                                    @endif
-                                    @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE && $asset->maintenanceRecords->isEmpty())
-                                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="report-problem" data-fill-asset_id="{{ $asset->id }}">Report a problem</button>
-                                    @endif
+        <section class="emp-overview-grid" aria-label="Workspace overview">
+            <article class="ui-card emp-panel">
+                <div class="emp-panel-head">
+                    <h2>My assets by condition</h2>
+                    <a class="ui-link emp-panel-link" href="{{ route('employee.assets') }}">View assets <x-icon name="arrow-right" /></a>
+                </div>
+
+                @if ($assetCount > 0)
+                    <div class="emp-cond-bars">
+                        @foreach ($conditionCounts as $row)
+                            @php($pct = round(($row['count'] / $assetCount) * 100, 1))
+                            <div class="emp-cond-row">
+                                <span class="emp-cond-label">
+                                    <i class="emp-cond-dot" style="background: {{ $row['color'] }};"></i>
+                                    {{ $row['label'] }}
+                                </span>
+                                <div class="emp-cond-track" role="img" aria-label="{{ $row['label'] }}: {{ $row['count'] }}">
+                                    <span style="width: {{ $pct }}%; background: {{ $row['color'] }};"></span>
                                 </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <x-table.empty colspan="8" title="No assets are currently assigned to your account." :message="$user->role?->slug === \App\Models\User::ROLE_EMPLOYEE ? 'Request an asset if you need equipment for your work.' : 'Assigned equipment will appear here when it is issued to you.'">
-                            @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE)
-                                <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="asset-request"><x-icon name="plus" /> Request an asset</button>
+                                <span class="emp-cond-metric">
+                                    <strong>{{ $row['count'] }}</strong>
+                                    <small>{{ $pct }}%</small>
+                                </span>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="emp-panel-empty">
+                        <p>No assets are currently assigned to your account.</p>
+                        @if ($isEmployee)
+                            <a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('employee.requests') }}#new-request">
+                                <x-icon name="plus" /> Request an asset
+                            </a>
+                        @endif
+                    </div>
+                @endif
+            </article>
+
+            <article class="ui-card emp-panel">
+                <div class="emp-panel-head">
+                    <h2>Quick links</h2>
+                </div>
+                <div class="emp-quick-list">
+                    <a href="{{ route('employee.assets') }}" class="emp-quick-item">
+                        <span class="emp-quick-icon ui-tone-primary"><x-icon name="assets" /></span>
+                        <span class="emp-quick-label">My assigned assets</span>
+                        <span class="emp-quick-count">{{ number_format($assetCount) }}</span>
+                        <x-icon name="arrow-right" class="emp-quick-arrow" />
+                    </a>
+                    <a href="{{ route('operations.my-consumables') }}" class="emp-quick-item">
+                        <span class="emp-quick-icon ui-tone-info"><x-icon name="categories" /></span>
+                        <span class="emp-quick-label">Consumables received</span>
+                        <span class="emp-quick-count">{{ number_format($consumableHandoutCount) }}</span>
+                        <x-icon name="arrow-right" class="emp-quick-arrow" />
+                    </a>
+                    @if ($isEmployee)
+                        <a href="{{ route('employee.requests') }}" class="emp-quick-item">
+                            <span class="emp-quick-icon ui-tone-warning"><x-icon name="requests" /></span>
+                            <span class="emp-quick-label">My requests</span>
+                            <span class="emp-quick-count">{{ number_format($pendingRequestCount + $approvedRequestCount) }}</span>
+                            <x-icon name="arrow-right" class="emp-quick-arrow" />
+                        </a>
+                        <a href="{{ route('operations.my-maintenance') }}" class="emp-quick-item">
+                            <span class="emp-quick-icon ui-tone-danger"><x-icon name="maintenance" /></span>
+                            <span class="emp-quick-label">My maintenance</span>
+                            <span class="emp-quick-count">{{ number_format($openMaintenanceCount) }}</span>
+                            <x-icon name="arrow-right" class="emp-quick-arrow" />
+                        </a>
+                        <a href="{{ route('employee.notifications') }}" class="emp-quick-item">
+                            <span class="emp-quick-icon ui-tone-neutral"><x-icon name="notifications" /></span>
+                            <span class="emp-quick-label">Notifications</span>
+                            @if ($unreadNotificationCount > 0)
+                                <span class="emp-quick-count is-alert">{{ number_format($unreadNotificationCount) }}</span>
                             @endif
-                        </x-table.empty>
-                    @endforelse
-                </tbody>
-            </x-table>
-        </x-card>
-
-        <x-card title="My consumable items" description="Supplies issued to you, grouped by item. These are received totals, not your remaining personal stock." id="my-consumables">
-            <div class="ui-stat-grid" aria-label="My consumables summary">
-                <x-stat-card label="Item types received" :value="$consumableByItem->count()" icon="assets" />
-                <x-stat-card label="Handouts" :value="$consumableHandoutCount" icon="history" />
-                <x-stat-card label="Last received" :value="$receivedConsumables->first()?->occurred_at?->format('M j, Y') ?? '—'" icon="clock" />
-            </div>
-            <h3 class="ui-card-title">Received by item</h3>
-            <x-table caption="Consumables received by item">
-                <thead><tr><th>Item</th><th class="ui-col-num">Total received</th><th>Unit</th><th class="ui-col-num">Handouts</th></tr></thead>
-                <tbody>
-                    @forelse($consumableByItem as $row)
-                        <tr><td>{{ $row->item?->name ?? 'Former item' }}</td><td class="ui-col-num">{{ number_format((int) $row->received_quantity) }}</td><td>{{ $row->item?->unit_of_measure ?? '—' }}</td><td class="ui-col-num">{{ number_format((int) $row->handout_count) }}</td></tr>
-                    @empty
-                        <x-table.empty colspan="4" title="No consumables given to you yet." />
-                    @endforelse
-                </tbody>
-            </x-table>
-            <h3 class="ui-card-title">Recent handouts</h3>
-            <x-table caption="Consumables given to me">
-                <thead><tr><th>Date</th><th>Item</th><th>Quantity</th><th>Purpose</th><th>Given by</th></tr></thead>
-                <tbody>@forelse($receivedConsumables as $tx)<tr><td>{{ $tx->occurred_at->format('M j, Y') }}</td><td><strong>{{ $tx->item?->name ?? 'Former item' }}</strong></td><td>{{ number_format(abs($tx->quantity_change)) }} {{ $tx->item?->unit_of_measure }}</td><td>{{ $tx->purpose ?: '—' }}</td><td>{{ $tx->recordedBy?->name ?? 'Former user' }}</td></tr>@empty<x-table.empty colspan="5" title="No consumables given to you yet." />@endforelse</tbody>
-            </x-table>
-            <p style="margin:12px 0 0"><a class="ui-link" href="{{ route('operations.my-consumables') }}">View all consumables received</a></p>
-        </x-card>
-
-        <x-card title="My transfer history" description="Transfers to and from you, recorded in assignment history.">
-            <x-table caption="My transfer history">
-                <thead><tr><th>Asset</th><th>From</th><th>To</th><th>Date / performed by</th><th>Reason</th></tr></thead>
-                <tbody>
-                    @forelse ($transferHistory as $transfer)
-                        <tr>
-                            <td>{{ $transfer->asset?->asset_code }} - {{ $transfer->asset?->name }}</td>
-                            <td>{{ $transfer->previousAssignment?->employee ? trim($transfer->previousAssignment->employee->first_name.' '.$transfer->previousAssignment->employee->last_name) : ($transfer->previousAssignment?->location?->name ?? 'Unassigned') }}</td>
-                            <td>{{ $transfer->employee ? trim($transfer->employee->first_name.' '.$transfer->employee->last_name) : $transfer->location?->name }}</td>
-                            <td>{{ $transfer->assigned_at?->format('M j, Y H:i') }}<span class="ui-cell-sub">{{ $transfer->assignedBy?->name }}</span></td>
-                            <td>{{ $transfer->transfer_reason }}</td>
-                        </tr>
-                    @empty
-                        <x-table.empty colspan="5" title="No transfers recorded." />
-                    @endforelse
-                </tbody>
-                <x-slot:footer>{{ $transferHistory->links() }}</x-slot:footer>
-            </x-table>
-        </x-card>
-
-        <x-card title="Recent activities" description="Recent updates for your assigned assets.">
-            <x-table caption="Recent activities">
-                <thead><tr><th>Date</th><th>Asset</th><th>Activity</th></tr></thead>
-                <tbody>
-                    @forelse ($recentActivities as $activity)
-                        <tr>
-                            <td>{{ $activity->occurred_at?->format('M j, Y H:i') }}</td>
-                            <td><span class="ui-cell-main">{{ $activity->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $activity->asset?->asset_code }}</span></td>
-                            <td><span class="ui-cell-main">{{ ucfirst(str_replace('_', ' ', $activity->action_type)) }}</span><span class="ui-cell-sub">{{ \App\Support\ActivityText::description($activity->description, $activity->details) }}</span></td>
-                        </tr>
-                    @empty
-                        <x-table.empty colspan="3" title="No recent asset activity." icon="history" />
-                    @endforelse
-                </tbody>
-            </x-table>
-        </x-card>
+                            <x-icon name="arrow-right" class="emp-quick-arrow" />
+                        </a>
+                    @endif
+                </div>
+            </article>
+        </section>
     </div>
 
-    <x-dialog-form id="employee-transfer" title="Transfer an asset" description="Transfer one of your assigned assets to another employee or a location. The transfer takes effect immediately." :action="route('employee.transfers.store')" submit="Transfer asset">
-        <x-form.field scope="employee-transfer" name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select your asset"
-            :options="$assignedAssets->filter(fn ($asset) => $asset->assignments->first() && $asset->maintenanceRecords->isEmpty() && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && $asset->status !== 'disposed')->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' - '.$asset->name])->all()" />
-        <x-form.field scope="employee-transfer" name="to_employee_id" label="New employee" type="select" placeholder="Transfer to a location (no employee)"
-            :options="$transferEmployees->mapWithKeys(fn ($employee) => [$employee->id => trim($employee->first_name.' '.$employee->last_name)])->all()" />
-        <x-form.field scope="employee-transfer" name="to_location_id" label="New location" type="select" placeholder="Select only for a location transfer" :options="$transferLocations->pluck('name', 'id')->all()" />
-        <x-form.field scope="employee-transfer" name="transferred_at" label="Transfer date" type="datetime-local" step="1" :value="now()->format('Y-m-d\TH:i:s')" required />
-        <x-form.field scope="employee-transfer" name="reason" label="Transfer reason" type="textarea" required maxlength="5000" :wide="true" />
-    </x-dialog-form>
+    <style>
+        .emp-dash-page .ui-page-header { margin-bottom: 18px; }
 
-    @if ($user->role?->slug === \App\Models\User::ROLE_EMPLOYEE)
-    <x-dialog-form id="asset-request" title="Request an asset" description="Admin or the Asset Controller reviews your request. You’ll be notified of the decision; if approved, an available matching asset will be assigned to you." :action="route('employee.requests.store')" submit="Submit request">
-        <x-form.field name="category_id" label="Asset item" type="select" :options="$categories->pluck('name', 'id')->all()" placeholder="Select an item" required scope="asset-request" />
-        <x-form.field name="business_reason" label="Business reason" type="textarea" required minlength="10" maxlength="3500" :wide="true" scope="asset-request" />
-        <x-form.field name="additional_remarks" label="Additional remarks" type="textarea" rows="2" maxlength="1000" :wide="true" scope="asset-request" />
-    </x-dialog-form>
+        .emp-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .emp-kpi {
+            display: grid;
+            gap: 14px;
+            padding: 18px 20px;
+            border-radius: 14px;
+            text-decoration: none;
+            transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+        }
+        .emp-kpi:hover {
+            transform: translateY(-1px);
+            border-color: var(--color-primary);
+        }
+        .emp-kpi-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .emp-kpi-top > span:first-child {
+            color: var(--color-muted);
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+        .emp-kpi-icon {
+            display: grid;
+            place-items: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            color: var(--tone, var(--color-primary));
+            background: var(--tone-soft, var(--color-primary-soft));
+            flex: none;
+        }
+        .emp-kpi-icon .icon { width: 17px; height: 17px; }
+        .emp-kpi-bottom {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .emp-kpi-bottom strong {
+            color: var(--color-ink);
+            font-size: 1.75rem;
+            font-weight: 750;
+            letter-spacing: -0.03em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .emp-kpi-pill {
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: var(--tone-soft, var(--color-surface-muted));
+            color: var(--tone, var(--color-muted));
+            font-size: 0.72rem;
+            font-weight: 650;
+            white-space: nowrap;
+        }
 
-    <x-dialog-form id="report-problem" title="Report a problem" description="The Asset Controller decides whether to send it to IT. You are told when it goes." :action="route('employee.maintenance.report')" submit="Send report" :files="true">
-        <x-form.field name="asset_id" label="Asset" type="select" required :wide="true" placeholder="Select one of your assets" scope="report-problem"
-            :options="$reportableAssets->mapWithKeys(fn ($asset) => [$asset->id => $asset->asset_code.' · '.$asset->name])->all()" />
-        <x-form.field name="problem_type" label="Problem type" type="select" :options="\App\Models\MaintenanceRecord::PROBLEM_TYPES" placeholder="Select problem type" scope="report-problem" />
-        <x-form.field name="description" label="What is wrong?" type="textarea" required minlength="5" maxlength="5000" :wide="true" scope="report-problem" />
-        <x-form.field name="photo" label="Photo (optional)" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP, up to 10 MB." :wide="true" scope="report-problem" />
-    </x-dialog-form>
+        .emp-overview-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+            gap: 16px;
+        }
+        .emp-panel {
+            padding: 20px;
+            border-radius: 14px;
+        }
+        .emp-panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .emp-panel-head h2 {
+            margin: 0;
+            color: var(--color-ink);
+            font-size: 0.98rem;
+            font-weight: 650;
+            letter-spacing: -0.01em;
+        }
+        .emp-panel-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+        .emp-panel-link .icon { width: 14px; height: 14px; }
 
-    <x-dialog-form id="employee-return" title="Return an asset" description="Record the return now. It will appear in Admin and Asset Controller return history." :action="route('employee.returns.store')" submit="Return asset">
-        <x-form.field name="assignment_id" label="Assigned asset" type="select" required :wide="true" placeholder="Select an assigned asset" scope="employee-return"
-            :options="$returnableAssets->mapWithKeys(fn ($asset) => [$asset->assignments->first()->id => $asset->asset_code.' - '.$asset->name])->all()" />
-        <x-form.field name="return_location_id" label="Return location" type="select" required :wide="true" placeholder="Select location" scope="employee-return" :options="$transferLocations->pluck('name', 'id')->all()" />
-        <x-form.field name="returned_condition" label="Condition on return" type="select" required scope="employee-return" :options="['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged']" />
-        <x-form.field name="returned_at" label="Returned at" type="datetime-local" required scope="employee-return" :value="now()->format('Y-m-d\TH:i')" />
-        <input type="hidden" name="next_status" value="available">
-        <x-form.field name="remarks" label="Remarks (optional)" type="textarea" maxlength="5000" :wide="true" scope="employee-return" />
-    </x-dialog-form>
-    @endif
+        .emp-cond-bars {
+            display: grid;
+            gap: 14px;
+        }
+        .emp-cond-row {
+            display: grid;
+            grid-template-columns: 140px minmax(0, 1fr) 82px;
+            align-items: center;
+            gap: 12px;
+        }
+        .emp-cond-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--color-ink);
+            font-size: 0.84rem;
+            font-weight: 550;
+        }
+        .emp-cond-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            flex: none;
+        }
+        .emp-cond-track {
+            height: 9px;
+            border-radius: 999px;
+            background: var(--color-surface-muted);
+            overflow: hidden;
+        }
+        .emp-cond-track > span {
+            display: block;
+            height: 100%;
+            border-radius: 999px;
+        }
+        .emp-cond-metric {
+            display: flex;
+            align-items: baseline;
+            justify-content: flex-end;
+            gap: 5px;
+            font-variant-numeric: tabular-nums;
+        }
+        .emp-cond-metric strong {
+            color: var(--color-ink);
+            font-size: 0.86rem;
+            font-weight: 700;
+        }
+        .emp-cond-metric small {
+            color: var(--color-muted);
+            font-size: 0.74rem;
+        }
+        .emp-panel-empty {
+            display: grid;
+            justify-items: start;
+            gap: 10px;
+            padding: 16px 0 4px;
+            color: var(--color-muted);
+            font-size: 0.88rem;
+        }
+        .emp-panel-empty p { margin: 0; }
+
+        .emp-quick-list {
+            display: grid;
+            gap: 8px;
+        }
+        .emp-quick-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border: 1px solid var(--color-border);
+            border-radius: 11px;
+            background: var(--color-surface-muted);
+            color: var(--color-ink);
+            text-decoration: none;
+            transition: border-color 140ms ease, background-color 140ms ease;
+        }
+        .emp-quick-item:hover {
+            border-color: var(--color-primary);
+            background: var(--color-surface);
+        }
+        .emp-quick-icon {
+            display: grid;
+            place-items: center;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            color: var(--tone, var(--color-primary));
+            background: var(--tone-soft, var(--color-primary-soft));
+            flex: none;
+        }
+        .emp-quick-icon .icon { width: 15px; height: 15px; }
+        .emp-quick-label {
+            flex: 1;
+            font-size: 0.86rem;
+            font-weight: 600;
+        }
+        .emp-quick-count {
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: var(--color-surface);
+            color: var(--color-muted);
+            font-size: 0.74rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        .emp-quick-count.is-alert {
+            background: var(--color-primary);
+            color: #fff;
+        }
+        .emp-quick-arrow {
+            width: 14px;
+            height: 14px;
+            color: var(--color-subtle);
+            flex: none;
+        }
+
+        @media (max-width: 1040px) {
+            .emp-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .emp-overview-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 560px) {
+            .emp-kpi-grid { grid-template-columns: 1fr; }
+            .emp-cond-row { grid-template-columns: 110px minmax(0, 1fr) 70px; }
+        }
+    </style>
 </x-layouts.app>

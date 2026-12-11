@@ -15,7 +15,7 @@
         choices.forEach((choice) => {
             const matches = choice.textContent.toLocaleLowerCase().includes(term);
             choice.hidden = !matches;
-            choice.style.display = matches ? 'block' : 'none';
+            choice.style.display = matches ? '' : 'none';
             if (matches) visible++;
             if (choice.querySelector('input[type="checkbox"]').checked) {
                 selected++;

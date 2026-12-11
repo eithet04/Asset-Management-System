@@ -35,7 +35,7 @@ class BrandController extends Controller
                 ->when($search !== '', fn ($q) => $q->where('normalized_name', 'like', '%'.Brand::normalize($search).'%'))
                 ->when($brandId, fn ($q) => $q->whereKey($brandId))
                 ->when($status !== 'all', fn ($q) => $q->where('is_active', $status === 'active'))
-                ->orderBy('name')->paginate(20)->withQueryString(),
+                ->latest('id')->paginate(20)->withQueryString(),
             'brandOptions' => Brand::query()->orderBy('name')->pluck('name', 'id')->all(),
             'selectedBrandId' => $brandId, 'status' => $status,
             'currency' => CompanySetting::query()->value('currency') ?: 'USD',
@@ -48,11 +48,14 @@ class BrandController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $this->authorizeManage($request);
         $data = $this->validated($request);
-        Brand::query()->create($data);
+        $brand = Brand::query()->create($data);
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $brand->id, 'name' => $brand->name], 201);
+        }
         return to_route('operations.brands')->with('status', 'Brand created.');
     }
 

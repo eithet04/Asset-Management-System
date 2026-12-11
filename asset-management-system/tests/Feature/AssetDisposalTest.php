@@ -46,8 +46,7 @@ class AssetDisposalTest extends TestCase
 
         $this->actingAs($actor)->get(route('operations.disposals'))
             ->assertOk()
-            ->assertSeeText('Before disposing of an asset:')
-            ->assertSeeText('No approval workflow is required.');
+            ->assertSeeText('Record asset disposal');
 
         $this->actingAs($actor)->post(route('operations.disposals.store'), [
             'asset_id' => $asset->id,
@@ -125,7 +124,7 @@ class AssetDisposalTest extends TestCase
         $this->assertDatabaseMissing('asset_activities', ['asset_id' => $asset->id, 'action_type' => 'disposed']);
     }
 
-    public function test_disposal_requires_damaged_condition(): void
+    public function test_disposal_allows_any_available_asset_condition(): void
     {
         $asset = $this->asset();
         $actor = $this->actor(User::ROLE_ADMIN);
@@ -134,13 +133,6 @@ class AssetDisposalTest extends TestCase
             'disposed_at' => today()->toDateString(), 'confirm' => '1'];
 
         $this->actingAs($actor)->get(route('operations.disposals'))->assertOk()
-            ->assertViewHas('assets', fn ($assets) => $assets->doesntContain('id', $asset->id));
-        $this->post(route('operations.disposals.store'), $details)->assertSessionHas('error');
-        $this->assertSame('available', $asset->fresh()->status);
-        $this->assertDatabaseCount('asset_disposals', 0);
-
-        $asset->update(['condition' => 'damaged']);
-        $this->get(route('operations.disposals'))->assertOk()
             ->assertViewHas('assets', fn ($assets) => $assets->contains('id', $asset->id));
         $this->post(route('operations.disposals.store'), $details)->assertSessionHasNoErrors();
         $this->assertSame('disposed', $asset->fresh()->status);

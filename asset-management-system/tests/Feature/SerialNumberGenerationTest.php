@@ -63,4 +63,46 @@ class SerialNumberGenerationTest extends TestCase
             Asset::query()->whereNotNull('purchase_record_id')->orderBy('id')->pluck('serial_number')->all(),
         );
     }
+
+    public function test_dedicated_asset_create_page_renders_and_accepts_per_unit_serials(): void
+    {
+        $role = Role::query()->firstOrCreate(['slug' => User::ROLE_ADMIN], ['name' => 'Admin']);
+        $this->actingAs(User::factory()->create(['role_id' => $role->id]));
+        $category = Category::query()->create(['code' => 'PAGE-REG', 'name' => 'Monitor']);
+
+        $this->post(route('operations.purchases.store'), [
+            'supplier' => 'Supplier', 'purchase_order_reference' => 'PO-PAGE-1',
+            'received_at' => today()->toDateString(),
+            'items' => [[
+                'category_id' => $category->id, 'item_name' => 'Monitor',
+                'inventory_type' => 'asset', 'quantity' => 3, 'purchase_cost' => '200.00',
+            ]],
+        ])->assertSessionHasNoErrors();
+        $purchase = AssetPurchaseRecord::query()->sole();
+
+        $this->get(route('operations.assets.create', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertSee('Register asset')
+            ->assertSee('data-asset-register-page', false)
+            ->assertSee('Auto: AST-1001')
+            ->assertSee('Auto: SN-1');
+
+        $this->post(route('operations.assets.store'), [
+            '_from_page' => 'asset-create',
+            'purchase_record_id' => $purchase->id,
+            'registration_quantity' => 2,
+            'condition' => 'good',
+            'status' => 'available',
+            'unit_details' => [
+                ['serial_number' => 'CUSTOM-MON-1', 'condition' => 'good'],
+                ['serial_number' => '', 'condition' => 'fair'],
+            ],
+        ])->assertSessionHasNoErrors()
+            ->assertRedirect(route('operations.assets.create', ['purchase' => $purchase->id]));
+
+        $this->assertSame(
+            ['CUSTOM-MON-1', 'SN-1'],
+            Asset::query()->orderBy('id')->pluck('serial_number')->all(),
+        );
+    }
 }

@@ -2,104 +2,334 @@
     $isTechnician = $role === \App\Models\User::ROLE_IT_TECHNICIAN;
     $canReview = in_array($role, [\App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_ASSET_CONTROLLER], true);
     $statusOptions = \App\Models\MaintenanceRecord::STATUSES;
+    $hasFilters = collect($maintenanceFilters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty();
 @endphp
 
-<x-page-header :title="$pageTitle" :description="$isTechnician ? 'Tasks assigned to you. Complete repairs and hand assets back for receipt confirmation.' : 'Review maintenance requests, assign approved work to IT, and confirm repaired asset handovers.'">
+<x-page-header :title="$pageTitle">
     <x-slot:actions>
-        @if (! $isTechnician)<a class="ui-btn ui-btn-secondary" href="{{ route('operations.my-maintenance') }}">My maintenance requests</a>@endif
+        @if (! $isTechnician)
+            <a class="ui-btn ui-btn-secondary" href="{{ route('operations.my-maintenance') }}"><x-icon name="maintenance" /> My requests</a>
+        @endif
     </x-slot:actions>
 </x-page-header>
+
 <x-flash-messages />
 
 @if ($canReview)
-    <x-card title="Pending requests" description="Review each request before assigning it to a technician." id="reported">
-        <div class="ui-table-scroll">
-            <table class="ui-table">
-                <thead><tr><th>Request</th><th>Requester / department</th><th>Asset</th><th>Problem</th><th>Reported</th><th class="ui-col-actions">Actions</th></tr></thead>
-                <tbody>
-                    @forelse ($reportedRecords as $record)
-                        <tr>
-                            <td><a class="ui-link ui-code" href="{{ route('operations.maintenance.show', $record) }}">#{{ $record->id }}</a></td>
-                            <td>{{ $record->createdBy?->name ?? '—' }}<span class="ui-cell-sub">{{ $record->createdBy?->employee?->department?->name ?? '—' }}</span></td>
-                            <td>{{ $record->asset?->name }}<span class="ui-cell-sub ui-code">{{ $record->asset?->asset_code }} · {{ $record->asset?->category?->name }}</span></td>
-                            <td><span class="ui-clamp" title="{{ $record->description }}">{{ $record->description }}</span>
-                                @if ($record->attachment_path)<a class="ui-link ui-cell-sub" href="{{ route('operations.attachments.download', ['type' => 'maintenance', 'id' => $record->id]) }}">View damage photo</a>@endif
-                            </td>
-                            <td>{{ $record->reported_at?->format('M j, Y H:i') }}</td>
-                            <td class="ui-col-actions">
-                                <div class="ui-actions">
-                                    <form method="POST" action="{{ route('operations.maintenance.approve', $record) }}" data-confirm="Approve request #{{ $record->id }}?">
-                                        @csrf @method('PUT')<button class="ui-btn ui-btn-primary ui-btn-sm" type="submit">Approve</button>
-                                    </form>
-                                    <button class="ui-btn ui-btn-ghost ui-btn-sm" type="button" data-dialog-open="reject-maintenance-{{ $record->id }}">Reject</button>
-                                    <x-delete-button :action="route('operations.records.destroy', ['type' => 'maintenance', 'record' => $record->id])" label="Delete" confirm="Delete this unprocessed maintenance request? Only records without workflow history can be deleted; the record will be soft-deleted." />
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <x-table.empty colspan="6" title="No pending requests." message="New requests from employees and department staff will appear here." icon="maintenance" />
-                    @endforelse
-                </tbody>
-            </table>
+    @if ($reportedRecords->isNotEmpty())
+        <div class="maint-section-head" id="reported">
+            <h2>Pending requests</h2>
+            <span class="maint-count-pill is-warning">{{ number_format($reportedRecords->total()) }}</span>
         </div>
-        {{ $reportedRecords->links() }}
-    </x-card>
+
+        <x-table caption="Pending maintenance requests" class="maint-table maint-pending-table">
+            <thead>
+                <tr>
+                    <th>Request</th>
+                    <th>Asset</th>
+                    <th>Requester</th>
+                    <th>Problem</th>
+                    <th>Reported</th>
+                    <th class="maint-col-actions">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($reportedRecords as $record)
+                    <tr>
+                        <td><a class="ui-link ui-code" href="{{ route('operations.maintenance.show', $record) }}">#{{ $record->id }}</a></td>
+                        <td>
+                            <div class="ui-asset-cell">
+                                <span class="ui-asset-icon"><x-icon :name="\App\Support\AssetIcon::for($record->asset?->category)" /></span>
+                                <span>
+                                    <span class="ui-cell-main">{{ $record->asset?->name ?? '—' }}</span>
+                                    <span class="ui-cell-sub ui-code">{{ collect([$record->asset?->asset_code, $record->asset?->category?->name])->filter()->implode(' · ') }}</span>
+                                </span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="ui-cell-main">{{ $record->createdBy?->name ?? '—' }}</span>
+                            <span class="ui-cell-sub">{{ $record->createdBy?->employee?->department?->name ?? '—' }}</span>
+                        </td>
+                        <td>
+                            <span class="maint-problem-text">{{ $record->description }}</span>
+                            @if ($record->attachment_path)
+                                <a class="ui-link ui-cell-sub" href="{{ route('operations.attachments.download', ['type' => 'maintenance', 'id' => $record->id]) }}">View photo</a>
+                            @endif
+                        </td>
+                        <td class="maint-date">{{ $record->reported_at?->format('M j, Y · g:i A') ?? '—' }}</td>
+                        <td class="maint-col-actions">
+                            <div class="maint-actions">
+                                <form method="POST" action="{{ route('operations.maintenance.approve', $record) }}" data-confirm="Approve request #{{ $record->id }}?">
+                                    @csrf
+                                    @method('PUT')
+                                    <button class="ui-btn ui-btn-ghost ui-btn-sm ui-icon-btn is-success" type="submit" aria-label="Approve">
+                                        <x-icon name="check-circle" />
+                                    </button>
+                                </form>
+                                <button
+                                    class="ui-btn ui-btn-ghost ui-btn-sm ui-icon-btn is-danger"
+                                    type="button"
+                                    data-dialog-open="reject-maintenance-{{ $record->id }}"
+                                    aria-label="Reject"
+                                >
+                                    <x-icon name="close" />
+                                </button>
+                                <x-delete-button
+                                    :action="route('operations.records.destroy', ['type' => 'maintenance', 'record' => $record->id])"
+                                    label="Delete"
+                                    confirm="Delete this unprocessed maintenance request? Only records without workflow history can be deleted; the record will be soft-deleted."
+                                    icon="disposals"
+                                    class="ui-icon-btn is-danger"
+                                    aria-label="Delete"
+                                />
+                            </div>
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <x-slot:footer>{{ $reportedRecords->links() }}</x-slot:footer>
+        </x-table>
+    @else
+        <div class="ui-card maint-pending-empty" id="reported">
+            <span class="maint-pending-empty-icon" aria-hidden="true"><x-icon name="check-circle" /></span>
+            <strong>Pending requests</strong>
+            <span class="maint-count-pill">0</span>
+            <span class="maint-pending-empty-text">No pending requests</span>
+        </div>
+    @endif
 @endif
 
-<x-table caption="Maintenance requests and tasks">
+<div class="maint-section-head">
+    <h2>Maintenance tasks</h2>
+    <span class="maint-count-pill">{{ number_format($maintenanceRecords->total()) }}</span>
+</div>
+
+<x-table caption="Maintenance requests and tasks" class="maint-table maint-tasks-table">
     <x-slot:toolbar>
-        <form class="ui-filters" method="GET" action="{{ route('operations.maintenance') }}">
-            <x-form.field name="q" label="Search" type="search" :value="$maintenanceFilters['q'] ?? ''" placeholder="Request ID, requester or asset code" />
+        <x-filter-bar :action="route('operations.maintenance')" :active="$hasFilters" :clear="$hasFilters ? route('operations.maintenance') : null" id="maintenance-filters">
+            <x-form.field name="q" label="Search" type="search" :value="$maintenanceFilters['q'] ?? ''" placeholder="Request ID, requester or asset" />
             @if ($canReview)
                 <x-form.field name="department_id" label="Department" type="select" :options="$maintenanceDepartments" :value="$maintenanceFilters['department_id'] ?? ''" placeholder="All departments" />
                 <x-form.field name="category_id" label="Item" type="select" :options="$maintenanceCategories" :value="$maintenanceFilters['category_id'] ?? ''" placeholder="All items" />
             @endif
             <x-form.field name="status" label="Status" type="select" :options="$statusOptions" :value="$maintenanceFilters['status'] ?? ''" placeholder="All statuses" />
-            <div class="ui-filters-actions"><button class="ui-btn ui-btn-primary" type="submit">Filter</button><a class="ui-btn ui-btn-ghost" href="{{ route('operations.maintenance') }}">Clear</a></div>
-        </form>
+        </x-filter-bar>
     </x-slot:toolbar>
-    <thead><tr><th>Maintenance / request</th><th>Requester</th><th>Role</th><th>Department</th><th>Asset</th><th>Item</th><th>Problem description</th><th>Request date</th><th>Status</th><th>Assigned IT staff</th><th class="ui-col-actions">Actions</th></tr></thead>
+    <thead>
+        <tr>
+            <th>Request</th>
+            <th>Asset</th>
+            <th>Requester</th>
+            <th>Problem</th>
+            <th>Status</th>
+            <th>Assigned IT</th>
+            <th class="maint-col-actions">Actions</th>
+        </tr>
+    </thead>
     <tbody>
         @forelse ($maintenanceRecords as $record)
+            @php
+                $requesterDept = $record->createdBy?->employee?->department?->name;
+                $requesterRole = $record->createdBy?->role?->slug ? str($record->createdBy->role->slug)->replace('_', ' ')->headline() : null;
+            @endphp
             <tr>
-                <td><a class="ui-link ui-cell-main" href="{{ route('operations.maintenance.show', $record) }}">#{{ $record->id }}</a>
-                    @if ($record->sent_to_it_at)<span class="ui-cell-sub">Sent {{ $record->sent_to_it_at->format('M j, Y H:i') }} by {{ $record->sentBy?->name ?? '—' }}</span>@endif
+                <td>
+                    <a class="ui-link ui-cell-main ui-code" href="{{ route('operations.maintenance.show', $record) }}">#{{ $record->id }}</a>
+                    <span class="ui-cell-sub maint-date">{{ $record->reported_at?->format('M j, Y') ?? '—' }}</span>
                 </td>
-                <td>{{ $record->createdBy?->name ?? '—' }}</td>
-                <td>{{ str($record->createdBy?->role?->slug ?? '—')->replace('_', ' ')->headline() }}</td>
-                <td>{{ $record->createdBy?->employee?->department?->name ?? '—' }}</td>
-                <td><span class="ui-cell-main">{{ $record->asset?->name }}</span><span class="ui-cell-sub ui-code">{{ $record->asset?->asset_code }}</span></td>
-                <td>{{ $record->asset?->category?->name ?? '—' }}</td>
-                <td><span class="ui-clamp" title="{{ $record->description }}">{{ $record->description }}</span></td>
-                <td>{{ $record->reported_at?->format('M j, Y H:i') }}</td>
-                <td><x-badge :status="$record->status">{{ $record->statusLabel() }}</x-badge><span class="ui-cell-sub">Asset: {{ \Illuminate\Support\Str::headline($record->asset?->status ?? 'unknown') }}</span></td>
-                <td>{{ $record->assignedTo?->name ?? '—' }}</td>
-                <td class="ui-col-actions">
-                    <div class="ui-actions">
-                        <a class="ui-btn ui-btn-secondary ui-btn-sm" href="{{ route('operations.maintenance.show', $record) }}">{{ $isTechnician ? 'Open task' : 'Details' }}</a>
+                <td>
+                    <div class="ui-asset-cell">
+                        <span class="ui-asset-icon"><x-icon :name="\App\Support\AssetIcon::for($record->asset?->category)" /></span>
+                        <span>
+                            <span class="ui-cell-main">{{ $record->asset?->name ?? '—' }}</span>
+                            <span class="ui-cell-sub ui-code">{{ collect([$record->asset?->asset_code, $record->asset?->category?->name])->filter()->implode(' · ') }}</span>
+                        </span>
+                    </div>
+                </td>
+                <td>
+                    <span class="ui-cell-main">{{ $record->createdBy?->name ?? '—' }}</span>
+                    @if ($requesterDept || $requesterRole)
+                        <span class="ui-cell-sub">{{ collect([$requesterDept, $requesterRole])->filter()->implode(' · ') }}</span>
+                    @endif
+                </td>
+                <td><span class="maint-problem-text">{{ $record->description }}</span></td>
+                <td>
+                    <x-badge :status="$record->status">{{ $record->statusLabel() }}</x-badge>
+                    <span class="ui-cell-sub">Asset: {{ \Illuminate\Support\Str::headline($record->asset?->status ?? 'unknown') }}</span>
+                </td>
+                <td>
+                    <span class="ui-cell-main">{{ $record->assignedTo?->name ?? '—' }}</span>
+                    @if ($record->sent_to_it_at)
+                        <span class="ui-cell-sub">Sent {{ $record->sent_to_it_at->format('M j, Y') }}</span>
+                    @endif
+                </td>
+                <td class="maint-col-actions">
+                    <div class="maint-actions">
+                        <a
+                            class="ui-btn ui-btn-ghost ui-btn-sm ui-icon-btn"
+                            href="{{ route('operations.maintenance.show', $record) }}"
+                            aria-label="{{ $isTechnician ? 'Open task' : 'View details' }}"
+                        >
+                            <x-icon name="eye" />
+                        </a>
                         @if ($canReview && $record->status === 'approved')
-                            <button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="send-maintenance-{{ $record->id }}">Assign to IT</button>
+                            <button
+                                class="ui-btn ui-btn-ghost ui-btn-sm ui-icon-btn is-success"
+                                type="button"
+                                data-dialog-open="send-maintenance-{{ $record->id }}"
+                                aria-label="Assign to IT"
+                            >
+                                <x-icon name="assignments" />
+                            </button>
                         @endif
                     </div>
                 </td>
             </tr>
         @empty
-            <x-table.empty colspan="11" title="No maintenance tasks found." :message="$isTechnician ? 'Tasks assigned to you will appear here after the Admin or Asset Controller sends them to IT.' : 'Approved and forwarded requests will appear here.'" icon="maintenance" />
+            <x-table.empty colspan="7" title="No maintenance tasks found." icon="maintenance" />
         @endforelse
     </tbody>
     <x-slot:footer>{{ $maintenanceRecords->links() }}</x-slot:footer>
 </x-table>
 
 @foreach ($reportedRecords as $record)
-    <x-dialog-form :id="'reject-maintenance-'.$record->id" title="Reject maintenance request" :description="'Request #'.$record->id.' · '.$record->asset?->asset_code" :action="route('operations.maintenance.reject', $record)" method="PUT" submit="Reject request" size="sm">
-        <x-form.field name="rejection_reason" label="Reason for rejection" type="textarea" required minlength="3" maxlength="2000" :wide="true" />
+    <x-dialog-form :id="'reject-maintenance-'.$record->id" class="asset-action-form" title="Reject request" :action="route('operations.maintenance.reject', $record)" method="PUT" submit="Reject request" size="sm">
+        <div class="asset-action-target ui-field-full">
+            <span class="asset-action-target-icon" aria-hidden="true"><x-icon name="maintenance" /></span>
+            <div class="asset-action-target-meta">
+                <span>Request #{{ $record->id }}</span>
+                <strong>{{ $record->asset?->asset_code }} · {{ $record->asset?->name }}</strong>
+            </div>
+        </div>
+        <x-form.field name="rejection_reason" label="Reason for rejection" type="textarea" rows="3" placeholder="Explain why this request is rejected" required minlength="3" maxlength="2000" :wide="true" />
     </x-dialog-form>
 @endforeach
 
 @foreach ($maintenanceRecords->where('status', 'approved') as $record)
-    <x-dialog-form :id="'send-maintenance-'.$record->id" title="Forward approved request to IT" :description="'Request #'.$record->id.' · '.$record->asset?->asset_code.' · '.$record->asset?->name" :action="route('operations.maintenance.send', $record)" method="PUT" submit="Send to IT">
-        <div class="ui-field ui-field-full"><span class="ui-label">Requester problem</span><p class="ui-note">{{ $record->description }}</p></div>
-        <x-form.field name="assigned_to_user_id" label="IT staff / technician" type="select" required :options="$technicians->pluck('name', 'id')->all()" placeholder="Select technician" :wide="true" />
-        <x-form.field name="note" label="Admin / Asset Controller remarks (optional)" type="textarea" maxlength="2000" :wide="true" />
+    <x-dialog-form :id="'send-maintenance-'.$record->id" class="asset-action-form" title="Assign to IT" :action="route('operations.maintenance.send', $record)" method="PUT" submit="Send to IT">
+        <div class="asset-action-target ui-field-full">
+            <span class="asset-action-target-icon" aria-hidden="true"><x-icon name="maintenance" /></span>
+            <div class="asset-action-target-meta">
+                <span>Request #{{ $record->id }}</span>
+                <strong>{{ $record->asset?->asset_code }} · {{ $record->asset?->name }}</strong>
+            </div>
+        </div>
+        <div class="ui-field ui-field-full">
+            <span class="ui-label">Reported problem</span>
+            <p class="ui-readonly">{{ $record->description }}</p>
+        </div>
+        <x-form.field name="assigned_to_user_id" label="IT technician" type="select" required :options="$technicians->pluck('name', 'id')->all()" placeholder="Select technician" :wide="true" />
+        <x-form.field name="note" label="Remarks (optional)" type="textarea" rows="2" placeholder="Optional instructions for IT" maxlength="2000" :wide="true" />
     </x-dialog-form>
 @endforeach
+
+<style>
+    .maint-section-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 14px 0 10px;
+    }
+    .maint-section-head:first-of-type { margin-top: 4px; }
+    .maint-pending-empty {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 16px;
+        margin-bottom: 14px;
+        border-radius: 12px;
+    }
+    .maint-pending-empty-icon {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #047857;
+        flex: none;
+    }
+    .maint-pending-empty-icon .icon { width: 15px; height: 15px; }
+    .maint-pending-empty strong {
+        color: var(--color-ink);
+        font-size: 0.9rem;
+        font-weight: 650;
+    }
+    .maint-pending-empty-text {
+        margin-left: auto;
+        color: var(--color-muted);
+        font-size: 0.82rem;
+    }
+    .maint-section-head h2 {
+        margin: 0;
+        font-size: 1.08rem;
+        letter-spacing: -0.02em;
+        color: var(--color-ink);
+    }
+    .maint-count-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: var(--color-primary-soft);
+        color: var(--color-primary-ink);
+        font-size: 0.75rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    .maint-count-pill.is-warning {
+        background: #fff1d6;
+        color: #8e5900;
+    }
+    .maint-table {
+        border-radius: 14px;
+        margin-bottom: 18px;
+    }
+    .maint-table .ui-table {
+        table-layout: fixed;
+        width: 100%;
+    }
+    .maint-table .ui-table th {
+        background: var(--color-surface-muted);
+        font-size: 0.7rem;
+        letter-spacing: 0.055em;
+    }
+    .maint-table .ui-table th,
+    .maint-table .ui-table td { padding: 11px 12px; }
+    .maint-pending-table .ui-table th:nth-child(1) { width: 9%; }
+    .maint-pending-table .ui-table th:nth-child(2) { width: 23%; }
+    .maint-pending-table .ui-table th:nth-child(3) { width: 17%; }
+    .maint-pending-table .ui-table th:nth-child(4) { width: 25%; }
+    .maint-pending-table .ui-table th:nth-child(5) { width: 13%; }
+    .maint-pending-table .ui-table th:nth-child(6) { width: 13%; }
+
+    .maint-tasks-table .ui-table th:nth-child(1) { width: 10%; }
+    .maint-tasks-table .ui-table th:nth-child(2) { width: 22%; }
+    .maint-tasks-table .ui-table th:nth-child(3) { width: 15%; }
+    .maint-tasks-table .ui-table th:nth-child(4) { width: 20%; }
+    .maint-tasks-table .ui-table th:nth-child(5) { width: 13%; }
+    .maint-tasks-table .ui-table th:nth-child(6) { width: 11%; }
+    .maint-tasks-table .ui-table th:nth-child(7) { width: 9%; }
+
+    .maint-problem-text {
+        display: block;
+        color: var(--color-ink);
+        font-size: 0.85rem;
+        line-height: 1.4;
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+    .maint-date {
+        font-variant-numeric: tabular-nums;
+        color: var(--color-muted);
+        font-size: 0.82rem;
+    }
+    .maint-col-actions { text-align: left !important; }
+    .maint-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 6px;
+    }
+    .maint-actions form { display: inline-flex; margin: 0; }
+</style>

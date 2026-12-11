@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\AssetRequest;
+use App\Models\SupportConversation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -154,6 +155,7 @@ final class Navigation
                     self::link('Audit Logs', 'history', 'audit-logs'),
                     self::link('Settings', 'settings', 'admin.settings'),
                 ]),
+                self::link('Support inbox', 'inbox', 'support.index', ['active' => ['support.show'], 'badge' => 'openSupport']),
             ],
             User::ROLE_MANAGER, User::ROLE_DEPARTMENT_MANAGER => [
                 $dashboard('manager.dashboard'),
@@ -164,7 +166,6 @@ final class Navigation
                 ]),
                 $managerOperations,
                 self::link('Consumables received', 'assets', 'operations.my-consumables'),
-                $purchasing,
                 $reports,
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
@@ -188,29 +189,19 @@ final class Navigation
             ],
             User::ROLE_EMPLOYEE => [
                 $dashboard('employee.dashboard'),
+                self::link('My assigned assets', 'assets', 'employee.assets'),
                 self::link('Consumables received', 'assets', 'operations.my-consumables'),
                 self::link('Notifications', 'notifications', 'employee.notifications', ['badge' => 'notifications']),
                 self::group('Requests', 'requests', [
                     self::link('My requests', 'requests', 'employee.requests'),
                     self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
-                    self::link('Request an asset', 'plus', 'employee.dashboard', ['fragment' => 'asset-request']),
-                    self::link('Return an asset', 'returns', 'employee.dashboard', ['fragment' => 'employee-return']),
                 ]),
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_IT_TECHNICIAN => [
                 $dashboard('it.dashboard'),
                 $notifications,
-                self::group('IT assets', 'assets', [
-                    self::link('All IT assets', 'assets', 'it.assets', ['active' => ['it.assets.show']]),
-                    self::link('Inspection records', 'inspection', 'it.inspections'),
-                ]),
-                self::group('Technical work', 'maintenance', [
-                    self::link('Maintenance', 'maintenance', 'operations.maintenance'),
-                    self::link('Disposals', 'disposals', 'operations.disposals'),
-                    self::link('Asset history', 'history', 'operations.history'),
-                    self::link('IT reports', 'reports', 'it.reports'),
-                ]),
+                self::link('Maintenance', 'maintenance', 'operations.maintenance'),
                 self::link('Audit Logs', 'history', 'audit-logs'),
             ],
             User::ROLE_HR_ADMIN_STAFF => [
@@ -227,10 +218,9 @@ final class Navigation
                 self::link('Reports', 'reports', 'operations.reports'),
             ],
             User::ROLE_FINANCE_OFFICER => [
-                $dashboard('finance.dashboard'),
+                self::link('Purchases', 'purchases', 'operations.purchases'),
                 $notifications,
                 self::link('My maintenance', 'maintenance', 'operations.my-maintenance'),
-                self::link('Purchases', 'purchases', 'operations.purchases'),
                 self::link('Consumable inventory', 'assets', 'operations.consumables.index', ['active' => ['operations.consumables.show', 'operations.consumables.reports']]),
                 self::link('Reports', 'reports', 'operations.reports'),
                 self::link('Audit Logs', 'history', 'audit-logs'),
@@ -238,7 +228,7 @@ final class Navigation
             default => [],
         };
         if (! in_array($role, [User::ROLE_EMPLOYEE, User::ROLE_ADMIN, User::ROLE_ASSET_CONTROLLER], true) && in_array($role, User::ROLES, true)) {
-            array_splice($menu, 1, 0, [self::link('My assigned assets', 'assets', 'employee.dashboard')]);
+            array_splice($menu, 1, 0, [self::link('My assigned assets', 'assets', 'employee.assets')]);
         }
 
         return $menu;
@@ -313,6 +303,10 @@ final class Navigation
 
         if ($wanted->contains('pendingRequests')) {
             $counts['pendingRequests'] = AssetRequest::query()->where('status', 'pending')->count();
+        }
+
+        if ($wanted->contains('openSupport')) {
+            $counts['openSupport'] = SupportConversation::query()->where('status', 'open')->count();
         }
 
         return $counts;

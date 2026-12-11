@@ -9,7 +9,6 @@ use App\Http\Controllers\Auth\AuthenticationController;
 use App\Http\Controllers\Auth\FirstPasswordController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\TwoFactorController;
-use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\ItTechnicianDashboardController;
 use App\Http\Controllers\MaintenanceWorkflowController;
 use App\Http\Controllers\ManagerDashboardController;
@@ -162,10 +161,6 @@ Route::middleware(['auth', 'role:manager,department_manager'])->group(function (
     Route::get('/manager', ManagerDashboardController::class)->name('manager.dashboard');
 });
 
-Route::middleware(['auth', 'role:finance_officer'])->group(function (): void {
-    Route::get('/finance', FinanceDashboardController::class)->name('finance.dashboard');
-});
-
 Route::middleware('auth')->get('/account', AccountController::class)->name('account');
 
 Route::middleware(['auth', 'role:asset_controller'])->group(function (): void {
@@ -207,6 +202,7 @@ Route::middleware(['auth', 'role:it_technician'])->prefix('it-technician')->name
 
 Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations')->name('operations.')->group(function (): void {
     Route::get('/assets', [AssetOperationsController::class, 'assetRegistry'])->name('assets');
+    Route::get('/assets/create', [AssetOperationsController::class, 'createAsset'])->name('assets.create');
     Route::get('/stock-by-model', [AssetOperationsController::class, 'stockByModel'])->name('stock-by-model');
     Route::post('/assets', [AssetOperationsController::class, 'storeAsset'])->name('assets.store');
     Route::put('/assets/{asset}', [AssetOperationsController::class, 'updateAsset'])->name('assets.update');
@@ -216,6 +212,7 @@ Route::middleware(['auth', 'role:admin,asset_controller'])->prefix('operations')
 // Personal asset workspace for staff roles outside Admin and Asset Controller.
 Route::middleware(['auth', 'role:manager,employee,department_manager,it_technician,hr_admin_staff,management_viewer,finance_officer'])->group(function (): void {
     Route::get('/employee', [AssetOperationsController::class, 'employeeDashboard'])->name('employee.dashboard');
+    Route::get('/employee/assets', [AssetOperationsController::class, 'employeeAssets'])->name('employee.assets');
     Route::post('/employee/transfers', [AssetOperationsController::class, 'storeTransfer'])->name('employee.transfers.store');
 });
 
@@ -252,6 +249,7 @@ Route::middleware(['auth', 'role:admin,manager,asset_controller,department_manag
             ->defaults('section', $section)->name($section);
     }
     Route::get('/purchases/create', [AssetOperationsController::class, 'createPurchase'])->name('purchases.create');
+    Route::get('/purchases/{purchaseMaster}', [AssetOperationsController::class, 'showPurchase'])->whereNumber('purchaseMaster')->name('purchases.show');
     foreach (['assignments', 'status', 'history', 'reports', 'purchases', 'verification', 'disposals', 'notifications', 'maintenance', 'people'] as $section) {
         Route::get("/{$section}", [AssetOperationsController::class, 'index'])
             ->defaults('section', $section)->name($section);

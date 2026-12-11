@@ -22,15 +22,11 @@ class SpecAlignmentTest extends TestCase
     {
         $finance = $this->createUserWithRole(User::ROLE_FINANCE_OFFICER);
 
-        $this->assertSame('finance.dashboard', $finance->dashboardRoute());
-        $this->actingAs($finance)->get(route('finance.dashboard'))
-            ->assertOk()
-            ->assertSeeText('Purchases this month')
-            ->assertDontSeeText('Warranties expiring soon')
-            ->assertSee(route('operations.purchases'), false);
+        $this->assertSame('operations.purchases', $finance->dashboardRoute());
         $this->actingAs($finance)->get(route('operations.purchases'))
             ->assertOk()
             ->assertSee('Record purchase')
+            ->assertDontSeeText('Warranties expiring soon')
             ->assertSee(route('operations.reports'), false)
             ->assertDontSee(route('operations.assignments'), false);
     }
@@ -122,7 +118,7 @@ class SpecAlignmentTest extends TestCase
         $this->assertEquals(351.65, $master->total());
         $this->assertEqualsCanonicalizing(['Laptop X', 'Monitor Y'], $master->items->map->item_name->all());
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('asset_purchase_records', 'asset_id'));
-        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->assertSeeText('351.65');
+        $this->actingAs($finance)->get(route('operations.purchases'))->assertOk()->assertSeeText('351.65');
 
         $this->actingAs($finance)->get(route('operations.purchases.create'))->assertOk()
             ->assertSee('data-purchase-add', false)->assertSee('data-purchase-remove', false)

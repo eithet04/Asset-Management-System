@@ -5,7 +5,9 @@
 --}}
 @php
     $role = auth()->user()->role?->slug;
-    $canRecordReturns = $role !== 'admin';
+    $canAssignAssets = in_array($role, ['admin', 'asset_controller'], true);
+    $canRecordReturns = $role === 'admin';
+    $canTransferAssets = $role === 'admin';
     $statusOptions = ['available' => 'Available', 'assigned' => 'Assigned', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance', 'disposed' => 'Disposed'];
     $conditionOptions = ['good' => 'Good', 'fair' => 'Fair', 'damaged' => 'Damaged', 'under_maintenance' => 'Under maintenance'];
     $formatName = fn ($person) => $person ? trim($person->first_name.' '.$person->last_name) : null;

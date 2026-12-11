@@ -85,7 +85,7 @@ class AuditLogController extends Controller
         $actions = (clone $summaryQuery)->distinct()->orderBy('action')->pluck('action');
 
         return view('admin.audit-logs', [
-            'logs' => $visible->with('actor')->latest('created_at')->paginate(50)->withQueryString(),
+            'logs' => $visible->with('actor')->latest('created_at')->paginate(20)->withQueryString(),
             'filters' => $filters,
             'users' => $users,
             'roles' => $roles,

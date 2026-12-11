@@ -10,7 +10,7 @@
             <a class="ui-btn ui-btn-secondary" href="{{ route('admin.assets.export.pdf', array_filter($filters ?? [])) }}" target="_blank" rel="noopener"><x-icon name="download" /> Export PDF</a>
             <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="import-assets"><x-icon name="upload" /> Import CSV</button>
         @endif
-        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="register-asset"><x-icon name="plus" /> Register asset</button>
+        <a class="ui-btn ui-btn-primary" href="{{ route('operations.assets.create') }}"><x-icon name="plus" /> Register asset</a>
     </x-slot:actions>
 </x-page-header>
 
@@ -18,22 +18,71 @@
 
 {{-- Phase 10: purchased items the Asset Controller still has to register, one asset per unit. --}}
 @if ($purchasesToRegister->isNotEmpty())
-    <x-card title="Waiting for registration" id="purchased">
-        <x-table caption="Purchased items to register">
-            <thead><tr><th>Item</th><th>Supplier</th><th>Received</th><th>Registered</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <section class="ui-card pending-reg-card" id="purchased" aria-labelledby="pending-reg-heading">
+        <div class="pending-reg-head">
+            <div class="pending-reg-title">
+                <span class="pending-reg-icon" aria-hidden="true"><x-icon name="verification" /></span>
+                <h2 id="pending-reg-heading">Waiting for registration</h2>
+            </div>
+            <x-badge tone="warning">{{ $purchasesToRegister->count() }} {{ \Illuminate\Support\Str::plural('item', $purchasesToRegister->count()) }}</x-badge>
+        </div>
+        <x-table caption="Purchased items to register" class="pending-reg-table">
+            <thead>
+                <tr>
+                    <th>Item</th>
+                    <th>Supplier</th>
+                    <th>Received</th>
+                    <th>Registered</th>
+                    <th class="ui-col-actions">Actions</th>
+                </tr>
+            </thead>
             <tbody>
                 @foreach ($purchasesToRegister as $purchase)
+                    @php
+                        $pendingIcon = \App\Support\AssetIcon::for($purchase->category);
+                        $pendingMeta = collect([$purchase->category?->name, $purchase->brand, $purchase->model])->filter()->implode(' · ');
+                        $pendingPercent = $purchase->quantity > 0 ? min(100, (int) round(($purchase->registered_assets_count / $purchase->quantity) * 100)) : 0;
+                    @endphp
                     <tr>
-                        <td><span class="ui-cell-main">{{ $purchase->itemLabel() }}</span><span class="ui-cell-sub">{{ collect([$purchase->category?->name, $purchase->brand, $purchase->model])->filter()->implode(' · ') }}</span></td>
-                        <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->supplier }}</span><span class="ui-cell-sub">{{ $purchase->purchaseMaster->purchase_order_reference ?: 'No voucher reference' }}</span></td>
-                        <td>{{ $purchase->purchaseMaster->received_at?->format('M j, Y') }}</td>
-                        <td><x-badge tone="warning">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }}</x-badge></td>
-                        <td class="ui-col-actions"><button class="ui-btn ui-btn-primary ui-btn-sm" type="button" data-dialog-open="register-asset" data-fill-purchase_record_id="{{ $purchase->id }}">Register quantity</button></td>
+                        <td>
+                            <div class="ui-asset-cell">
+                                <span class="ui-asset-icon" aria-hidden="true"><x-icon :name="$pendingIcon" /></span>
+                                <span>
+                                    <span class="ui-cell-main" title="{{ $purchase->itemLabel() }}">{{ $purchase->itemLabel() }}</span>
+                                    <span class="ui-cell-sub" title="{{ $pendingMeta }}">{{ $pendingMeta }}</span>
+                                </span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="ui-cell-main" title="{{ $purchase->purchaseMaster->supplier }}">{{ $purchase->purchaseMaster->supplier }}</span>
+                            @if ($purchase->purchaseMaster->purchase_order_reference)
+                                <span class="ui-cell-sub ui-code">{{ $purchase->purchaseMaster->purchase_order_reference }}</span>
+                            @else
+                                <span class="ui-cell-sub">No voucher reference</span>
+                            @endif
+                        </td>
+                        <td><span class="ui-cell-main">{{ $purchase->purchaseMaster->received_at?->format('M j, Y') }}</span></td>
+                        <td>
+                            <div class="purchase-progress-cell">
+                                <x-badge :tone="$purchase->registered_assets_count > 0 ? 'warning' : 'neutral'">{{ $purchase->registered_assets_count }} of {{ $purchase->quantity }}</x-badge>
+                                <div class="purchase-progress-bar" aria-hidden="true">
+                                    <span class="purchase-progress-fill" data-tone="{{ $purchase->registered_assets_count > 0 ? 'warning' : 'neutral' }}" style="width: {{ $pendingPercent }}%"></span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="ui-col-actions">
+                            <div class="ui-actions">
+                                <a class="ui-btn ui-btn-primary ui-btn-sm pending-reg-action-icon" href="{{ route('operations.assets.create', ['purchase' => $purchase->id]) }}" aria-label="Register quantity">
+                                    <x-icon name="verification" />
+                                    <span class="sr-only">Register quantity</span>
+                                </a>
+                            </div>
+                        </td>
                     </tr>
                 @endforeach
             </tbody>
         </x-table>
-    </x-card>
+    </section>
 @endif
 
 @if ($errors->import->any())
@@ -62,23 +111,71 @@
     </x-slot:toolbar>
 
     <thead>
-        <tr><th>Asset</th><th>Item</th><th>Holder</th><th>Location</th><th>Status</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr>
+        <tr>
+            <th>Asset</th>
+            <th>Item</th>
+            <th>Employee</th>
+            <th>Location</th>
+            <th>Status</th>
+            <th class="ui-col-actions">Actions</th>
+        </tr>
     </thead>
     <tbody>
         @forelse ($assets as $asset)
             @php
-                $department = $asset->currentEmployee?->department?->name ?? $asset->assignments->sortByDesc('assigned_at')->first()?->department?->name;
                 $activeAssignment = $asset->assignments->firstWhere('closed_at', null);
-                $holderName = $activeAssignment?->assignment_type === 'location'
-                    ? $activeAssignment->location?->name
-                    : ($formatName($asset->currentEmployee) ?? '—');
+                $isLocationAssigned = $activeAssignment?->assignment_type === 'location';
+                $employeeName = $isLocationAssigned ? null : ($formatName($asset->currentEmployee) ?? null);
+                $employeeSub = $employeeName
+                    ? ($asset->currentEmployee?->department?->name ?? $activeAssignment?->department?->name ?? 'Employee')
+                    : null;
+                $locationName = $asset->location?->name ?? ($isLocationAssigned ? $activeAssignment?->location?->name : null);
+                $returnTarget = $employeeName ?? $activeAssignment?->location?->name ?? '—';
+                $conditionLabel = ucfirst(str_replace('_', ' ', $asset->condition));
+                $statusLabel = ucfirst(str_replace('_', ' ', $asset->display_status));
+                $showConditionSub = strcasecmp($conditionLabel, $statusLabel) !== 0;
             @endphp
             <tr id="asset-row-{{ $asset->id }}">
                 <td><x-asset-cell :asset="$asset" :sub="$asset->asset_code.($asset->serial_number ? ' · '.$asset->serial_number : '')" /></td>
-                <td><span class="ui-cell-main">{{ $asset->category?->name ?? '—' }}</span></td>
-                <td><span class="ui-cell-main">{{ $holderName }}</span>@if ($activeAssignment)<span class="ui-cell-sub">{{ ucfirst($activeAssignment->assignment_type ?? 'employee') }}</span>@elseif ($department)<span class="ui-cell-sub">{{ $department }}</span>@endif</td>
-                <td>{{ $asset->location?->name ?? '—' }}</td>
-                <td><x-badge :status="$asset->display_status" /><span class="ui-cell-sub">{{ ucfirst(str_replace('_', ' ', $asset->condition)) }}</span></td>
+                <td>
+                    @if ($asset->category?->name)
+                        <span class="asset-category-pill" title="{{ $asset->category->name }}">{{ $asset->category->name }}</span>
+                    @else
+                        <span class="ui-muted">—</span>
+                    @endif
+                </td>
+                <td>
+                    @if ($employeeName)
+                        <span class="ui-cell-main" title="{{ $employeeName }}">{{ $employeeName }}</span>
+                        @if ($employeeSub)
+                            <span class="ui-cell-sub" title="{{ $employeeSub }}">{{ $employeeSub }}</span>
+                        @endif
+                    @elseif ($isLocationAssigned || $locationName)
+                        <span class="ui-muted">—</span>
+                    @else
+                        <span class="ui-muted">Unassigned</span>
+                    @endif
+                </td>
+                <td>
+                    @if ($locationName)
+                        <span class="ui-cell-main asset-location-name" title="{{ $locationName }}">{{ $locationName }}</span>
+                        @if ($isLocationAssigned)
+                            <span class="ui-cell-sub">Assigned</span>
+                        @endif
+                    @elseif ($employeeName)
+                        <span class="ui-muted">—</span>
+                    @else
+                        <span class="ui-muted">Unassigned</span>
+                    @endif
+                </td>
+                <td>
+                    <div class="asset-status-cell">
+                        <x-badge :status="$asset->display_status" />
+                        @if ($showConditionSub)
+                            <span class="ui-cell-sub">{{ $conditionLabel }}</span>
+                        @endif
+                    </div>
+                </td>
                 <td class="ui-col-actions">
                     @php
                         // Phase 10: only the actions this asset's status allows.
@@ -86,26 +183,34 @@
                         $openAssignment = $asset->assignments->whereNull('closed_at')->first();
                         $openRepair = $asset->maintenanceRecords->first();
                         $returnReason = $openAssignment?->pendingReturnRequest ? $openAssignment->pendingReturnRequest->reasonLabel().': '.$openAssignment->pendingReturnRequest->reason : null;
+                        $hasWorkflowActions = ($asset->status === 'available' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && ! $openRepair)
+                            || ($canRecordReturns && $asset->status === 'assigned' && $openAssignment)
+                            || ($canTransferAssets && $asset->status !== 'disposed' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && ! ($openRepair && in_array($openRepair->status, ['requested', 'in_progress'], true)))
+                            || $openRepair
+                            || in_array($asset->status, ['available', 'assigned'], true);
                     @endphp
                     <div class="ui-actions">
                         @if ($asset->status === 'available' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && ! $openRepair)
                             <button class="ui-btn ui-btn-primary ui-btn-sm asset-action-icon" type="button" aria-label="Assign" data-dialog-open="asset-assign" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}"><x-icon name="assignments" /></button>
                         @elseif ($canRecordReturns && $asset->status === 'assigned' && $openAssignment)
-                            <button class="ui-btn ui-btn-primary ui-btn-sm asset-action-icon" type="button" aria-label="Return" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label.' from '.($holderName ?? '—') }}"
+                            <button class="ui-btn ui-btn-primary ui-btn-sm asset-action-icon" type="button" aria-label="Return" data-dialog-open="asset-return" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label.' from '.$returnTarget }}"
                                 @if ($returnReason) data-fill-text-reason="{{ $returnReason }}" data-fill-show-reason="1" @else data-fill-hide-reason="1" @endif><x-icon name="returns" /></button>
                         @endif
-                        @if ($asset->status !== 'disposed' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && ! ($openRepair && in_array($openRepair->status, ['requested', 'in_progress'], true)))
+                        @if ($canTransferAssets && $asset->status !== 'disposed' && in_array($asset->condition, \App\Models\Asset::ASSIGNABLE_CONDITIONS, true) && ! ($openRepair && in_array($openRepair->status, ['requested', 'in_progress'], true)))
                             <button class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" type="button" aria-label="Transfer" data-dialog-open="asset-transfer" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}"><x-icon name="transfers" /></button>
                         @endif
                         @if ($openRepair)
                             @php($maintenanceLabel = $openRepair->status === 'reported' ? 'Problem reported' : 'With IT')
-                            <a class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" href="{{ route('operations.maintenance') }}{{ $openRepair->status === 'reported' ? '#reported' : '' }}" aria-label="{{ $maintenanceLabel }}"><x-icon :name="$openRepair->status === 'reported' ? 'alert' : 'maintenance'" /></a>
+                            <a class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon is-warning" href="{{ route('operations.maintenance') }}{{ $openRepair->status === 'reported' ? '#reported' : '' }}" aria-label="{{ $maintenanceLabel }}"><x-icon :name="$openRepair->status === 'reported' ? 'alert' : 'maintenance'" /><span class="sr-only">{{ $maintenanceLabel }}</span></a>
                         @elseif (in_array($asset->status, ['available', 'assigned'], true))
                             <button class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" type="button" aria-label="Send to IT" data-dialog-open="asset-send" data-fill-asset_id="{{ $asset->id }}" data-fill-text-asset="{{ $label }}"><x-icon name="maintenance" /></button>
                         @endif
-                        <a class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" href="{{ route('operations.history', ['asset_id' => $asset->id]) }}" aria-label="History"><x-icon name="history" /></a>
-                        <a class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" href="{{ route('assets.lifecycle', $asset) }}" aria-label="Lifecycle timeline"><x-icon name="clock" /></a>
-                        <button class="ui-btn ui-btn-secondary ui-btn-sm asset-action-icon" type="button" aria-label="Edit" data-dialog-open="edit-asset-{{ $asset->id }}"><x-icon name="edit" /></button>
+                        @if ($hasWorkflowActions)
+                            <span class="asset-action-divider" aria-hidden="true"></span>
+                        @endif
+                        <a class="ui-btn ui-btn-ghost ui-btn-sm asset-action-icon" href="{{ route('operations.history', ['asset_id' => $asset->id]) }}" aria-label="History"><x-icon name="history" /></a>
+                        <a class="ui-btn ui-btn-ghost ui-btn-sm asset-action-icon" href="{{ route('assets.lifecycle', $asset) }}" aria-label="Lifecycle timeline"><x-icon name="clock" /></a>
+                        <button class="ui-btn ui-btn-ghost ui-btn-sm asset-action-icon" type="button" aria-label="Edit" data-dialog-open="edit-asset-{{ $asset->id }}"><x-icon name="edit" /></button>
                     </div>
                 </td>
             </tr>
@@ -119,7 +224,10 @@
 
 {{-- Register --}}
 <x-dialog-form id="register-asset" title="Register assets" :action="route('operations.assets.store')" submit="Register selected quantity" size="lg" data-next-asset-code="{{ $nextAssetCode }}" data-next-serial-number="{{ $nextSerialNumber }}">
-    <div class="registration-section-title ui-field-full"><strong>Source</strong></div>
+    <div class="registration-section-title registration-section-first ui-field-full">
+        <span class="registration-section-icon" aria-hidden="true"><x-icon name="purchases" /></span>
+        <strong>Source</strong>
+    </div>
     @php($selectedPurchase = old('_dialog') === 'register-asset' ? old('purchase_record_id') : $prefillPurchaseId)
     <x-form.field scope="register-asset" name="purchase_record_id" label="From a purchase (optional)" :wide="true" id="register-purchase">
         <select class="ui-control" id="register-purchase" name="purchase_record_id" data-purchase-picker>
@@ -137,36 +245,49 @@
         </select>
     </x-form.field>
     <div class="ui-field ui-field-full purchase-registration-summary" data-purchase-registration-summary hidden role="status">
-        <div class="purchase-registration-heading"><div><strong>Purchase information</strong></div></div>
+        <div class="purchase-registration-heading">
+            <strong>Purchase information</strong>
+            <span class="purchase-readonly-badge">Linked voucher</span>
+        </div>
         <div class="purchase-registration-facts">
-            <div><span>Item name</span><strong data-purchase-name></strong></div><div><span>Item type</span><strong data-purchase-category></strong></div>
-            <div><span>Brand</span><strong data-purchase-brand></strong></div><div><span>Model</span><strong data-purchase-model></strong></div>
-            <div><span>Purchase date</span><strong data-purchase-date></strong></div><div><span>Unit price</span><strong data-purchase-cost></strong></div>
-            <div><span>Voucher / PO</span><strong data-purchase-reference></strong></div><div><span>Supplier</span><strong data-purchase-supplier></strong></div>
+            <div><span>Item name</span><strong data-purchase-name></strong></div>
+            <div><span>Item type</span><strong data-purchase-category></strong></div>
+            <div><span>Brand</span><strong data-purchase-brand></strong></div>
+            <div><span>Model</span><strong data-purchase-model></strong></div>
+            <div><span>Purchase date</span><strong data-purchase-date></strong></div>
+            <div><span>Unit price</span><strong data-purchase-cost></strong></div>
+            <div><span>Voucher / PO</span><strong data-purchase-reference></strong></div>
+            <div><span>Supplier</span><strong data-purchase-supplier></strong></div>
         </div>
         <div class="purchase-registration-counts" aria-label="Purchase registration progress">
-            <span><strong data-purchased-quantity>0</strong> purchased</span>
-            <span><strong data-registered-quantity>0</strong> registered</span>
-            <span><strong data-remaining-quantity>0</strong> remaining</span>
+            <span class="purchase-count-pill"><span>Purchased</span><strong data-purchased-quantity>0</strong></span>
+            <span class="purchase-count-pill"><span>Registered</span><strong data-registered-quantity>0</strong></span>
+            <span class="purchase-count-pill is-highlight"><span>Remaining</span><strong data-remaining-quantity>0</strong></span>
         </div>
         <div class="purchase-code-preview" data-batch-code-preview hidden>
             <strong>Asset codes</strong>
             <ul data-batch-code-list></ul>
         </div>
     </div>
-    <div data-purchase-quantity-field hidden>
+    <div class="ui-field-full registration-quantity-row" data-purchase-quantity-field hidden>
         <x-form.field scope="register-asset" name="registration_quantity" label="Quantity to register" type="number" min="1" max="1" value="1" required data-registration-quantity disabled />
     </div>
-    <div class="registration-section-title ui-field-full"><strong>Asset details</strong></div>
-    <div data-asset-code-field>
-        <x-form.field scope="register-asset" name="asset_code" label="Asset code" maxlength="255" />
+
+    <div class="registration-section-title ui-field-full">
+        <span class="registration-section-icon" aria-hidden="true"><x-icon name="assets" /></span>
+        <strong>Asset details</strong>
     </div>
-    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="name" label="Asset name" required maxlength="255" /></div>
-    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="category_id" label="Item" type="select" :options="$categoryOptions" required /></div>
-    <div data-standalone-purchase-field><x-form.brand-picker name="brand_id" :value="old('brand_id')" :brands="$brands" /></div>
-    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="model" label="Model" maxlength="255" /></div>
+    <div data-asset-code-field>
+        <x-form.field scope="register-asset" name="asset_code" label="Asset code" :placeholder="'Auto: '.$nextAssetCode" maxlength="255" />
+    </div>
     <div data-single-serial-field>
-        <x-form.field scope="register-asset" name="serial_number" label="Serial number" maxlength="255" />
+        <x-form.field scope="register-asset" name="serial_number" label="Serial number" :placeholder="'Auto: '.$nextSerialNumber" maxlength="255" />
+    </div>
+    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="name" label="Asset name" placeholder="e.g. Dell Latitude 5440" required maxlength="255" /></div>
+    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="category_id" label="Item" type="select" :options="$categoryOptions" placeholder="Select item" required /></div>
+    <div class="ui-field-full registration-brand-model" data-standalone-purchase-field>
+        <x-form.brand-picker name="brand_id" :value="old('brand_id')" :brands="$brands" />
+        <x-form.field scope="register-asset" name="model" label="Model" placeholder="e.g. Latitude 5440" maxlength="255" />
     </div>
     <div @class(['ui-field', 'ui-field-full', 'has-error' => old('_dialog') === 'register-asset' && $errors->hasAny(['registration_serial_numbers', 'serial_number'])]) data-batch-serial-field hidden>
         <label class="ui-label" for="register-serial-numbers">Serial numbers (one per line)</label>
@@ -175,67 +296,259 @@
             <p class="ui-error">{{ $errors->first('registration_serial_numbers') ?: $errors->first('serial_number') }}</p>
         @endif
     </div>
-    <div class="ui-field ui-field-full" data-batch-unit-details hidden><label class="ui-label">Individual unit details</label><div class="registration-unit-list" data-unit-list></div></div>
-    <template id="registration-unit-template"><div class="registration-unit-card"><strong data-unit-heading></strong><div class="ui-form-grid"><div class="ui-field"><label class="ui-label">Location</label><select class="ui-control" data-unit-location><option value="">No location</option>@foreach ($locationOptions as $id => $label)<option value="{{ $id }}">{{ $label }}</option>@endforeach</select></div><div class="ui-field"><label class="ui-label">Condition</label><select class="ui-control" data-unit-condition>@foreach ($conditionOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></div></div></div></template>
-    <div class="registration-section-title ui-field-full" data-standalone-purchase-field><strong>Purchase details</strong></div>
+    <div class="ui-field ui-field-full" data-batch-unit-details hidden>
+        <label class="ui-label">Individual unit details</label>
+        <div class="registration-unit-list" data-unit-list></div>
+    </div>
+    <template id="registration-unit-template">
+        <div class="registration-unit-card">
+            <div class="registration-unit-head"><strong data-unit-heading></strong></div>
+            <div class="registration-unit-grid">
+                <div class="ui-field">
+                    <label class="ui-label">Location</label>
+                    <select class="ui-control" data-unit-location><option value="">No location</option>@foreach ($locationOptions as $id => $label)<option value="{{ $id }}">{{ $label }}</option>@endforeach</select>
+                </div>
+                <div class="ui-field">
+                    <label class="ui-label">Condition</label>
+                    <select class="ui-control" data-unit-condition>@foreach ($conditionOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <div class="registration-section-title ui-field-full" data-standalone-purchase-field>
+        <span class="registration-section-icon" aria-hidden="true"><x-icon name="wallet" /></span>
+        <strong>Purchase details</strong>
+    </div>
     <div data-standalone-purchase-field><x-form.field scope="register-asset" name="purchase_date" label="Purchase date" type="date" :max="now()->toDateString()" /></div>
-    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" /></div>
-    <div class="registration-section-title ui-field-full"><strong>Condition and storage</strong></div>
+    <div data-standalone-purchase-field><x-form.field scope="register-asset" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+
+    <div class="registration-section-title ui-field-full">
+        <span class="registration-section-icon" aria-hidden="true"><x-icon name="locations" /></span>
+        <strong>Condition and storage</strong>
+    </div>
     <div class="registration-storage-fields ui-field-full">
-        <x-form.field scope="register-asset" name="location_id" label="Storage location" type="select" :options="$locationOptions" />
+        <x-form.field scope="register-asset" name="location_id" label="Storage location" type="select" :options="$locationOptions" placeholder="No location" />
         <x-form.field scope="register-asset" name="condition" label="Condition" type="select" :options="$conditionOptions" value="good" required />
     </div>
-    <div class="registration-status-note ui-field-full"><strong>Starting status: Available</strong><input type="hidden" name="status" value="available"></div>
-    <div class="registration-section-title ui-field-full"><strong>Notes</strong></div>
-    <x-form.field scope="register-asset" name="description" :wide="true" label="Description" type="textarea" rows="2" maxlength="10000" />
-    <x-form.field scope="register-asset" name="remarks" label="Remarks" maxlength="5000" />
+    <div class="registration-status-note ui-field-full">
+        <span>Starting status</span>
+        <x-badge status="available" />
+        <input type="hidden" name="status" value="available">
+    </div>
+
+    <div class="registration-section-title ui-field-full">
+        <span class="registration-section-icon" aria-hidden="true"><x-icon name="edit" /></span>
+        <strong>Notes</strong>
+    </div>
+    <x-form.field scope="register-asset" name="description" :wide="true" label="Description" type="textarea" rows="2" maxlength="10000" placeholder="Optional asset specifications or details" />
+    <x-form.field scope="register-asset" name="remarks" :wide="true" label="Remarks" maxlength="5000" placeholder="Optional remarks" />
 </x-dialog-form>
 
 <style>
     #register-asset [hidden] { display: none !important; }
-    #register-asset { width: min(100% - 32px, 820px); max-height: min(92dvh, 900px); overflow: hidden; }
-    #register-asset .ui-dialog-panel { max-height: min(92dvh, 900px); }
-    #register-asset .ui-dialog-head { align-items: center; padding-bottom: 18px; }
-    #register-asset .ui-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
-    #register-asset .ui-dialog-body::-webkit-scrollbar { width: 9px; }
+    #register-asset {
+        width: min(100% - 32px, 780px);
+        max-height: min(92dvh, 880px);
+        overflow: hidden;
+        background: var(--color-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    #register-asset .ui-dialog-panel { max-height: min(92dvh, 880px); }
+    #register-asset .ui-dialog-head { align-items: center; padding: var(--space-5) var(--space-6) var(--space-4); }
+    #register-asset .ui-dialog-body {
+        min-height: 0;
+        overflow-y: auto;
+        padding: var(--space-5) var(--space-6);
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-border-strong) transparent;
+    }
+    #register-asset .ui-dialog-body::-webkit-scrollbar { width: 8px; }
     #register-asset .ui-dialog-body::-webkit-scrollbar-track { background: transparent; }
     #register-asset .ui-dialog-body::-webkit-scrollbar-thumb { border: 2px solid var(--color-surface); border-radius: 9px; background: var(--color-border-strong); }
     #register-asset .ui-dialog-body::-webkit-scrollbar-thumb:hover { background: var(--color-muted); }
-    #register-asset .ui-form-grid { gap: 12px 16px; }
-    #register-asset .purchase-registration-summary { display: block; padding: 18px 20px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-muted); }
-    #register-asset .purchase-registration-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--color-border); }
-    #register-asset .purchase-registration-heading > div { display: grid; gap: 2px; }
-    #register-asset .purchase-registration-heading strong { color: var(--color-ink); font-size: var(--text-base); }
-    #register-asset .purchase-registration-heading span:not(.purchase-readonly-badge) { color: var(--color-muted); font-size: var(--text-xs); }
-    #register-asset .purchase-readonly-badge { flex: none; padding: 4px 9px; border-radius: var(--radius-full); background: var(--color-neutral-soft); color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; }
-    #register-asset .purchase-registration-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; margin: 16px 0; }
-    #register-asset .purchase-registration-facts > div { display: grid; min-width: 0; gap: 3px; }
+    #register-asset .ui-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 16px;
+        align-items: start;
+    }
+    #register-asset .registration-section-title {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-top: 6px;
+        padding-top: 14px;
+        border-top: 1px solid var(--color-border);
+    }
+    #register-asset .registration-section-first {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+    }
+    #register-asset .registration-section-icon {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        flex: none;
+        place-items: center;
+        border-radius: var(--radius-md);
+        color: var(--color-primary-ink);
+        background: var(--color-primary-soft);
+    }
+    #register-asset .registration-section-icon .icon { width: 15px; height: 15px; }
+    #register-asset .registration-section-title strong {
+        color: var(--color-ink);
+        font-size: var(--text-base);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+    }
+    #register-asset .purchase-registration-summary {
+        display: grid;
+        gap: 14px;
+        padding: 16px 18px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface-muted);
+    }
+    #register-asset .purchase-registration-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--color-border);
+    }
+    #register-asset .purchase-registration-heading strong { color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
+    #register-asset .purchase-readonly-badge {
+        flex: none;
+        padding: 3px 9px;
+        border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+        border-radius: var(--radius-full);
+        background: var(--color-primary-soft);
+        color: var(--color-primary-ink);
+        font-size: var(--text-xs);
+        font-weight: 600;
+    }
+    #register-asset .purchase-registration-facts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px 16px;
+    }
+    #register-asset .purchase-registration-facts > div { display: grid; min-width: 0; gap: 2px; }
     #register-asset .purchase-registration-facts span { color: var(--color-muted); font-size: var(--text-xs); }
     #register-asset .purchase-registration-facts strong { overflow-wrap: anywhere; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
-    #register-asset .purchase-registration-counts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: var(--text-xs); }
-    #register-asset .purchase-registration-counts > span { padding: 6px 10px; border-radius: var(--radius-sm); background: var(--color-surface); }
-    #register-asset .purchase-registration-counts strong { color: var(--color-ink); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-    #register-asset .registration-storage-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-    #register-asset .registration-storage-fields .ui-field { align-self: start; align-content: start; grid-template-rows: auto 42px auto; }
+    #register-asset .purchase-registration-counts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--color-border);
+    }
+    #register-asset .purchase-count-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        color: var(--color-muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+    }
+    #register-asset .purchase-count-pill strong { color: var(--color-ink); font-size: var(--text-base); font-weight: 700; font-variant-numeric: tabular-nums; }
+    #register-asset .purchase-count-pill.is-highlight {
+        border-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
+        background: var(--color-primary-soft);
+        color: var(--color-primary-ink);
+    }
+    #register-asset .purchase-count-pill.is-highlight strong { color: var(--color-primary-ink); }
+    #register-asset .registration-quantity-row { max-width: 240px; }
+    #register-asset .registration-brand-model {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 16px;
+        align-items: start;
+    }
+    #register-asset .registration-brand-model .brand-picker {
+        display: grid;
+        gap: 6px;
+    }
+    #register-asset .registration-storage-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 16px;
+        align-items: start;
+    }
     #register-asset .registration-storage-fields .ui-control { min-height: 42px; height: 42px; }
-    #register-asset .registration-status-note { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); }
-    #register-asset .registration-status-note strong { color: var(--color-ink); font-size: var(--text-sm); }
-    #register-asset .registration-status-note span { color: var(--color-muted); font-size: var(--text-sm); line-height: 1.45; }
-    #register-asset .registration-section-title { display: grid; gap: 3px; margin-top: 4px; padding: 10px 0 0; border-top: 1px solid var(--color-border); }
-    #register-asset .registration-section-title strong { color: var(--color-ink); font-size: var(--text-md); font-weight: 700; }
-    #register-asset .registration-section-title span { color: var(--color-muted); font-size: var(--text-sm); }
-    #register-asset .purchase-code-preview { display: grid; gap: 6px; padding-top: 4px; }
+    #register-asset .registration-status-note {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: 10px 14px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface-muted);
+        color: var(--color-muted);
+        font-size: var(--text-sm);
+        font-weight: 500;
+    }
+    #register-asset .purchase-code-preview { display: grid; gap: 6px; padding-top: 2px; }
+    #register-asset .purchase-code-preview strong { color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; }
     #register-asset .purchase-code-preview ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-    #register-asset .purchase-code-preview li { padding: 4px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-ink); background: var(--color-surface); font-family: var(--font-mono); font-size: var(--text-xs); }
-    #register-asset .registration-unit-list { display: grid; gap: 10px; margin-top: 10px; }
-    #register-asset .registration-unit-card { padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); }
-    #register-asset .registration-unit-card > strong { display: block; margin-bottom: 10px; }
-    @media (max-width: 600px) {
-        #register-asset { width: min(100% - 16px, 820px); max-height: calc(100dvh - 16px); }
+    #register-asset .purchase-code-preview li {
+        padding: 3px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+        font-size: var(--text-xs);
+        font-weight: 600;
+    }
+    #register-asset .registration-unit-list { display: grid; gap: 10px; margin-top: 6px; }
+    #register-asset .registration-unit-card {
+        display: grid;
+        gap: 10px;
+        padding: 12px 14px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface-muted);
+    }
+    #register-asset .registration-unit-head strong {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: var(--radius-full);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        color: var(--color-ink);
+        font-size: var(--text-xs);
+        font-weight: 600;
+    }
+    #register-asset .registration-unit-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+    #register-asset .ui-form-actions {
+        padding: var(--space-4) var(--space-6);
+        box-shadow: 0 -4px 12px rgb(16 24 40 / 0.04);
+    }
+    @media (max-width: 640px) {
+        #register-asset { width: min(100% - 16px, 780px); max-height: calc(100dvh - 16px); }
         #register-asset .ui-dialog-panel { max-height: calc(100dvh - 16px); }
-        #register-asset .purchase-registration-summary { padding: 16px; }
-        #register-asset .registration-storage-fields { grid-template-columns: minmax(0, 1fr); }
-        #register-asset .purchase-registration-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #register-asset .ui-form-grid,
+        #register-asset .registration-brand-model,
+        #register-asset .registration-storage-fields,
+        #register-asset .registration-unit-grid { grid-template-columns: minmax(0, 1fr); }
+        #register-asset .purchase-registration-summary { padding: 14px; }
+        #register-asset .purchase-registration-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+        #register-asset .purchase-registration-counts { grid-template-columns: minmax(0, 1fr); }
+        #register-asset .registration-quantity-row { max-width: none; }
     }
 </style>
 
@@ -327,7 +640,10 @@
                 while (unitList.children.length < count) {
                     const index = unitList.children.length;
                     const row = unitTemplate.content.firstElementChild.cloneNode(true);
-                    row.querySelector('[data-unit-heading]').textContent = `Unit ${index + 1}`;
+                    const autoSerial = serialMatch
+                        ? `${serialMatch[1]}${String(Number(serialMatch[2]) + index).padStart(serialMatch[2].length, '0')}`
+                        : `SN-${index + 1}`;
+                    row.querySelector('[data-unit-heading]').textContent = autoSerial;
                     row.querySelector('[data-unit-location]').name = `unit_details[${index}][location_id]`;
                     row.querySelector('[data-unit-condition]').name = `unit_details[${index}][condition]`;
                     unitList.append(row);
@@ -357,7 +673,7 @@
 </script>
 
 @include('operations.partials.asset-action-dialogs', [
-    'actionDialogs' => $canRecordReturns ? ['assign', 'return', 'transfer', 'send'] : ['assign', 'transfer', 'send'],
+    'actionDialogs' => array_values(array_filter(['assign', $canRecordReturns ? 'return' : null, $canTransferAssets ? 'transfer' : null, 'send'])),
     'redirectTo' => 'assets',
     'actionEmployees' => $employees,
     'actionDepartments' => $departments,
@@ -375,18 +691,35 @@
 {{-- Edit, one dialog per row --}}
 @foreach ($assets as $asset)
     @php($scope = 'edit-asset-'.$asset->id)
-    <x-dialog-form :id="$scope" title="Edit asset" :action="route('operations.assets.update', ['asset' => $asset, 'list' => [...$filters, 'page' => $assets->currentPage()]])" method="PUT" size="lg">
+    <x-dialog-form :id="$scope" class="asset-edit-form" title="Edit asset" :description="$asset->asset_code.' · '.$asset->name" :action="route('operations.assets.update', ['asset' => $asset, 'list' => [...$filters, 'page' => $assets->currentPage()]])" method="PUT" size="lg">
+        <div class="user-modal-section user-modal-section-first ui-field-full">
+            <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="assets" /></span>
+            <strong>Asset details</strong>
+        </div>
         <x-form.field :scope="$scope" name="asset_code" label="Asset code" :value="$asset->asset_code" required maxlength="255" />
+        <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />
         <x-form.field :scope="$scope" name="name" label="Asset name" :value="$asset->name" required maxlength="255" />
         <x-form.field :scope="$scope" name="category_id" label="Item" type="select" :options="$categoryOptions" :value="$asset->category_id" required />
         <x-form.brand-picker name="brand_id" :value="$asset->brand_id" :brands="$brands" />
         <x-form.field :scope="$scope" name="model" label="Model" :value="$asset->model" maxlength="255" />
-        <x-form.field :scope="$scope" name="serial_number" label="Serial number" :value="$asset->serial_number" maxlength="255" />
+
+        <div class="user-modal-section ui-field-full">
+            <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="wallet" /></span>
+            <strong>Purchase & status</strong>
+        </div>
         <x-form.field :scope="$scope" name="purchase_date" label="Purchase date" type="date" :value="$asset->purchase_date?->format('Y-m-d')" />
         <x-form.field :scope="$scope" name="purchase_cost" label="Purchase cost" type="number" min="0" step="0.01" :value="$asset->purchase_cost" />
         <x-form.field :scope="$scope" name="condition" label="Condition" type="select" :options="$conditionOptions" :value="$asset->condition" />
-        <div class="ui-field"><span class="ui-label">Current location</span><strong>{{ $asset->location?->name ?? 'No location' }}</strong></div>
-        <x-form.field :scope="$scope" name="description" label="Description" :wide="true" type="textarea" rows="2" :value="$asset->description" />
-        <x-form.field :scope="$scope" name="remarks" :wide="true" label="Reason for the change" maxlength="5000" />
+        <div class="ui-field">
+            <span class="ui-label">Current location</span>
+            <p class="ui-readonly">{{ $asset->location?->name ?? 'No location' }}</p>
+        </div>
+
+        <div class="user-modal-section ui-field-full">
+            <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="edit" /></span>
+            <strong>Notes</strong>
+        </div>
+        <x-form.field :scope="$scope" name="description" label="Description" :wide="true" type="textarea" rows="2" :value="$asset->description" placeholder="Optional asset specifications or details" />
+        <x-form.field :scope="$scope" name="remarks" :wide="true" label="Reason for the change" maxlength="5000" placeholder="Optional reason for updating this asset" />
     </x-dialog-form>
 @endforeach

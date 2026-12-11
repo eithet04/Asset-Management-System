@@ -2,59 +2,93 @@
     $roleOptions = $roles->pluck('name', 'id')->all();
     $departmentOptions = $departments->pluck('name', 'id')->all();
     $activeDepartmentOptions = $departments->where('is_active', true)->pluck('name', 'id')->all();
+    $hasActiveFilters = collect($userFilters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty();
+    $reopenImport = $errors->has('employee_file');
 @endphp
 
-<x-page-header :title="$pageTitle" :description="$descriptions['users']">
+<x-page-header :title="$pageTitle">
     <x-slot:actions>
-        <a class="ui-btn ui-btn-secondary" href="{{ route('admin.users.import-template') }}">Download import template</a>
-        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="add-user"><x-icon name="plus" /> Add user</button>
+        <a class="ui-btn ui-btn-secondary" href="{{ route('admin.users.import-template') }}">
+            <x-icon name="download" /> Template
+        </a>
+        <button class="ui-btn ui-btn-secondary" type="button" data-dialog-open="import-employees">
+            <x-icon name="upload" /> Import
+        </button>
+        <button class="ui-btn ui-btn-primary" type="button" data-dialog-open="add-user">
+            <x-icon name="plus" /> Add user
+        </button>
     </x-slot:actions>
 </x-page-header>
 
 <x-flash-messages />
 
-<x-card title="Import employee list" description="Upload a CSV or Excel workbook (.xlsx). Each employee gets an active Employee account linked to their profile.">
-    <form method="POST" action="{{ route('admin.users.import') }}" enctype="multipart/form-data" class="ui-form">
-        @csrf
-        <x-form.field name="employee_file" label="Employee file" type="file" accept=".csv,.xlsx,text/csv" required :wide="true" hint="Required columns: employee_code, first_name, last_name, email. Optional: phone, department, job_title. Emails must be Gmail addresses. Department names must match an active department." />
-        <p class="ui-note">Each successful row creates an active Employee account and sends that employee the default password Axora123# by email. They must change it at first sign-in. Rows with errors are skipped. A secure mail transport must be configured for credential delivery.</p>
-        <button class="ui-btn ui-btn-primary" type="submit">Import employees</button>
-    </form>
-</x-card>
-
 @if (session('import_failures'))
-    <x-card title="Import failures" description="No credentials are shown here. Correct the listed rows and import them again.">
-        <ul class="ui-list">@foreach (session('import_failures') as $failure)<li>{{ $failure }}</li>@endforeach</ul>
-    </x-card>
+    <x-alert tone="warning" class="users-import-failures">
+        <div>
+            <strong>Import failures</strong>
+            <ul>@foreach (session('import_failures') as $failure)<li>{{ $failure }}</li>@endforeach</ul>
+        </div>
+    </x-alert>
 @endif
 
-<x-table caption="User accounts">
+<x-table class="users-table" caption="User accounts">
     <x-slot:toolbar>
-        <form class="ui-filters" method="GET" action="{{ route('admin.users') }}">
-            <x-form.field name="q" label="Search" type="search" :value="$userFilters['q'] ?? ''" placeholder="Name, email or employee code" />
-            <x-form.field name="role_id" label="Role" type="select" :options="$roleOptions" :value="$userFilters['role_id'] ?? ''" placeholder="All roles" />
-            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" :value="$userFilters['department_id'] ?? ''" placeholder="All departments" />
-            <x-form.field name="access" label="Access" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$userFilters['access'] ?? ''" placeholder="All access" />
-            <button class="ui-btn ui-btn-primary" type="submit">Apply filters</button>
-            <a class="ui-btn ui-btn-ghost" href="{{ route('admin.users') }}">Clear</a>
-        </form>
+        <x-filter-bar :action="route('admin.users')" :active="$hasActiveFilters" id="user-filters" aria-label="Filter users">
+            <x-form.field name="q" label="Search" type="search" :value="$userFilters['q'] ?? ''" placeholder="Name, email or employee code" id="user-search-filter" />
+            <x-form.field name="role_id" label="Role" type="select" :options="$roleOptions" :value="$userFilters['role_id'] ?? ''" placeholder="All roles" id="user-role-filter" />
+            <x-form.field name="department_id" label="Department" type="select" :options="$departmentOptions" :value="$userFilters['department_id'] ?? ''" placeholder="All departments" id="user-dept-filter" />
+            <x-form.field name="access" label="Access" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$userFilters['access'] ?? ''" placeholder="All access" id="user-access-filter" />
+        </x-filter-bar>
     </x-slot:toolbar>
-    <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Access</th><th class="ui-col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead>
+        <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Department</th>
+            <th>Access</th>
+            <th class="ui-col-actions">Actions</th>
+        </tr>
+    </thead>
     <tbody>
         @forelse ($users as $user)
             <tr>
                 <td>
-                    <span class="ui-cell-main">{{ $user->name }} @if ($user->is(auth()->user()))<span class="ui-muted">(you)</span>@endif</span>
-                    <span class="ui-cell-sub">{{ $user->email }}@if ($user->phone) · {{ $user->phone }}@endif</span>
+                    <div class="users-cell">
+                        <span class="users-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                        <span>
+                            <span class="ui-cell-main">
+                                {{ $user->name }}
+                                @if ($user->is(auth()->user()))
+                                    <span class="users-you-pill">You</span>
+                                @endif
+                            </span>
+                            <span class="ui-cell-sub">{{ $user->email }}@if ($user->phone) · {{ $user->phone }}@endif</span>
+                        </span>
+                    </div>
                 </td>
-                <td>{{ $user->role?->name ?? '—' }}</td>
-                <td>{{ $user->employee?->department?->name ?? 'Not assigned' }}</td>
+                <td>
+                    @if ($user->role?->name)
+                        <span class="asset-category-pill">{{ $user->role->name }}</span>
+                    @else
+                        <span class="ui-muted">—</span>
+                    @endif
+                </td>
+                <td>
+                    @if ($user->employee?->department?->name)
+                        <span class="ui-cell-main">{{ $user->employee->department->name }}</span>
+                    @else
+                        <span class="ui-muted">—</span>
+                    @endif
+                </td>
                 <td><x-badge :status="$user->is_active ? 'active' : 'inactive'" /></td>
                 <td class="ui-col-actions">
                     <div class="ui-actions">
-                        <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" data-dialog-open="edit-user-{{ $user->id }}">Edit</button>
+                        <button class="ui-btn ui-btn-secondary ui-btn-sm users-action-icon" type="button" data-dialog-open="edit-user-{{ $user->id }}" aria-label="Edit user">
+                            <x-icon name="edit" />
+                            <span class="sr-only">Edit</span>
+                        </button>
                         @if ($user->is_active && $user->isNot(auth()->user()))
-                            <x-delete-button :action="route('admin.users.destroy', $user)" label="Deactivate" title="Deactivate this user?"
+                            <x-delete-button :action="route('admin.users.destroy', $user)" label="Deactivate" title="Deactivate this user?" icon="close" aria-label="Deactivate user" class="users-action-icon is-danger"
                                 :confirm="'Deactivate '.$user->name.'? They will no longer be able to sign in. Their records are kept, and you can reactivate them later with Edit.'" />
                         @endif
                     </div>
@@ -66,27 +100,129 @@
     </tbody>
 </x-table>
 
-<x-dialog-form id="add-user" title="Add user" description="The user signs in with this email and the temporary password." :action="route('admin.users.store')" submit="Add user">
-    <x-form.field scope="add-user" name="name" label="Full name" required maxlength="255" autocomplete="name" placeholder="Enter full name" />
+<x-dialog id="import-employees" title="Import employees" size="md" :open="$reopenImport">
+    <form method="POST" action="{{ route('admin.users.import') }}" enctype="multipart/form-data" class="users-import-form">
+        @csrf
+        <label class="purchase-import-dropzone @error('employee_file') has-error @enderror" for="employee-import-file" data-employee-dropzone>
+            <input
+                class="purchase-import-file-input"
+                id="employee-import-file"
+                type="file"
+                name="employee_file"
+                accept=".csv,.xlsx,text/csv"
+                required
+                data-employee-file-input
+            >
+            <span class="purchase-import-dropzone-icon" aria-hidden="true"><x-icon name="upload" /></span>
+            <strong class="purchase-import-dropzone-title" data-employee-filename>Choose a CSV or Excel file</strong>
+            <span class="purchase-import-dropzone-meta">.CSV or .XLSX</span>
+        </label>
+        @error('employee_file')
+            <p class="ui-error">{{ $message }}</p>
+        @enderror
+        <div class="ui-form-actions">
+            <a class="ui-btn ui-btn-ghost" href="{{ route('admin.users.import-template') }}"><x-icon name="download" /> Template</a>
+            <button class="ui-btn ui-btn-secondary" type="button" data-dialog-close>Cancel</button>
+            <button class="ui-btn ui-btn-primary" type="submit">Import employees</button>
+        </div>
+    </form>
+</x-dialog>
+
+<x-dialog-form id="add-user" class="user-modal-form" title="Add user" :action="route('admin.users.store')" submit="Add user">
+    <div class="user-modal-section user-modal-section-first ui-field-full">
+        <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="profile" /></span>
+        <strong>Profile</strong>
+    </div>
+    <x-form.field scope="add-user" name="name" label="Full name" required maxlength="255" autocomplete="name" placeholder="Enter full name" :wide="true" />
     <x-form.field scope="add-user" name="email" label="Gmail address" type="email" required maxlength="255" autocomplete="email" placeholder="name@gmail.com" />
     <x-form.field scope="add-user" name="phone" label="Phone number" type="tel" placeholder="09..." autocomplete="tel" />
+
+    <div class="user-modal-section ui-field-full">
+        <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="departments" /></span>
+        <strong>Role & department</strong>
+    </div>
     <x-form.field scope="add-user" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" required />
     <x-form.field scope="add-user" name="department_id" label="Department" type="select" :options="$activeDepartmentOptions" placeholder="Not assigned" />
-    <x-form.field scope="add-user" name="password" label="Temporary password" type="password" required autocomplete="new-password" placeholder="Create a secure password" />
-    <x-form.field scope="add-user" name="password_confirmation" label="Confirm password" type="password" required autocomplete="new-password" placeholder="Re-enter password" />
+
+    <div class="user-modal-section ui-field-full">
+        <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="warranties" /></span>
+        <strong>Password</strong>
+    </div>
+    <x-form.field scope="add-user" name="password" label="Temporary password" required id="add-user-password">
+        <div class="user-password-wrap">
+            <input class="ui-control" id="add-user-password" name="password" type="password" required autocomplete="new-password" placeholder="Create a password">
+            <button class="user-password-toggle" type="button" data-password-toggle aria-controls="add-user-password" aria-label="Show password" aria-pressed="false">
+                <x-icon name="eye" data-eye-open />
+                <x-icon name="eye-off" data-eye-closed hidden />
+            </button>
+        </div>
+    </x-form.field>
+    <x-form.field scope="add-user" name="password_confirmation" label="Confirm password" required id="add-user-password-confirm">
+        <div class="user-password-wrap">
+            <input class="ui-control" id="add-user-password-confirm" name="password_confirmation" type="password" required autocomplete="new-password" placeholder="Re-enter password">
+            <button class="user-password-toggle" type="button" data-password-toggle aria-controls="add-user-password-confirm" aria-label="Show password" aria-pressed="false">
+                <x-icon name="eye" data-eye-open />
+                <x-icon name="eye-off" data-eye-closed hidden />
+            </button>
+        </div>
+    </x-form.field>
 </x-dialog-form>
 
 @foreach ($users as $user)
     @php($scope = 'edit-user-'.$user->id)
-    <x-dialog-form :id="$scope" title="Edit user" :description="$user->name.' · '.$user->email" :action="route('admin.users.update', $user)" method="PUT">
-        <x-form.field :scope="$scope" name="email" label="Gmail address" type="email" :value="$user->email" required maxlength="255" autocomplete="off" placeholder="name@gmail.com" hint="They sign in with this address, and sign-in codes go here." />
-        <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." hint="Myanmar mobile number." />
+    <x-dialog-form :id="$scope" class="user-modal-form" title="Edit user" :description="$user->name.' · '.$user->email" :action="route('admin.users.update', $user)" method="PUT">
+        <div class="user-modal-section user-modal-section-first ui-field-full">
+            <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="profile" /></span>
+            <strong>Contact</strong>
+        </div>
+        <x-form.field :scope="$scope" name="email" label="Gmail address" type="email" :value="$user->email" required maxlength="255" autocomplete="off" placeholder="name@gmail.com" />
+        <x-form.field :scope="$scope" name="phone" label="Phone number" type="tel" :value="$user->phone" placeholder="+959..." />
+
+        <div class="user-modal-section ui-field-full">
+            <span class="user-modal-section-icon" aria-hidden="true"><x-icon name="departments" /></span>
+            <strong>Role & access</strong>
+        </div>
         <x-form.field :scope="$scope" name="role_id" label="Role" type="select" :options="$roleOptions" placeholder="Select role" :value="$user->role_id" />
         <x-form.field :scope="$scope" name="department_id" label="Department" type="select" :options="$activeDepartmentOptions + ($user->employee?->department ? [$user->employee->department_id => $user->employee->department->name] : [])" placeholder="Not assigned" :value="$user->employee?->department_id" />
         @if ($user->employee)
             <x-form.field :scope="$scope" name="employee_code" label="Employee code" :value="$user->employee->employee_code" required maxlength="255" />
-            <x-form.field :scope="$scope" name="employment_status" label="Employment status" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$user->employee->employment_status" required hint="Changing employment status preserves all assignment history. Account access is managed separately." />
+            <x-form.field :scope="$scope" name="employment_status" label="Employment status" type="select" :options="['active' => 'Active', 'inactive' => 'Inactive']" :value="$user->employee->employment_status" required />
         @endif
-        <x-form.field :scope="$scope" name="is_active" label="Access" type="select" :options="$activeOptions" :value="$user->is_active ? '1' : '0'" />
+        <x-form.field :scope="$scope" name="is_active" label="Access" type="select" :options="$activeOptions" :value="$user->is_active ? '1' : '0'" :wide="! $user->employee" />
     </x-dialog-form>
 @endforeach
+
+<script>
+(() => {
+    const dropzone = document.querySelector('[data-employee-dropzone]');
+    const input = document.querySelector('[data-employee-file-input]');
+    const label = document.querySelector('[data-employee-filename]');
+    if (!dropzone || !input || !label) return;
+
+    const updateName = () => {
+        const file = input.files?.[0];
+        label.textContent = file ? file.name : 'Choose a CSV or Excel file';
+        dropzone.classList.toggle('has-file', Boolean(file));
+    };
+
+    input.addEventListener('change', updateName);
+    ['dragenter', 'dragover'].forEach((type) => {
+        dropzone.addEventListener(type, (event) => {
+            event.preventDefault();
+            dropzone.classList.add('is-dragging');
+        });
+    });
+    ['dragleave', 'drop'].forEach((type) => {
+        dropzone.addEventListener(type, (event) => {
+            event.preventDefault();
+            dropzone.classList.remove('is-dragging');
+        });
+    });
+    dropzone.addEventListener('drop', (event) => {
+        const files = event.dataTransfer?.files;
+        if (!files?.length) return;
+        input.files = files;
+        updateName();
+    });
+})();
+</script>

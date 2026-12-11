@@ -22,10 +22,9 @@ class ManagerDashboardTest extends TestCase
         $response->assertSeeText('Pending requests');
         $response->assertSeeText('read-only');
         $response->assertDontSeeText('Pending disposals');
-        $response->assertSeeText('Admin and the Asset Controller make the review decision.');
         $response->assertSeeText('Assets by status');
         $response->assertSeeText('Asset operations');
-        $response->assertSee(route('operations.assignments').'#assign-asset', false);
+        $response->assertDontSee(route('operations.assignments').'#assign-asset', false);
         $response->assertDontSeeText('Admin view');
     }
 
@@ -41,8 +40,6 @@ class ManagerDashboardTest extends TestCase
     {
         $this->actingAs($this->createUserWithRole(User::ROLE_FINANCE_OFFICER))
             ->get(route('manager.dashboard'))->assertForbidden();
-        $this->actingAs($this->createUserWithRole(User::ROLE_MANAGER))
-            ->get(route('finance.dashboard'))->assertForbidden();
     }
 
     public function test_manager_is_forbidden_from_the_admin_dashboard(): void

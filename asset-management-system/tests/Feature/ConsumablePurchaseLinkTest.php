@@ -49,7 +49,8 @@ class ConsumablePurchaseLinkTest extends TestCase
         $this->post(route('operations.consumables.transact', $inventory), $receipt + ['quantity' => 4])->assertSessionHasNoErrors();
         $this->assertSame(0, $purchase->remainingToRegister());
         $this->assertDatabaseCount('purchase_masters', 1);
-        $this->get(route('operations.purchases'))->assertOk()->assertSeeText('Consumable stock');
+        $this->get(route('operations.purchases'))->assertOk()->assertSee(route('operations.purchases.show', $purchase->purchaseMaster), false);
+        $this->get(route('operations.purchases.show', $purchase->purchaseMaster))->assertOk()->assertSeeText('Consumable stock');
         $this->get(route('operations.consumables.show', $inventory))->assertOk()->assertSeeText('Purchase #'.$purchase->purchase_master_id);
         $this->put(route('operations.records.update', ['type' => 'purchase', 'record' => $purchase->id]), [
             'item_name' => 'Black toner', 'category_id' => $masterItem->id, 'inventory_type' => 'consumable',

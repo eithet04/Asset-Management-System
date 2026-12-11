@@ -65,52 +65,292 @@ authIconLights?.querySelectorAll('button').forEach((button) => {
     });
 });
 
-document.addEventListener('focusin', async (event) => {
-    if (!event.target.matches('[data-brand-search]')) return;
-    const picker = event.target.closest('[data-brand-picker]');
-    const select = picker?.querySelector('[data-brand-select]');
-    if (!select || !picker.dataset.brandOptionsUrl) return;
-    try {
-        const response = await fetch(picker.dataset.brandOptionsUrl, { headers: { Accept: 'application/json' } });
-        if (!response.ok) return;
-        const current = select.value;
-        const previous = select.selectedOptions[0];
-        const brands = await response.json();
-        select.replaceChildren(new Option('No brand', ''));
-        brands.forEach(brand => select.add(new Option(brand.name, brand.id)));
-        if (current && !brands.some(brand => String(brand.id) === current) && previous) select.add(new Option(previous.text, current));
-        select.value = current;
-        if (event.target.value.trim()) event.target.dispatchEvent(new Event('input', { bubbles: true }));
-    } catch { /* Keep the already loaded options if the refresh fails. */ }
-});
+(() => {
+    const pickers = document.querySelectorAll('[data-brand-picker]');
+    if (!pickers.length) return;
 
-document.addEventListener('input', (event) => {
-    if (!event.target.matches('[data-brand-search]')) return;
-    const picker = event.target.closest('[data-brand-picker]');
-    const term = event.target.value.trim().toLocaleLowerCase();
-    const select = picker?.querySelector('[data-brand-select]');
-    if (!select) return;
-    for (const option of select.options) {
-        option.hidden = Boolean(option.value) && !option.text.toLocaleLowerCase().includes(term);
-    }
-    const exact = [...select.options].find(option => option.value && !option.disabled && option.text.toLocaleLowerCase() === term);
-    select.value = exact?.value || '';
-    event.target.setCustomValidity(term && !exact ? 'Choose a matching brand from the list, or clear the search.' : '');
-    const add = picker.querySelector('[data-brand-add]');
-    if (add) {
-        add.textContent = term && ![...select.options].some(option => option.value && option.text.toLocaleLowerCase() === term)
-            ? `Add new brand: ${event.target.value.trim()}` : 'Add a new brand';
-        add.href = `${add.dataset.brandAddUrl}?name=${encodeURIComponent(event.target.value.trim())}#add-brand`;
-    }
-});
+    const closeMenu = (picker) => {
+        const menu = picker.querySelector('[data-brand-menu]');
+        const search = picker.querySelector('[data-brand-search]');
+        const toggle = picker.querySelector('[data-brand-toggle]');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true;
+        picker.classList.remove('is-open');
+        search?.setAttribute('aria-expanded', 'false');
+        toggle?.setAttribute('aria-expanded', 'false');
+        const select = picker.querySelector('[data-brand-select]');
+        if (search && select) {
+            const selected = select.selectedOptions[0];
+            search.value = selected?.value ? selected.text : '';
+            search.setCustomValidity('');
+        }
+    };
 
-document.addEventListener('change', (event) => {
-    if (!event.target.matches('[data-brand-select]')) return;
-    const search = event.target.closest('[data-brand-picker]')?.querySelector('[data-brand-search]');
-    if (!search) return;
-    search.value = event.target.selectedOptions[0]?.value ? event.target.selectedOptions[0].text : '';
-    search.setCustomValidity('');
-});
+    const renderOptions = (picker, query = '') => {
+        const select = picker.querySelector('[data-brand-select]');
+        const list = picker.querySelector('[data-brand-list]');
+        if (!select || !list) return;
+
+        const term = query.trim().toLowerCase();
+        list.replaceChildren();
+
+        const options = [...select.options].filter((option) => !option.disabled);
+        const matches = options.filter((option) => !term || !option.value || option.text.toLowerCase().includes(term));
+
+        if (!matches.length) {
+            const empty = document.createElement('div');
+            empty.className = 'brand-combo-empty';
+            empty.textContent = 'No matching brands.';
+            list.append(empty);
+        } else {
+            matches.forEach((option) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'brand-combo-option';
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', String(option.value === select.value));
+                btn.textContent = option.text;
+                btn.addEventListener('click', () => {
+                    select.value = option.value;
+                    const search = picker.querySelector('[data-brand-search]');
+                    if (search) {
+                        search.value = option.value ? option.text : '';
+                        search.setCustomValidity('');
+                    }
+                    closeMenu(picker);
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                list.append(btn);
+            });
+        }
+    };
+
+    const openMenu = (picker, query = '') => {
+        document.querySelectorAll('[data-brand-picker].is-open').forEach((other) => {
+            if (other !== picker) closeMenu(other);
+        });
+        const menu = picker.querySelector('[data-brand-menu]');
+        const search = picker.querySelector('[data-brand-search]');
+        const toggle = picker.querySelector('[data-brand-toggle]');
+        if (!menu) return;
+        renderOptions(picker, query);
+        menu.hidden = false;
+        picker.classList.add('is-open');
+        search?.setAttribute('aria-expanded', 'true');
+        toggle?.setAttribute('aria-expanded', 'true');
+    };
+
+    const refreshBrands = async (picker) => {
+        const select = picker.querySelector('[data-brand-select]');
+        if (!select || !picker.dataset.brandOptionsUrl || picker.dataset.brandLoaded === '1') return;
+        picker.dataset.brandLoaded = '1';
+        try {
+            const response = await fetch(picker.dataset.brandOptionsUrl, { headers: { Accept: 'application/json' } });
+            if (!response.ok) return;
+            const current = select.value;
+            const previous = select.selectedOptions[0];
+            const brands = await response.json();
+            select.replaceChildren(new Option('No brand', ''));
+            brands.forEach((brand) => select.add(new Option(brand.name, brand.id)));
+            if (current && !brands.some((brand) => String(brand.id) === current) && previous) {
+                select.add(new Option(previous.text, current));
+            }
+            select.value = current;
+            if (picker.classList.contains('is-open')) {
+                const search = picker.querySelector('[data-brand-search]');
+                const selected = select.selectedOptions[0];
+                const q = selected?.value && search?.value === selected.text ? '' : (search?.value || '');
+                renderOptions(picker, q);
+            }
+        } catch {
+            picker.dataset.brandLoaded = '0';
+        }
+    };
+
+    document.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+
+        const toggle = target.closest('[data-brand-toggle]');
+        if (toggle) {
+            const picker = toggle.closest('[data-brand-picker]');
+            const menu = picker?.querySelector('[data-brand-menu]');
+            if (!picker || !menu) return;
+            if (menu.hidden) {
+                refreshBrands(picker);
+                openMenu(picker, '');
+                picker.querySelector('[data-brand-search]')?.focus();
+            } else {
+                closeMenu(picker);
+            }
+            return;
+        }
+
+        const search = target.closest('[data-brand-search]');
+        if (search) {
+            const picker = search.closest('[data-brand-picker]');
+            if (!picker) return;
+            refreshBrands(picker);
+            const select = picker.querySelector('[data-brand-select]');
+            const selected = select?.selectedOptions[0];
+            const query = selected?.value && search.value === selected.text ? '' : search.value;
+            openMenu(picker, query);
+            return;
+        }
+
+        const addTrigger = target.closest('[data-brand-add-trigger]');
+        if (addTrigger) {
+            const picker = addTrigger.closest('[data-brand-picker]');
+            const inlineBox = picker?.querySelector('[data-brand-inline-create]');
+            const newInput = picker?.querySelector('[data-brand-new-input]');
+            const searchInput = picker?.querySelector('[data-brand-search]');
+            const errorEl = picker?.querySelector('[data-brand-error]');
+            if (!picker || !inlineBox || !newInput) return;
+            const select = picker.querySelector('[data-brand-select]');
+            const selected = select?.selectedOptions[0];
+            const typed = searchInput && (!selected?.value || searchInput.value !== selected.text) ? searchInput.value.trim() : '';
+            closeMenu(picker);
+            if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+            inlineBox.hidden = false;
+            newInput.value = typed;
+            newInput.focus();
+            return;
+        }
+
+        const cancelBtn = target.closest('[data-brand-cancel]');
+        if (cancelBtn) {
+            const picker = cancelBtn.closest('[data-brand-picker]');
+            const inlineBox = picker?.querySelector('[data-brand-inline-create]');
+            const errorEl = picker?.querySelector('[data-brand-error]');
+            if (inlineBox) inlineBox.hidden = true;
+            if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+            picker?.querySelector('[data-brand-search]')?.focus();
+            return;
+        }
+
+        const saveBtn = target.closest('[data-brand-save]');
+        if (saveBtn) {
+            const picker = saveBtn.closest('[data-brand-picker]');
+            if (picker) submitInlineBrand(picker);
+            return;
+        }
+
+        document.querySelectorAll('[data-brand-picker].is-open').forEach((picker) => {
+            if (!picker.contains(target)) closeMenu(picker);
+        });
+    });
+
+    const submitInlineBrand = async (picker) => {
+        const storeUrl = picker.dataset.brandStoreUrl;
+        const newInput = picker.querySelector('[data-brand-new-input]');
+        const saveBtn = picker.querySelector('[data-brand-save]');
+        const errorEl = picker.querySelector('[data-brand-error]');
+        const inlineBox = picker.querySelector('[data-brand-inline-create]');
+        const select = picker.querySelector('[data-brand-select]');
+        const search = picker.querySelector('[data-brand-search]');
+        if (!storeUrl || !newInput || !select) return;
+
+        const name = newInput.value.trim();
+        if (!name) {
+            if (errorEl) { errorEl.textContent = 'Enter a brand name.'; errorEl.hidden = false; }
+            newInput.focus();
+            return;
+        }
+
+        const csrf = picker.closest('form')?.querySelector('input[name="_token"]')?.value
+            || document.querySelector('input[name="_token"]')?.value || '';
+
+        if (saveBtn) saveBtn.disabled = true;
+        if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+
+        try {
+            const response = await fetch(storeUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ name, is_active: true }),
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const msg = payload?.errors?.name?.[0] || payload?.message || 'Could not add brand.';
+                if (errorEl) { errorEl.textContent = msg; errorEl.hidden = false; }
+                newInput.focus();
+                return;
+            }
+
+            // Insert the newly created brand alphabetically into every brand picker & brand filter on the page.
+            const insertAlphabetically = (targetSelect) => {
+                if ([...targetSelect.options].some((opt) => String(opt.value) === String(payload.id))) return;
+                const option = new Option(payload.name, payload.id);
+                const nextOption = [...targetSelect.options].find(
+                    (opt) => opt.value && opt.text.localeCompare(payload.name, undefined, { sensitivity: 'base' }) > 0,
+                );
+                targetSelect.add(option, nextOption ?? null);
+            };
+            document.querySelectorAll('[data-brand-picker] [data-brand-select], select[name="brand_id"]').forEach(insertAlphabetically);
+            select.value = String(payload.id);
+            if (search) {
+                search.value = payload.name;
+                search.setCustomValidity('');
+            }
+            if (inlineBox) inlineBox.hidden = true;
+            newInput.value = '';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            search?.focus();
+        } catch {
+            if (errorEl) { errorEl.textContent = 'Network error. Please try again.'; errorEl.hidden = false; }
+        } finally {
+            if (saveBtn) saveBtn.disabled = false;
+        }
+    };
+
+    document.addEventListener('input', (event) => {
+        if (!(event.target instanceof Element) || !event.target.matches('[data-brand-search]')) return;
+        const picker = event.target.closest('[data-brand-picker]');
+        const select = picker?.querySelector('[data-brand-select]');
+        if (!picker || !select) return;
+        const term = event.target.value.trim().toLowerCase();
+        if (!term) select.value = '';
+        openMenu(picker, event.target.value);
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.matches('[data-brand-new-input]')) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const picker = event.target.closest('[data-brand-picker]');
+                if (picker) submitInlineBrand(picker);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                const picker = event.target.closest('[data-brand-picker]');
+                picker?.querySelector('[data-brand-cancel]')?.click();
+            }
+            return;
+        }
+        if (event.target.matches('[data-brand-search]')) {
+            const picker = event.target.closest('[data-brand-picker]');
+            if (!picker) return;
+            if (event.key === 'Escape' && picker.classList.contains('is-open')) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMenu(picker);
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                const firstOption = picker.querySelector('[data-brand-list] .brand-combo-option');
+                if (picker.classList.contains('is-open') && firstOption) {
+                    firstOption.click();
+                } else {
+                    openMenu(picker, event.target.value);
+                }
+            }
+        }
+    });
+})();
 
 // Old admin "Add / edit asset" modal. Its page was merged into /operations/assets in Phase 3
 // (commit f5d215c). Kept until the merge is approved, so a revert still works; then delete it.

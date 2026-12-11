@@ -39,11 +39,11 @@ class SupportConversationTest extends TestCase
             ->assertSessionHasErrors('body');
         $this->get(route('support.show', $ticket))->assertSeeText('Waiting for an administrator to reply.');
 
-        $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertDontSeeText('Support inbox');
+        $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertSeeText('Support inbox');
         $this->get(route('operations.notifications'))
-            ->assertOk()->assertSeeText('Support inbox')->assertSeeText('Equipment question')->assertSeeText('Can you help with my laptop?')
-            ->assertSee('<details class="support-inbox-toggle">', false);
+            ->assertOk()->assertDontSee('<details class="support-inbox-toggle">', false);
         $this->get(route('support.index'))->assertOk()
+            ->assertSeeText('Equipment question')
             ->assertDontSeeText('New message')->assertDontSee('action="'.route('support.store').'"', false);
         $this->post(route('support.store'), [
             'name' => $admin->name, 'email' => $admin->email,
