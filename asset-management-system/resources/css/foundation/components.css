@@ -3000,9 +3000,11 @@ textarea.ui-control { min-height: 88px; line-height: 1.5; }
     right: 0;
     bottom: calc(100% + 7px);
     padding: 5px 8px;
+    border: 1px solid rgb(148 163 184 / 24%);
     border-radius: var(--radius-sm);
-    color: var(--color-on-primary);
-    background: var(--color-ink);
+    color: #f8fafc;
+    background: #0f172a;
+    box-shadow: 0 6px 16px rgb(15 23 42 / 28%);
     content: attr(aria-label);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -3814,9 +3816,9 @@ textarea.ui-control { min-height: 88px; line-height: 1.5; }
 }
 
 .ui-icon-btn.is-success:hover:not(:disabled) {
-    border-color: color-mix(in srgb, #047857 35%, var(--color-border));
-    color: #047857;
-    background: #ecfdf5;
+    border-color: color-mix(in srgb, var(--color-success) 35%, var(--color-border));
+    color: var(--color-success);
+    background: var(--color-success-soft);
 }
 
 .ui-icon-btn::after,
@@ -3826,9 +3828,11 @@ textarea.ui-control { min-height: 88px; line-height: 1.5; }
     right: 0;
     bottom: calc(100% + 7px);
     padding: 4px 8px;
+    border: 1px solid rgb(148 163 184 / 24%);
     border-radius: var(--radius-sm);
-    color: var(--color-on-primary);
-    background: var(--color-ink);
+    color: #f8fafc;
+    background: #0f172a;
+    box-shadow: 0 6px 16px rgb(15 23 42 / 28%);
     content: attr(aria-label);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -4085,9 +4089,11 @@ dialog.ui-dialog:has(.user-modal-form) .ui-dialog-body > form > .ui-form-actions
     right: 0;
     bottom: calc(100% + 7px);
     padding: 5px 8px;
+    border: 1px solid rgb(148 163 184 / 24%);
     border-radius: var(--radius-sm);
-    color: var(--color-on-primary);
-    background: var(--color-ink);
+    color: #f8fafc;
+    background: #0f172a;
+    box-shadow: 0 6px 16px rgb(15 23 42 / 28%);
     content: attr(aria-label);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -4262,9 +4268,11 @@ dialog.ui-dialog:has(.user-modal-form) .ui-dialog-body > form > .ui-form-actions
     right: 0;
     bottom: calc(100% + 7px);
     padding: 5px 8px;
+    border: 1px solid rgb(148 163 184 / 24%);
     border-radius: var(--radius-sm);
-    color: var(--color-on-primary);
-    background: var(--color-ink);
+    color: #f8fafc;
+    background: #0f172a;
+    box-shadow: 0 6px 16px rgb(15 23 42 / 28%);
     content: attr(aria-label);
     font-size: var(--text-xs);
     font-weight: 500;
