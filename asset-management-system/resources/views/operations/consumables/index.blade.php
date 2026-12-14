@@ -433,14 +433,16 @@
     </script>
 
     <style>
-        .consumables-page .ui-page-header { margin-bottom: 18px; }
+        .consumables-page { gap: 14px; }
+        .consumables-page .ui-page-header { margin-bottom: 0 !important; }
+        .consumables-page .ui-page-title { line-height: 1.2; }
         .consumables-list-heading {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 16px;
             flex-wrap: wrap;
-            margin: 18px 0 12px;
+            margin: 2px 0 -4px;
         }
         .consumables-list-title {
             display: flex;
@@ -529,9 +531,9 @@
             font-weight: 650;
             white-space: nowrap;
         }
-        .consumables-status-healthy { background: #e2f4eb; color: #14633e; }
-        .consumables-status-low { background: #fff1d6; color: #8e5900; }
-        .consumables-status-out { background: #fce5e5; color: #a52727; }
+        .consumables-status-healthy { background: var(--color-success-soft); color: var(--color-success); }
+        .consumables-status-low { background: var(--color-warning-soft); color: var(--color-warning); }
+        .consumables-status-out { background: var(--color-danger-soft); color: var(--color-danger); }
 
         /* Left-aligned icon actions with hover tooltips */
         .consumables-col-actions { text-align: left !important; width: 196px; }
@@ -563,24 +565,24 @@
             color: var(--color-primary-ink);
         }
         .consumables-icon-btn.is-in {
-            border-color: color-mix(in srgb, #16835a 28%, var(--color-border));
-            background: #ecfdf5;
-            color: #047857;
+            border-color: color-mix(in srgb, var(--color-success) 32%, var(--color-border));
+            background: var(--color-success-soft);
+            color: var(--color-success);
         }
         .consumables-icon-btn.is-in:hover:not(:disabled) {
-            border-color: #16835a;
-            background: #d1fae5;
-            color: #065f46;
+            border-color: var(--color-success);
+            background: color-mix(in srgb, var(--color-success) 18%, var(--color-surface));
+            color: var(--color-success);
         }
         .consumables-icon-btn.is-out {
-            border-color: color-mix(in srgb, #d97706 28%, var(--color-border));
-            background: #fffbeb;
-            color: #b45309;
+            border-color: color-mix(in srgb, var(--color-warning) 32%, var(--color-border));
+            background: var(--color-warning-soft);
+            color: var(--color-warning);
         }
         .consumables-icon-btn.is-out:hover:not(:disabled) {
-            border-color: #d97706;
-            background: #fef3c7;
-            color: #92400e;
+            border-color: var(--color-warning);
+            background: color-mix(in srgb, var(--color-warning) 18%, var(--color-surface));
+            color: var(--color-warning);
         }
         .consumables-icon-btn:disabled {
             opacity: 0.42;

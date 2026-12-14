@@ -308,7 +308,7 @@ class Phase10WorkflowTest extends TestCase
             'purchase_cost' => '2500000', 'supplier' => 'City IT', 'received_at' => today()->toDateString(),
         ])->assertSessionHasErrors('quantity');
 
-        $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()
+        $this->actingAs($finance)->get(route('operations.purchases'))->assertOk()
             ->assertSeeText('5,000,000')->assertSeeText('PO-2026-12')->assertDontSeeText('PO PO-2026-12');
     }
 

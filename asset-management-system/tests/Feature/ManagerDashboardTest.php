@@ -28,12 +28,13 @@ class ManagerDashboardTest extends TestCase
         $response->assertDontSeeText('Admin view');
     }
 
-    public function test_a_department_manager_opening_the_manager_page_goes_to_their_own_dashboard(): void
+    public function test_a_department_manager_can_open_the_manager_dashboard(): void
     {
         $departmentManager = $this->createUserWithRole(User::ROLE_DEPARTMENT_MANAGER);
 
         $this->actingAs($departmentManager)->get(route('manager.dashboard'))
-            ->assertRedirect(route('department.dashboard'));
+            ->assertOk()
+            ->assertViewIs('manager.dashboard');
     }
 
     public function test_finance_officer_cannot_open_the_manager_dashboard(): void

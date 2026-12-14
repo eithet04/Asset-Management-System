@@ -106,41 +106,6 @@ class ReportsDashboardController extends Controller
             ->selectRaw("COALESCE(departments.name, 'Unassigned') as department_name, COALESCE(SUM(assets.purchase_cost), 0) as total")
             ->groupBy('departments.id', 'departments.name')->orderByDesc('total')->get();
 
-        $serviceableAssets = Asset::query()->whereIn('status', ['available', 'assigned'])->count();
-        $assignedServiceableAssets = Asset::query()->where('status', 'assigned')->count();
-        $utilizationRate = $serviceableAssets > 0 ? round($assignedServiceableAssets / $serviceableAssets * 100, 1) : 0.0;
-
-
-        $repairedStatuses = ['completed', 'awaiting_receipt'];
-        $repairFrequency = DB::table('maintenance_records')
-            ->join('assets', 'assets.id', '=', 'maintenance_records.asset_id')
-            ->join('catalog_items', 'catalog_items.id', '=', 'assets.catalog_item_id')
-            ->whereNull('maintenance_records.deleted_at')
-            ->whereIn('maintenance_records.status', $repairedStatuses)
-            ->whereNotNull('maintenance_records.completed_at')
-            ->whereBetween('maintenance_records.completed_at', [$monthStart, $monthEnd])
-            ->selectRaw('assets.asset_code, catalog_items.name, COUNT(maintenance_records.id) as total')
-            ->groupBy('assets.id', 'assets.asset_code', 'catalog_items.name')->orderByDesc('total')->limit(10)->get();
-
-        $lostAssets = AssetVerificationItem::query()->where('finding', 'missing')->whereNotNull('asset_id')
-            ->whereHas('session', fn (Builder $query) => $query->whereBetween('verified_at', [$monthStart, $monthEnd]))
-            ->distinct('asset_id')->count('asset_id');
-        $damagedAssetsNow = Asset::query()->where('condition', 'damaged')->count();
-
-        $usefulLifeStart = $today->subYears(4)->toDateString();
-        $fiveYearCutoff = $today->subYears(5)->toDateString();
-        $endOfLifeQuery = Asset::query()->with('category')->whereNotIn('status', ['disposed', 'retired'])
-            ->whereNotNull('purchase_date')->whereDate('purchase_date', '<=', $usefulLifeStart);
-        $endOfLifeCount = (clone $endOfLifeQuery)->count();
-        $endOfLifeAssets = (clone $endOfLifeQuery)->orderBy('purchase_date')->limit(15)->get();
-        $activeAssetsForLife = Asset::query()->whereNotIn('status', ['disposed', 'retired']);
-        $lifeCycleValues = [
-            (clone $activeAssetsForLife)->whereDate('purchase_date', '>', $usefulLifeStart)->count(),
-            (clone $activeAssetsForLife)->whereDate('purchase_date', '<=', $usefulLifeStart)->whereDate('purchase_date', '>', $fiveYearCutoff)->count(),
-            (clone $activeAssetsForLife)->whereDate('purchase_date', '<=', $fiveYearCutoff)->count(),
-            (clone $activeAssetsForLife)->whereNull('purchase_date')->count(),
-        ];
-
         $bucket = function (array $counts) use ($labels, $period): array {
             return $labels->map(function (string $label) use ($counts, $period): int {
                 if ($period === 'year') {
@@ -168,7 +133,6 @@ class ReportsDashboardController extends Controller
             'periodAssignments' => AssetAssignment::query()->whereBetween('assigned_at', [$start, $end])->count(),
             'periodReturns' => AssetReturn::query()->whereBetween('returned_at', [$start, $end])->count(),
             'periodDisposals' => AssetDisposal::query()->whereNotNull('disposed_at')->whereBetween('disposed_at', [$start, $end])->count(),
-            'statusChart' => ['labels' => $assetsByStatus->keys()->map(fn (string $key): string => str($key)->replace('_', ' ')->title())->values(), 'values' => $assetsByStatus->values()],
             'conditionChart' => ['labels' => $assetsByCondition->keys()->map(fn (string $key): string => str($key)->replace('_', ' ')->title())->values(), 'values' => $assetsByCondition->values()],
             'categoryChart' => ['labels' => $assetsByCategory->pluck('name'), 'values' => $assetsByCategory->pluck('assets_count')],
             'brandChart' => ['labels' => $assetsByBrand->pluck('name'), 'values' => $assetsByBrand->pluck('assets_count'), 'costs' => $assetsByBrand->map(fn (Brand $brand) => (float) ($purchaseValueByBrand[$brand->id] ?? 0))],
@@ -197,25 +161,6 @@ class ReportsDashboardController extends Controller
             'repairCategoryChart' => [
                 'labels' => $repairCostsByCategory->pluck('category_name')->values(),
                 'values' => $repairCostsByCategory->map(fn ($row): float => (float) $row->total)->values(),
-            ],
-            'utilizationChart' => [
-                'labels' => ['Assigned', 'Available'],
-                'values' => [$assignedServiceableAssets, max(0, $serviceableAssets - $assignedServiceableAssets)],
-                'rate' => $utilizationRate,
-            ],
-            'lifeCycleChart' => [
-                'labels' => ['Under 4 years', '4 to under 5 years', '5+ years', 'Purchase date unknown'],
-                'values' => $lifeCycleValues,
-            ],
-            'endOfLifeCount' => $endOfLifeCount,
-            'endOfLifeAssets' => $endOfLifeAssets,
-            'repairFrequencyChart' => [
-                'labels' => $repairFrequency->map(fn ($row): string => $row->asset_code.' · '.$row->name)->values(),
-                'values' => $repairFrequency->map(fn ($row): int => (int) $row->total)->values(),
-            ],
-            'lossDamageChart' => [
-                'labels' => ['Damaged now', 'Missing findings (last 12 months)'],
-                'values' => [$damagedAssetsNow, $lostAssets],
             ],
         ]);
     }

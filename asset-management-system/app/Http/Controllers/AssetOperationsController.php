@@ -125,7 +125,7 @@ class AssetOperationsController extends Controller
             'transfers' => AssetAssignment::query()->where('source_action', 'TRANSFER')->with([
                 'asset', 'previousAssignment.employee', 'previousAssignment.location', 'employee', 'location', 'assignedBy',
             ])->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereIn('asset_id', $this->departmentAssetIds($request->user())))
-                ->latest('assigned_at')->latest('id')->paginate(15, ['*'], 'transfers_page')->withQueryString()->fragment('transfers'),
+                ->latest('assigned_at')->latest('id')->paginate(20, ['*'], 'transfers_page')->withQueryString()->fragment('transfers'),
         ];
         $requestsData = fn (): array => [
             'requests' => $this->assetRequestQuery($requestFilters)
@@ -169,7 +169,7 @@ class AssetOperationsController extends Controller
                         ->whereNull('closed_at')
                         ->whereHas('asset', fn (Builder $query) => $query->where('status', 'assigned'))
                         ->when($currentAssignmentFilters['holder_type'] ?? null, fn (Builder $query, string $type) => $query->where('assignment_type', $type))
-                        ->latest('assigned_at')->latest('id')->paginate(15, ['*'], 'current_assignments_page')->withQueryString()->fragment('current-assignments')
+                        ->latest('assigned_at')->latest('id')->paginate(20, ['*'], 'current_assignments_page')->withQueryString()->fragment('current-assignments')
                     : null,
                 'showTransfers' => $showTransfers,
                 'showRequests' => $showRequests,
@@ -196,13 +196,13 @@ class AssetOperationsController extends Controller
                             'closed' => $query->whereNotNull('closed_at')->whereDoesntHave('assetReturn')->whereDoesntHave('nextAssignments'),
                         };
                     })
-                    ->latest('assigned_at')->latest('id')->paginate(15, ['*'], 'assignments_page')->withQueryString()->fragment('assignment-history'),
+                    ->latest('assigned_at')->latest('id')->paginate(20, ['*'], 'assignments_page')->withQueryString()->fragment('assignment-history'),
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee', 'location.department', 'employee.department', 'pendingReturnRequest'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->forDepartment($this->departmentId($request->user())))
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'assetAssignment.location', 'returnLocation', 'receivedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->forDepartment($this->departmentId($request->user()))))
-                    ->latest('returned_at')->paginate(15, ['*'], 'returns_page')->withQueryString()->fragment('return-history'),
+                    ->latest('returned_at')->paginate(20, ['*'], 'returns_page')->withQueryString()->fragment('return-history'),
             ],
             'returns' => [
                 'openAssignments' => AssetAssignment::query()->with(['asset', 'employee.department', 'location.department', 'pendingReturnRequest'])
@@ -210,7 +210,7 @@ class AssetOperationsController extends Controller
                     ->whereNull('closed_at')->latest('assigned_at')->get(),
                 'returns' => AssetReturn::query()->with(['asset', 'assetAssignment.employee', 'assetAssignment.location', 'returnLocation', 'receivedBy'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->whereHas('assetAssignment', fn (Builder $assignment) => $assignment->forDepartment($this->departmentId($request->user()))))
-                    ->latest('returned_at')->paginate(15),
+                    ->latest('returned_at')->paginate(20),
             ],
             'transfers' => ['employees' => $this->activeEmployees($request->user())->get(), ...$transfersData()],
             'status' => [
@@ -335,7 +335,7 @@ class AssetOperationsController extends Controller
                 'openSupportCount' => $request->user()->role?->slug === User::ROLE_ADMIN
                     ? \App\Models\SupportConversation::query()->where('status', 'open')->count()
                     : 0,
-                'notifications' => $request->user()->notifications()->latest()->paginate(30),
+                'notifications' => $request->user()->notifications()->latest()->paginate(20),
                 'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
             ],
             'maintenance' => [
@@ -369,7 +369,7 @@ class AssetOperationsController extends Controller
             'people' => [
                 'employees' => Employee::query()->with(['user', 'department', 'assets.category', 'assets.location'])
                     ->when($this->isDepartmentManager($request->user()), fn (Builder $query) => $query->where('department_id', $this->departmentId($request->user())))
-                    ->orderBy('first_name')->orderBy('last_name')->paginate(30),
+                    ->orderBy('first_name')->orderBy('last_name')->paginate(20),
             ],
         };
 
@@ -924,36 +924,17 @@ class AssetOperationsController extends Controller
             ->groupBy('consumable_item_id')->get()
             ->sortBy(fn (ConsumableTransaction $row) => mb_strtolower($row->item?->name ?? ''))
             ->values();
-        $receivedConsumables = ConsumableTransaction::query()->with(['item', 'recordedBy'])
-            ->where('type', 'out')->where('recipient_employee_id', $employeeId)
-            ->latest('occurred_at')->latest('id')->limit(5)->get();
         $assets = Asset::query()
             ->with(['category', 'location'])
             ->with(['maintenanceRecords' => fn (HasMany $query) => $query->open()->latest('reported_at')])
-            ->with(['assignments' => fn (HasMany $query) => $query
-                ->with('pendingReturnRequest')
-                ->where('employee_id', $employeeId ?? 0)
-                ->whereNull('closed_at')
-                ->latest('assigned_at')])
             ->where('current_employee_id', $employeeId ?? 0)
             ->orderBy('asset_code')
             ->get();
 
         return view('employee.dashboard', [
             'assignedAssets' => $assets,
-            'transferEmployees' => Employee::query()->with('user')->where('employment_status', 'active')
-                ->where('id', '!=', $employeeId)
-                ->where(fn (Builder $query) => $query->whereDoesntHave('user')->orWhereHas('user', fn (Builder $user) => $user->where('is_active', true)))
-                ->orderBy('first_name')->get(),
-            'transferLocations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
-            'transferHistory' => AssetAssignment::query()->where('source_action', 'TRANSFER')
-                ->where(fn (Builder $query) => $query->where('employee_id', $employeeId)
-                    ->orWhereHas('previousAssignment', fn (Builder $previous) => $previous->where('employee_id', $employeeId)))
-                ->with(['asset', 'employee', 'location', 'previousAssignment.employee', 'previousAssignment.location', 'assignedBy'])
-                ->latest('assigned_at')->paginate(10, ['*'], 'transfers_page'),
             'consumableByItem' => $consumableByItem,
             'consumableHandoutCount' => $consumableByItem->sum('handout_count'),
-            'receivedConsumables' => $receivedConsumables,
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'pendingRequestCount' => AssetRequest::query()
                 ->where('requester_user_id', $request->user()->id)
@@ -961,8 +942,6 @@ class AssetOperationsController extends Controller
             'approvedRequestCount' => AssetRequest::query()
                 ->where('requester_user_id', $request->user()->id)
                 ->whereIn('status', ['approved', 'fulfilled'])->count(),
-            'recentActivities' => AssetActivity::query()->with('asset')
-                ->whereIn('asset_id', $assets->modelKeys())->latest('occurred_at')->limit(8)->get(),
             'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
         ]);
     }

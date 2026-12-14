@@ -59,15 +59,13 @@ class PolishTest extends TestCase
             ->assertSeeText('Go to my dashboard');
     }
 
-    public function test_department_manager_without_a_department_sees_the_new_page(): void
+    public function test_department_manager_without_a_department_can_open_manager_dashboard(): void
     {
         $manager = $this->createUserWithRole(User::ROLE_DEPARTMENT_MANAGER);
 
-        $this->actingAs($manager)->get(route('department.dashboard'))
+        $this->actingAs($manager)->get(route('manager.dashboard'))
             ->assertOk()
-            ->assertSee('class="auth-body"', false)
-            ->assertSeeText('No department assigned yet')
-            ->assertSeeText('User roles');
+            ->assertViewIs('manager.dashboard');
     }
 
     public function test_asset_icon_is_picked_from_the_category(): void

@@ -70,7 +70,6 @@ class AuditAccessMiddleware
             'admin.dashboard' => 'the Admin dashboard',
             'manager.dashboard' => 'the Manager dashboard',
             'asset-controller.dashboard' => 'the asset controller dashboard',
-            'finance.dashboard' => 'the finance dashboard',
             'operations.assets', 'viewer.assets' => 'the asset inventory',
             'operations.purchases' => 'purchase records',
             'operations.maintenance' => 'maintenance records',

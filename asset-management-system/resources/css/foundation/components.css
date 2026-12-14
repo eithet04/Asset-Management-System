@@ -75,8 +75,8 @@
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: var(--space-4);
-    margin-bottom: var(--space-6);
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
 }
 
 .ui-page-title {
@@ -84,7 +84,7 @@
     color: var(--color-ink);
     font-size: var(--text-2xl);
     font-weight: 600;
-    line-height: var(--text-2xl--line-height);
+    line-height: 1.2;
     letter-spacing: -0.02em;
 }
 

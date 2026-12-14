@@ -54,7 +54,7 @@ class ConsumableInventoryTest extends TestCase
         $this->assertSame(1, $employeeUser->notifications()->count());
         $this->actingAs($employeeUser)->get(route('operations.my-consumables'))
             ->assertOk()->assertSeeText('Printer ink')->assertSeeText('Office printer');
-        $this->get(route('employee.dashboard'))->assertOk()->assertSeeText('Consumables given to me');
+        $this->get(route('employee.dashboard'))->assertOk()->assertSeeText('Consumables received');
         $this->actingAs($admin);
 
         $this->post(route('operations.consumables.transact', $item), [
